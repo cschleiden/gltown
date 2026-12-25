@@ -65,13 +65,17 @@ class Pieces:
 
 def outline(road, drops):
     """The edge of the carriageway, which is on its left, with a point wherever it crosses the ground's triangles, and which stretches are dropped."""
-    n, d, low = [], [], []; shapely.prepare(drops)
+    n, d, low = [], [], []; shapely.prepare(drops); wider = shapely.STRtree(parts(drops.buffer(.01)))
     for poly in parts(shapely.orient_polygons(road)):
         for ring in (poly.exterior, *poly.interiors):
             pts = []
             c = np.asarray(ring.coords)
-            for a, b in zip(c[:-1], c[1:]):
-                t = {0.}
+            sides = shapely.linestrings(np.stack([c[:-1], c[1:]], 1)); ends = {}  # where a dropped stretch begins or ends within a side
+            for i, k in zip(*wider.query(sides, predicate="intersects")):
+                for q in shapely.get_parts(sides[i].intersection(wider.geometries[k])):
+                    if q.geom_type == "LineString": ends.setdefault(i, set()).update(math.dist(c[i], e) / sides[i].length for e in q.coords)
+            for m, (a, b) in enumerate(zip(c[:-1], c[1:])):
+                t = {0., *ends.get(m, ())}
                 for u, v in ((a[0], b[0]), (a[1], b[1]), (a[0] + a[1], b[0] + b[1])):
                     if abs(v - u) > 1e-9: t |= {(k * STEP - u) / (v - u) for k in range(math.ceil(min(u, v) / STEP), math.floor(max(u, v) / STEP) + 1)}
                 t = sorted(q for q in t if 0 <= q < 1); t = [q for i, q in enumerate(t) if not i or (q - t[i - 1]) * math.dist(a, b) > .05]
