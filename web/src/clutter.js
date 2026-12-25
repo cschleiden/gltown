@@ -106,7 +106,7 @@ class Batch extends THREE.BatchedMesh {
     let points = 0; for (const s of shapes.values()) points += s.geo.attributes.position.count + (s.low?.attributes.position.count ?? 0);
     super(places.length, points, 0, skin); Object.assign(this, { sortObjects: false, frustumCulled: false, castShadow: true, receiveShadow: true });
     for (const s of shapes.values()) { s.id = this.addGeometry(s.geo); if (s.low) s.lowId = this.addGeometry(s.low); }
-    this.places = places.map(([n, m], i) => { const s = shapes.get(n), k = this.addInstance(s.id); this.setMatrixAt(k, m); this.setVisibleAt(k, false); return { k: i, x: m.elements[12], z: m.elements[14], s, now: -1 }; });
+    this.places = places.map(([n, m], i) => { const s = shapes.get(n), k = this.addInstance(s.id); this.setMatrixAt(k, m); this.setVisibleAt(k, false); return { k: i, what: n, x: m.elements[12], z: m.elements[14], s, now: -1 }; });
   }
   look(x, z) { for (const p of this.places) { const d = Math.hypot(p.x - x, p.z - z), want = d > p.s.far ? -1 : p.s.low && d > p.s.from ? p.s.lowId : p.s.id; if (want === p.now) continue; if (want < 0 || p.now < 0) this.setVisibleAt(p.k, want >= 0); if (want >= 0) this.setGeometryIdAt(p.k, want); p.now = want; } }
 }

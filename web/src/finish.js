@@ -79,7 +79,7 @@ export function finish(renderer, scene, camera, signs) { // signs: drawn last, o
     resize() { renderer.getDrawingBufferSize(size); for (const t of [target, mixed, ...past]) t.setSize(size.x, size.y); then.dot_.value.set(1 / size.x, 1 / size.y); fresh = true; const w = Math.max(1, size.x >> 1), h = Math.max(1, size.y >> 1); shade.setSize(w, h); for (const g of glow) g.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); shared.texel.value.set(1 / w, 1 / h); },
     draw() {
       shading.uniforms.spread.value = camera.projectionMatrix.elements[5] / 2;
-      if (wasAt.distanceTo(camera.position) > 4) fresh = true; wasAt.copy(camera.position); camera.updateMatrixWorld(); // after a leap there is nothing to blend with
+      if (wasAt.distanceTo(camera.position) > 12) fresh = true; wasAt.copy(camera.position); camera.updateMatrixWorld(); // after a leap there is nothing to blend with
       const [hx, hy] = HAIR[count % HAIR.length], m = camera.projectionMatrix.elements, real = camera.projectionMatrix.clone(), pass = (material, to) => { quad.material = material; renderer.setRenderTarget(to); renderer.render(stage, eye); };
       m[8] += hx * 2 / size.x; m[9] += hy * 2 / size.y; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); then.off.value.set(-hx / size.x, -hy / size.y);
       renderer.setRenderTarget(target); renderer.render(scene, camera); const shadows = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; const { calls, triangles } = renderer.info.render;

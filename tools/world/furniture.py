@@ -258,10 +258,19 @@ for g, t, n in mapped("vending_machine"):
 for g, t, n in mapped("charging_station"):
     for i in range(min(3, max(1, int(t["capacity"]) // 2 if str(t.get("capacity", "")).isdigit() else 1))):
         if p := near(g.x + i * 2.6, g.y, .25): put("charger", *p, to_street(*p), .4); tell("charging points")
+kerbs = road.boundary; shapely.prepare(kerbs)
+def off_road(p):
+    """Bollards that the map has beside a street can end up on the carriageway, whose width is assumed: those go behind the kerb. None is left for one in the middle of the street."""
+    if not road.dwithin(p, .2): return p
+    a, b = shapely.shortest_line(kerbs, p).coords; d = math.dist(a, b)
+    if d > 2.2: return None
+    if d < .01: return next((q for i in range(12) if not road.dwithin(q := Point(p.x + math.sin(i * .5236) * .35, p.y + math.cos(i * .5236) * .35), .2)), None)
+    k = (.3 if road.contains(p) else -.3) / d; q = Point(a[0] + (a[0] - b[0]) * k, a[1] + (a[1] - b[1]) * k); return None if road.dwithin(q, .2) else q
 for g, c, t, n in infra:
     if c != "bollard" or not zone.contains(g): continue
     for i in range(1 if g.geom_type == "Point" else int(g.length // 1.5) + 1):
         p = g if g.geom_type == "Point" else g.interpolate(i * 1.5)
+        if not (p := off_road(p)): tell("bollards left out"); continue
         if not houses.dwithin(p, .1) and alone(p.x, p.y, .1): put("bollard" if t.get("bollard") == "removable" or c == "bollard" and n else "steelpost", p.x, p.y, 0, .1); tell("bollards")
 for g, t, n in mapped("information"):
     if t.get("information") in ("board", "map") and (p := near(g.x, g.y, .5)): put("board", *p, to_street(*p), .6); tell("boards with the town's history")

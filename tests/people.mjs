@@ -17,4 +17,15 @@ await shot('p4', cam + "const l = crowd.children.map((o) => o.position).sort((a,
 await shot('p5', cam + "const l = crowd.children; const t = l[3].position, h = l[3].rotation.y; cam(t.x + Math.sin(h) * 2.2, t.y + 1.6, t.z + Math.cos(h) * 2.2, t.x, t.y + 1.1, t.z);");
 await shot('p6', cam + "cam(-60, 9.5, 24, -110, 7, 44);");
 console.log(JSON.stringify(await p.evaluate(() => { const { me } = game, w = game.world, l = crowd.children; let t = performance.now(); for (let i = 0; i < 600; i++) game.tick(1/60, { right: 0, up: 0, lookX: 0, lookY: 0, zoom: 0 }); return { msPerTick: (performance.now() - t) / 600, people: l.length, inside: l.filter((o) => w.inside(o.position.x, o.position.z)).length, info: game.renderer.info.render }; })));
+// How often does somebody stand on a carriageway, away from the crossings? In the centre, on two through streets and at home.
+for (const [x, z] of [[-115, 40], [-900, -330], [-2110, -640], [60, -780]]) console.log(JSON.stringify(await p.evaluate(async ([x, z]) => {
+  await game.go(x, z, 200); const { me, world } = game, still = { right: 0, up: 0, lookX: 0, lookY: 0, zoom: 0 }, there = [me.x, me.z]; let seen = 0, road = 0, crossing = 0, most = 0;
+  const lines = Object.values(world.city.tiles).flatMap((t) => t.walks.filter((w) => w[1] === 2).map((w) => w[0].map((v) => v / 10)));
+  const far = (px, pz, a, b, c, d) => { const dx = c - a, dz = d - b, t = Math.min(1, Math.max(0, ((px - a) * dx + (pz - b) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a + dx * t - px, b + dz * t - pz); };
+  for (let k = 0; k < 160; k++) {
+    for (let i = 0; i < 5; i++) game.tick(1 / 20, still); me.place(...there, 0); await new Promise((r) => setTimeout(r, 15)); if (k < 40) continue; most = Math.max(most, crowd.children.length);
+    for (const { position: { x, z } } of crowd.children) { seen++; if (!world.roads.some(([q, w, kind, , walk]) => { if (!walk) return false; for (let i = 0; i + 3 < q.length; i += 2) if (far(x, z, q[i] / 10, q[i + 1] / 10, q[i + 2] / 10, q[i + 3] / 10) < w / 2 - .2) return true; return false; })) continue; if (lines.some((l) => far(x, z, l[0], l[1], l.at(-2), l.at(-1)) < 1.6)) crossing++; else road++; }
+  }
+  return { people: most, crossingPercent: +(crossing / seen * 100).toFixed(1), onTheRoadPercent: +(road / seen * 100).toFixed(1) };
+}, [x, z])));
 await b.close();
