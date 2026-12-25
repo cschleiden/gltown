@@ -73,16 +73,20 @@ export function rails(world, data, city) {
     for (let i = 0; i < 6; i++) paint.box(at, -1.2 + i * .4, -.8 + i * .4, .82, 1.18, -.72, -.55, i % 2 ? '#f1efe8' : '#c0271d'); const c = at(0, 0, -.6); world.trunk(c[0], c[2], .9);
   }
   for (const [x, z, y0, y1] of groups(data.columns, 4)) { const at = placed(m(x), 0, m(z), 0); for (const d of [-.09, .09]) paint.box(at, d - .05, d + .05, m(y0) - SEA - .2, m(y1) - SEA, -.05, .05, '#5c6668'); world.trunk(m(x), m(z), .16); } // under the station's roofs
+  const ceiling = (x, y, z) => { const t = world.city.levels.at(x, z).find((l) => l.tunnel); return t ? Math.min(y - .3, t.lie(x, z) + t.d.head) : null; };
   const heads = data.stairs.map((s) => [m(s.p[0]), m(s.p[1])]);
   for (const f of data.platforms) {
     const rows = groups(f.rows, 5).map(([ax, az, bx, bz, y]) => ({ a: [m(ax), m(az)], b: [m(bx), m(bz)], y: m(y) - SEA })), at = (r, t, dy = 0) => [r.a[0] + (r.b[0] - r.a[0]) * t, r.y + dy, r.a[1] + (r.b[1] - r.a[1]) * t], wide = (r) => Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]);
     const down = (p, by) => [p[0], by, p[2]], stone = '#a19d95', band = (r, s, u0, u1, hex) => paint.up(at(r, u0 / wide(r), .012), at(s, u0 / wide(s), .012), at(s, u1 / wide(s), .012), at(r, u1 / wide(r), .012), hex);
     const border = (p, q, out) => { // the back and the ends: a slope where the ground is near, otherwise a wall with a railing
       const low = [p, q].map((c) => world.lie(c[0], c[2]) + .1), drop = Math.max(p[1] - low[0], q[1] - low[1]), l = Math.hypot(q[0] - p[0], q[2] - p[2]); if (l < .05) return;
-      const face = [[p[0], low[0] - .7, p[2]], [q[0], low[1] - .7, q[2]], q, p]; paint.quad(...face, stone); paint.quad(...face.reverse(), stone);
+      const n = Math.ceil(l / .3), step = (i) => p.map((v, k) => v + (q[k] - v) * i / n), under = Array.from({ length: n }, (_, i) => ceiling(...step(i + .5))), wall = (each) => { // a footpath below the platform comes out through an opening in its wall
+        for (let i = 0, j; i < n; i = j) { for (j = i + 1; j < n && (under[j] === null) === (under[i] === null); j++); each(step(i), step(j), under[i]); }
+      };
+      wall((p, q, c) => { const y = (e) => c ?? world.lie(e[0], e[2]) - .6, face = [[p[0], y(p), p[2]], [q[0], y(q), q[2]], q, p]; paint.quad(...face, stone); paint.quad(...face.reverse(), stone); });
       if (drop < .95) { const k = Math.max(.8, drop * 3), e = [p, q].map((c) => { const x = c[0] + out[0] * k, z = c[2] + out[1] * k; return [x, world.lie(x, z) + .09, z]; }); if (drop > .03) { floor.up(p, q, e[1], e[0]); world.deck([p, q, e[1], e[0]]); } return; }
       const mid = [(p[0] + q[0]) / 2, (p[2] + q[2]) / 2]; if (heads.some((h) => Math.hypot(h[0] - mid[0], h[1] - mid[1]) < l / 2 + .7)) { world.walls.add(p[0], p[2], q[0], q[2], { ax: p[0], az: p[2], bx: q[0], bz: q[2], top: Math.min(p[1], q[1]), low: true }); return; }
-      const rise = (c, y) => [c[0], c[1] + y, c[2]]; for (const y of [.35, .7, 1.05]) paint.bar(rise(p, y), rise(q, y), .018, '#8f9695'); paint.bar(p, rise(p, 1.05), .025, '#8f9695'); paint.bar(q, rise(q, 1.05), .025, '#8f9695'); world.wall([p[0], p[2]], [q[0], q[2]], Math.min(p[1], q[1]) + 1.05);
+      const rise = (c, y) => [c[0], c[1] + y, c[2]]; for (const y of [.35, .7, 1.05]) paint.bar(rise(p, y), rise(q, y), .018, '#8f9695'); paint.bar(p, rise(p, 1.05), .025, '#8f9695'); paint.bar(q, rise(q, 1.05), .025, '#8f9695'); wall((p, q, c) => { const top = Math.min(p[1], q[1]) + 1.05; c === null ? world.wall([p[0], p[2]], [q[0], q[2]], top) : world.block([p[0], p[2]], [q[0], q[2]], c, top, top); });
     };
     for (let i = 1; i < rows.length; i++) {
       const r = rows[i - 1], s = rows[i], quad = [at(r, 0), at(s, 0), at(s, 1), at(r, 1)]; floor.up(...quad); world.deck(quad); band(r, s, 0, .12, '#d9d7d0'); band(r, s, .82, 1.12, '#eceae3'); // the edge, and the strip that a white cane finds
