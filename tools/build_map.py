@@ -6,8 +6,10 @@ import base64
 import gzip
 import json
 import math
+import subprocess
 import sys
 from collections import Counter, defaultdict
+from pathlib import Path
 import numpy as np
 import shapely
 import shapely.geometry
@@ -121,3 +123,4 @@ districts.append([1, 60, 20, "Stadtmitte"])  # the map has no point for it
 out = dict(frame=[round(v) for v in frame.bounds], areas=areas, streams=streams, roads=roads, ways=ways, rails=rails, houses=houses, spots=spots, districts=districts)
 (OUT / "map.json").write_text(json.dumps(base64.b64encode(gzip.compress(json.dumps(out, separators=(",", ":"), ensure_ascii=False).encode(), 9, mtime=0)).decode()))
 print("map.json", (OUT / "map.json").stat().st_size // 1024, "KB:", len(houses), "houses,", len(roads), "streets and paths,", len(ways), "stretches between junctions,", sum(w[3] > 1 for w in ways), "for cars,", {k: len(v) for k, v in areas.items()}, dict(taken), [d[3] for d in districts])
+if (base.SRC / "buses.json").exists(): subprocess.run([sys.executable, Path(__file__).with_name("bus_ways.py"), base.SRC, OUT], check=True)  # the bus lines name the stretches of street by their place in the map, so they go with it
