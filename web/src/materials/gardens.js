@@ -1,5 +1,6 @@
 // What grows and stands in gardens: clipped hedges seen from further off, small plants, fences and garden earth.
 import * as THREE from 'three';
+import { fit } from '../thrift.js';
 import { rnd, between, sheet, clouds, speckle, maker } from './kit.js';
 import { CUT, fuller } from './plants.js';
 
@@ -41,7 +42,7 @@ function fences() { // four fences above each other, each a metre wide and as hi
 }
 
 export function gardens(anisotropy, scans) {
-  const { make, std, scan } = maker(anisotropy, scans, 11), time = { value: 0 }, picture = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy; return t; };
+  const { make, std, scan } = maker(anisotropy, scans, 11), time = { value: 0 }, picture = (c) => { const t = new THREE.CanvasTexture(fit(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy; return t; };
   const hedge = std(make(clipped(scans.leaves, [3, 10, 11], '#141d0a', 420, 105)), { vertexColors: true, bumpScale: 3 }), conifer = std(make(clipped(scans.leaves, [8], '#0f170a', 330, 130)), { vertexColors: true, bumpScale: 3 });
   const small = std({ map: picture(flora()) }, { ...CUT, alphaTest: .4, vertexColors: true, roughness: .9 });
   small.onBeforeCompile = (s) => { // green parts keep their colour, blossoms (the lower row) take the plant's; everything sways a little

@@ -1,5 +1,6 @@
 // Garage doors. Where they are and which way they face comes from tools/world/garages.py; what they look like is made up, one look per row of garages.
 import * as THREE from 'three';
+import { fit } from './thrift.js';
 import { SEA } from './pieces.js';
 
 const LOOKS = [ // picture, colour of the door; common ones are listed more than once
@@ -15,7 +16,7 @@ function picture() { // four doors side by side: ribbed up-and-over, sections, c
   for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const X = 512 + 9 + x * 61, Y = 8 + y * 61; for (const e of [[X, Y, 54, 3], [X, Y + 48, 54, 3], [X, Y, 3, 48], [X + 51, Y, 3, 48]]) groove(...e, .24); if (!x && y) groove(512, y * 61 + 2, 256, 2, .3); } handle(640, 226);
   for (let x = 768; x < 1024; x += 16) groove(x, 0, 2, 256, .35); groove(893, 0, 6, 256, .7); for (const y of [40, 200]) for (const x of [772, 904]) { map.fillStyle = 'rgba(40,36,32,.75)'; map.fillRect(x, y, 116, 6); bump.fillStyle = '#f0f0f0'; bump.fillRect(x, y, 116, 6); } handle(882, 128);
   const foot = map.createLinearGradient(0, 256, 0, 190); foot.addColorStop(0, 'rgba(90,78,60,.35)'); foot.addColorStop(1, 'rgba(90,78,60,0)'); map.fillStyle = foot; map.fillRect(0, 190, 1024, 66); // splashes from the ground
-  const texture = (g) => Object.assign(new THREE.CanvasTexture(g.canvas), { anisotropy: 8 }), m = texture(map); m.colorSpace = THREE.SRGBColorSpace;
+  const texture = (g) => Object.assign(new THREE.CanvasTexture(fit(g.canvas)), { anisotropy: 8 }), m = texture(map); m.colorSpace = THREE.SRGBColorSpace;
   return { map: m, bumpMap: texture(bump) };
 }
 

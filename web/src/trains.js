@@ -2,6 +2,7 @@
 // Where a train is depends on nothing but the time of day, so it is on time also after the page has slept. Only when somebody calls a train (passenger.js) does the line's clock run ahead of
 // the real one, by `shift` seconds; it goes back to the timetable when nobody is there to see it.
 import * as THREE from 'three';
+import { fit } from './thrift.js';
 import { SEA } from './pieces.js';
 import { Shape, placed } from './shape.js';
 import { Tracks } from './track.js';
@@ -78,7 +79,7 @@ function pictures(anisotropy) {
   for (const s of [-1, 1]) round(F(s * 1.12) - 34, G(1.62), 68, 34, 10, '#0f1214', 40);
   TONES.forEach((f, i) => rect(420 + i * 60, 620, 60, 60, f, i === 5 ? 110 : 190));
   const leaf = (x, y0) => { rect(x, y0, 65, ROW, PALE, 90); const y = (v) => y0 + ROW - (v - .9) / 2.12 * ROW; for (const [g, f] of [[col, '#22292e'], [rou, 'rgb(0,16,0)']]) { g.fillStyle = f; g.beginPath(); g.roundRect(x + 10, y(2.78), 45, y(1.5) - y(2.78), 9); g.fill(); } rect(x, y0, 3, ROW, '#3a3f42', 190); rect(x + 62, y0, 3, ROW, '#3a3f42', 190); rect(x, y(1.08), 65, 6, '#c9a51b', 120); }; leaf(900, 700);
-  const make = (g, colour) => { const t = new THREE.CanvasTexture(g.canvas); t.anisotropy = anisotropy; if (colour) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const make = (g, colour) => { const t = new THREE.CanvasTexture(fit(g.canvas)); t.anisotropy = anisotropy; if (colour) t.colorSpace = THREE.SRGBColorSpace; return t; };
   return new THREE.MeshStandardMaterial({ map: make(col, true), roughnessMap: make(rou), roughness: 1, metalness: .05 });
 }
 

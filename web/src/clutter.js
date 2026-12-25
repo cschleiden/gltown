@@ -94,6 +94,7 @@ export const THINGS = {
   cover: [() => [part(new THREE.CircleGeometry(.43, 24).rotateX(-Math.PI / 2), '#fff', 'dull', (u, v) => cell('cover', u, v))], 70, null], drain: [() => [part(new THREE.PlaneGeometry(.5, .32).rotateX(-Math.PI / 2), '#fff', 'metal', (u, v) => cell('drain', u, v))], 60, null], hatch: [() => [part(new THREE.PlaneGeometry(.8, .5).rotateX(-Math.PI / 2), '#fff', 'metal', (u, v) => cell('hatch', u, v))], 60, null], cap: [() => [part(new THREE.CircleGeometry(.1, 10).rotateX(-Math.PI / 2), '#fff', 'metal', (u, v) => cell('cap', u, v))], 35, null],
   ...Object.fromEntries([1, 2, 3].map((k) => [`weed${k}`, [weed(k), 38, null]])),
 };
+export const bicycle = (hex) => ({ geometry: built(`ridden ${hex}`, bike(hex)), material: paint() }); // for riders.js
 export const FLAT = new Set(['cover', 'drain', 'hatch', 'cap']);
 const plate = ({ outline, w, h }, name) => [slab(outline, w, h, .05, '#fff', 'sign', (u, v) => cell(name, u, v)), slab(outline, w, h, .036, '#9ba0a1', 'metal', null, true), box(.05, .04, .05, 0, h * .2, .012, ZINC, 'metal'), box(.05, .04, .05, 0, -h * .2 - .04, .012, ZINC, 'metal')];
 
