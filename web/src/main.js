@@ -8,6 +8,7 @@ import { sky } from './sky.js';
 import { finish } from './finish.js';
 import { mirror } from './reflections.js';
 import { Driving } from './driving.js';
+import { thrift } from './thrift.js';
 import { Passenger } from './passenger.js';
 import { Traffic } from './traffic.js';
 import { Birds } from './birds.js';
@@ -15,13 +16,14 @@ import { Sound } from './sound.js';
 
 // The game: loads the city, draws it, and moves the player and the camera.
 const $ = (id) => document.getElementById(id), STEP = 1 / 120, clamp = THREE.MathUtils.clamp;
-const touch = matchMedia('(pointer: coarse)').matches; document.body.classList.toggle('touch', touch);
+const touch = matchMedia('(pointer: coarse)').matches; document.body.classList.toggle('touch', touch); thrift.on = touch;
 
 async function start() {
   let full = 0; const bar = (f) => { full = Math.max(full, f); $('bar').style.transform = `translateX(${(full - 1) * 100}%)`; }, data = await loadCity((f) => bar(f * .8)); bar(.88);
   $('note').textContent = 'Building the city'; await new Promise((r) => setTimeout(r, 30));
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: touch, powerPreference: 'high-performance' });
   let ratio = Math.min(devicePixelRatio, touch ? 1.5 : 2);
+  if (touch) renderer.capabilities.maxTextureSize = 2560; // larger pictures are made smaller
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .86;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .15, 9000), heaven = sky(renderer, scene, data.sky, touch);
   scene.environmentIntensity = .88;

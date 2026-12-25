@@ -1,5 +1,6 @@
 // People: Microsoft Rocketbox avatars (MIT) with their own walk, run and rest, for the walker and for passers-by.
 import * as THREE from 'three';
+import { half } from './thrift.js';
 import { mayWalk } from './signals.js';
 
 const NAMES = ['Male_Adult_20', 'Male_Adult_04', 'Female_Adult_01', 'Female_Adult_09', 'Male_Adult_08', 'Female_Adult_06', 'Male_Adult_11', 'Female_Adult_12', 'Business_Male_03', 'Female_Adult_03', 'Male_Adult_15', 'Male_Adult_01'];
@@ -13,7 +14,7 @@ async function read(name) {
 let moves; const clips = () => moves ??= Promise.all(['m', 'f'].map(async (s) => Object.fromEntries(await Promise.all(['walk', 'run', 'idle'].map(async (k) => [k, await read(`${s}_${k}`)]))))).then(([m, f]) => ({ m, f }));
 
 async function cast(name) { // everything that persons of one look share
-  const [d, all, image] = await Promise.all([read(name), clips(), fetched(name + '.webp').then((r) => r.blob()).then((b) => createImageBitmap(b, { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }))]);
+  const [d, all, image] = await Promise.all([read(name), clips(), fetched(name + '.webp').then((r) => r.blob()).then(async (b) => createImageBitmap(b, { ...await half(b), imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }))]);
   const g = new THREE.BufferGeometry(), set = (k, a, n, norm) => g.setAttribute(k, new THREE.BufferAttribute(a, n, norm)), at = new Float32Array(d.position.length); for (let i = 0; i < at.length; i++) at[i] = d.position[i] / 100;
   set('position', at, 3); set('normal', d.normal, 3, true); set('uv', d.uv, 2, true); set('skinIndex', d.skinIndex, 4); set('skinWeight', d.skinWeight, 4, true); g.setIndex(new THREE.BufferAttribute(d.index, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 90, 0), 115);
   const map = Object.assign(new THREE.Texture(image), { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy: 4, needsUpdate: true }), mat = new THREE.MeshStandardMaterial({ map, roughness: .8, alphaTest: .4, side: THREE.DoubleSide });
