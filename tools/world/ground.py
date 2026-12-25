@@ -1,7 +1,4 @@
 """The painted ground picture and the flat areas: grass, paving, parking, water."""
-import base64
-import gzip
-import json
 import math
 import numpy as np
 import shapely
@@ -9,9 +6,9 @@ import shapely.affinity
 from PIL import Image
 from PIL import ImageDraw
 from PIL import ImageFilter
-from .base import OUT, X0, X1, Z0, Z1, area, dump, layer
+from .base import OUT, X0, X1, Z0, Z1, area, dump, layer, pack
 from .markings import markings
-from .roads import rails, road_shapes, streets, tracks, ways
+from .roads import clear_of, levels, rails, road_shapes, streets, tracks, ways
 from .buildings import solids
 from .garages import drives
 from .surfaces import cut
@@ -50,7 +47,7 @@ for r in layer("water"):
     else: fill(d, r["g"], "#6f9aa8", PX); fill(md, r["g"], 255, 1)
 for g in solids: fill(d, g, "#b9b3a6", PX); fill(md, g.buffer(1.5), 255, 1)
 for l, w, _ in road_shapes: md.line([(x - X0, z - Z0) for x, z in l.coords], fill=255, width=math.ceil(w + 2))
-fill(md, drives, 255, 1)  # no trees on driveways
+fill(md, drives, 255, 1); fill(md, clear_of, 255, 1)  # no trees on driveways and bridges
 for p in rails: md.line([(p[i] / 10 - X0, p[i + 1] / 10 - Z0) for i in range(0, len(p), 2)], fill=255, width=6)
 GREEN = {"grass", "meadow", "park", "pitch", "cemetery", "garden", "orchard", "grave_yard", "recreation_ground", "allotments"}
 lots = [r["g"] for r in layer("infra") if r["class"] in ("parking", "parking_space") and "Polygon" in r["g"].geom_type]
@@ -64,8 +61,8 @@ green = [r["g"] for r in use if r["class"] in GREEN]; walls = houses.buffer(-.5)
 infra = [(r["g"], r["class"], dict(r["source_tags"] or [])) for r in layer("infra") if r["class"] in ("crossing", "traffic_signals", "parking", "parking_space") and r["g"].intersects(area)]
 bays = [(g, t) for g, c, t in infra if c == "parking" and t.get("parking") == "street_side" and g.geom_type == "Polygon"]
 paint, across, rules = markings(streets, [i for i in infra if i[0].geom_type == "Point"], bays, [(g, t) for g, c, t in infra if c == "parking_space"])
-flats = cut(ways, dict(bays=shapely.union_all([g for g, _ in bays]).difference(houses), paint=paint, across=across, town=town.difference(shapely.union_all([walls, *green])), grass=shapely.union_all(green).difference(houses).simplify(.25), parking=shapely.union_all(lots).difference(houses), square=shapely.union_all(squares).difference(houses), water=shapely.union_all(wet).difference(houses)), walls, houses, tracks, drives)
-dump("areas.json", base64.b64encode(gzip.compress(json.dumps(flats, separators=(",", ":")).encode(), 9, mtime=0)).decode())  # zipped, the largest file otherwise
+flats = cut(ways, dict(bays=shapely.union_all([g for g, _ in bays]).difference(houses), paint=paint, across=across, town=town.difference(shapely.union_all([walls, *green])), grass=shapely.union_all(green).difference(houses).simplify(.25), parking=shapely.union_all(lots).difference(houses), square=shapely.union_all(squares).difference(houses), water=shapely.union_all(wet).difference(houses)), walls, houses, tracks, drives, shapely.union_all([v.stub for v in levels]), shapely.union_all([v.hole for v in levels]))
+dump("areas.json", pack(flats))
 shade = Image.new("L", size, 0); sd = ImageDraw.Draw(shade)
 for g in solids: fill(sd, g, 255, PX, 0)
 soft = np.asarray(shade.filter(ImageFilter.GaussianBlur(3.2))).astype(np.float32)[..., None] / 255  # daylight missing close to walls

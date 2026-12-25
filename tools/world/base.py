@@ -1,4 +1,6 @@
 """What every step shares: the place, the map layers, and writing a file for the game."""
+import base64
+import gzip
 import json
 import numpy as np
 import pyarrow.parquet as pq
@@ -34,6 +36,8 @@ def dump(name, value):
     p = OUT / name
     p.write_text(json.dumps(value, separators=(",", ":"), ensure_ascii=False))
     print(name, p.stat().st_size // 1024, "KB")
+
+def pack(value): return base64.b64encode(gzip.compress(json.dumps(value, separators=(",", ":")).encode(), 9, mtime=0)).decode()  # zipped, for large files
 
 area = box(X0, Z0, X1, Z1)
 name_of = lambda r: (r["names"] or {}).get("primary") if r["names"] else None

@@ -86,7 +86,9 @@ def pictured(foot):
 for b in LOD2["buildings"]:
     if b[4] and (n := pictured(footprint(b)[1])): WHOLE.setdefault(b[4], n)
 ages, closed = {}, 0
+SPANS = [b for b in LOD2["buildings"] if (b[1] or "").startswith("53001")]  # bridges, for levels.py
 for b in LOD2["buildings"]:
+    if (b[1] or "").startswith("53001"): continue
     ground, foot = footprint(b)
     if foot.is_empty or foot.area < (.05 if b[4] else 5) or not area.contains(foot.centroid): continue  # a small part of a house stays, or the house has a hole
     low = ground[0][:, 2].min(); high = max(max(f[1][2::3]) for f in b[5]) / 100; use = use_lod2(b, foot, high - low)

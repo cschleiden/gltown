@@ -44,7 +44,7 @@ export class Person {
 export class Crowd {
   constructor(world, roads, small) {
     this.world = world; this.group = new THREE.Group(); this.list = []; this.most = small ? 7 : 22; this.near = small ? 45 : 75; this.looks = NAMES.slice(1, small ? 5 : NAMES.length); this.busy = false; this.lines = [];
-    for (const [q, w, kind] of roads) if (kind === 2) { const p = q.map((v) => v / 10); let l = 0; for (let i = 2; i < p.length; i += 2) l += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); if (l > 12) this.lines.push({ p, w, l }); }
+    for (const [q, w, kind, , , level] of roads) if (kind === 2 && !level) { const p = q.map((v) => v / 10); let l = 0; for (let i = 2; i < p.length; i += 2) l += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); if (l > 12) this.lines.push({ p, w, l }); }
   }
 
   #spot(eye, far) { for (let k = 0; k < 12; k++) { const line = this.lines[Math.floor(Math.random() * this.lines.length)], i = Math.floor(Math.random() * (line.p.length / 2 - 1)) * 2, t = Math.random(), x = line.p[i] + (line.p[i + 2] - line.p[i]) * t, z = line.p[i + 1] + (line.p[i + 3] - line.p[i + 1]) * t, d = Math.hypot(x - eye.x, z - eye.z); if (d < this.near && d > far) return { line, i, x, z }; } return null; }
