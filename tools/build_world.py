@@ -5,5 +5,5 @@ Local frame: metres, x = east, z = south, origin on Konrad-Adenauer-Platz (EPSG:
 from world import terrain, buildings, roads, ground, shops, props, trees  # noqa: F401, in this order
 from world.base import OUT
 
-web = OUT.parent; files = [*OUT.glob("*.json"), OUT / "ground.webp", *(web / "textures").glob("*.webp")]
+web = OUT.parent; files = [*OUT.glob("*.json"), *OUT.glob("*.bin"), OUT / "ground.webp", *(web / "textures").glob("*.webp")]
 (OUT / "size.json").unlink(missing_ok=True); (OUT / "size.json").write_text(str(sum(f.stat().st_size for f in files if f.name != "size.json")))  # for the loading bar
