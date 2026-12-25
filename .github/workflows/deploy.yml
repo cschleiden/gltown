@@ -1,0 +1,60 @@
+name: Deploy GL Town
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gltown-production
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check static files
+        run: |
+          set -euo pipefail
+          test -s web/index.html
+          test -s web/src/main.js
+          test -z "$(find web \( -type l -o -name '.*' \) -print -quit)"
+          find web -type f -name '*.js' -print0 | xargs -0 -n 1 node --experimental-default-type=module --check
+          python3 - <<'PY'
+          import json, pathlib
+          for p in pathlib.Path('web').rglob('*.json'):
+              json.loads(p.read_bytes())
+          PY
+      - name: Test vehicle physics
+        run: node --experimental-default-type=module tests/drive.mjs
+
+  publish:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Skip superseded commits
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$head" = "$GITHUB_SHA" ]; then echo "current=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Request Plesk pull
+        if: steps.head.outputs.current == 'true'
+        env:
+          HOOK: ${{ secrets.PLESK_WEBHOOK_URL }}
+        run: |
+          set -euo pipefail
+          [[ "$HOOK" == https://fpoint.org:8443/* ]]
+          status=$(curl --silent --show-error --max-time 90 --output /dev/null --write-out '%{http_code}' --request POST "$HOOK")
+          echo "Plesk HTTP $status"
+          [[ "$status" == 2?? ]]
+          echo "Plesk accepted the pull. Publishing requires city.json, city.webp and tiles in web/data or the site's data directory." >> "$GITHUB_STEP_SUMMARY"
