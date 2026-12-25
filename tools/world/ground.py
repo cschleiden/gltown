@@ -12,6 +12,7 @@ from PIL import ImageFilter
 from .base import OUT, X0, X1, Z0, Z1, area, dump, layer
 from .roads import rails, road_shapes, tracks, ways
 from .buildings import solids
+from .garages import drives
 from .surfaces import cut
 
 PX = 4096 / (X1 - X0)
@@ -48,6 +49,7 @@ for r in layer("water"):
     else: fill(d, r["g"], "#6f9aa8", PX); fill(md, r["g"], 255, 1)
 for g in solids: fill(d, g, "#b9b3a6", PX); fill(md, g.buffer(1.5), 255, 1)
 for l, w, _ in road_shapes: md.line([(x - X0, z - Z0) for x, z in l.coords], fill=255, width=math.ceil(w + 2))
+fill(md, drives, 255, 1)  # no trees on driveways
 for p in rails: md.line([(p[i] / 10 - X0, p[i + 1] / 10 - Z0) for i in range(0, len(p), 2)], fill=255, width=6)
 GREEN = {"grass", "meadow", "park", "pitch", "cemetery", "garden", "orchard", "grave_yard", "recreation_ground", "allotments"}
 lots = [r["g"] for r in layer("infra") if r["class"] in ("parking", "parking_space") and "Polygon" in r["g"].geom_type]
@@ -58,7 +60,7 @@ houses = shapely.union_all(solids)
 town = shapely.unary_union([r["g"] for r in layer("segments") if r["class"] == "pedestrian"]).buffer(30).intersection(area)  # paved from wall to wall, courtyards too
 town = shapely.union_all([town, *[g.buffer(3) for g in squares if g.intersects(town)]]).buffer(4).buffer(-4)
 green = [r["g"] for r in use if r["class"] in GREEN]; walls = houses.buffer(-.5)  # paving reaches a little under the walls
-flats = cut(ways, dict(town=town.difference(shapely.union_all([walls, *green])), grass=shapely.union_all(green).difference(houses).simplify(.25), parking=shapely.union_all(lots).difference(houses), square=shapely.union_all(squares).difference(houses), water=shapely.union_all(wet).difference(houses)), walls, houses, tracks)
+flats = cut(ways, dict(town=town.difference(shapely.union_all([walls, *green])), grass=shapely.union_all(green).difference(houses).simplify(.25), parking=shapely.union_all(lots).difference(houses), square=shapely.union_all(squares).difference(houses), water=shapely.union_all(wet).difference(houses)), walls, houses, tracks, drives)
 dump("areas.json", base64.b64encode(gzip.compress(json.dumps(flats, separators=(",", ":")).encode(), 9, mtime=0)).decode())  # zipped, the largest file otherwise
 shade = Image.new("L", size, 0); sd = ImageDraw.Draw(shade)
 for g in solids: fill(sd, g, 255, PX, 0)
