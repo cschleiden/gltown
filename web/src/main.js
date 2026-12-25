@@ -14,7 +14,7 @@ const $ = (id) => document.getElementById(id), STEP = 1 / 120, clamp = THREE.Mat
 const touch = matchMedia('(pointer: coarse)').matches; document.body.classList.toggle('touch', touch);
 
 async function start() {
-  const data = await loadCity((f) => { $('bar').style.width = `${f * 100}%`; });
+  let full = 0; const bar = (f) => { full = Math.max(full, f); $('bar').style.transform = `translateX(${(full - 1) * 100}%)`; }, data = await loadCity((f) => bar(f * .8)); bar(.88);
   $('note').textContent = 'Building the city'; await new Promise((r) => setTimeout(r, 30));
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: touch, powerPreference: 'high-performance' });
   let ratio = Math.min(devicePixelRatio, touch ? 1.5 : 2);
@@ -72,7 +72,7 @@ async function start() {
   }
   function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); picture?.resize(); camera.aspect = w / h; camera.fov = w < h ? 74 : 62; camera.updateProjectionMatrix(); if (open) map.redraw(); }
   addEventListener('resize', resize); resize();
-  $('note').textContent = 'Building the streets around you';
+  $('note').textContent = 'Building the streets around you'; bar(1);
   const s = window.claude?.hot?.data; if (s?.x !== undefined) await go(s.x, s.z, 160); else { await go(-28, -30, 160); yaw = me.heading = 2.1; } world.drawn = true;
   window.claude?.hot?.snapshot?.(() => ({ x: me.x, z: me.z }));
   let then = performance.now(), roamed = 1;
@@ -82,6 +82,6 @@ async function start() {
   };
   window.game = { map, me, ride, world, camera, renderer, scene, tick, go, show, draw: () => { world.thin(camera.position); paint(); }, look: (y, t, z = 1, first = own) => { yaw = y; tilt = t; zoom = z; own = first; jumpCamera = true; } };
   renderer.compile(scene, camera); if (!window.__still) { world.running = true; renderer.setAnimationLoop(frame); }
-  $('load').remove(); document.body.classList.add('ready'); map.load();
+  requestAnimationFrame(() => requestAnimationFrame(() => { $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 800); })); /* once the city is drawn below */ document.body.classList.add('ready'); map.load();
 }
 start().catch((e) => { console.error(e); $('note').textContent = `The city could not be loaded (${e.message}). Reload the page to try again.`; });
