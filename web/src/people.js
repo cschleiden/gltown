@@ -80,7 +80,7 @@ export class Crowd {
     if (o.line.kind === CROSSING) return;
     for (const l of this.close) {
       if (l.kind !== CROSSING) continue; const p = l.p, e = Math.hypot(p[0] - o.x, p[1] - o.z) < 1.3 ? 0 : Math.hypot(p.at(-2) - o.x, p.at(-1) - o.z) < 1.3 ? p.length - 2 : -1; if (e < 0 || o.passed === l) continue;
-      if (o.wait !== l) { if (Math.random() < .5) { o.passed = l; return; } o.wait = l; } if (!mayWalk(this.world.tiles.values(), l, Date.now() / 1000)) { o.pause = .4; return; } // they wait for green
+      if (o.wait !== l) { if (Math.random() < .5) { o.passed = l; return; } o.wait = l; } if (!mayWalk(this.world.tiles.values(), l, Date.now() / 1000) || this.world.traffic?.coming(l)) { o.pause = .4; return; } // they wait for green, and until no car comes
       o.passed = l; o.wait = null; o.line = l; o.way = e ? -1 : 1; o.next = e ? p.length - 4 : 2; o.off = this.#off(l); o.pause = 0; return;
     }
   }

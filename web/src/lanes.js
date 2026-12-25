@@ -1,0 +1,120 @@
+// Where cars drive by themselves: lanes over the streets of the map (the stretches that web/src/route.js uses), and the path of one car, made of lanes and the curves between them.
+const STEP = 2, HALF = 1.05, AIR = .25; // metres between the points of a lane; half a car; what it keeps from parked cars
+const SPEED = [13.6, 12.5, 8.2], NARROW = 6.4, HOLD = 2.1; // metres a second by class of street, in narrow streets, and the pull to the side that people like in a bend
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+export class Lanes {
+  constructor(world, router) {
+    this.world = world; const { ways, out } = router, [x0, z0, x1, z1] = world.city.bounds, edge = (x, z) => Math.min(x - x0, x1 - x, z - z0, z1 - z) < 40;
+    this.ways = ways.filter((w) => w.kind <= 2 && w.who & 6 && w.a !== w.b);
+    for (const w of this.ways) { const m = this.#middle(w), s = world.street(m[0], m[1], 5, (t) => !t.kind && (!w.name || t.name === w.name)) ?? world.street(m[0], m[1], 5, (t) => !t.kind); w.wide = s ? s.s.w : 0; w.deep = s?.s.level === 2; w.both = (w.who & 6) === 6; w.users = new Map(); w.slim = w.both && w.wide < 4.9; }
+    const good = new Set(this.ways.filter((w) => w.wide >= 2.9)); this.out = out.map((l) => l?.filter(([w]) => good.has(w)) ?? []);
+    this.#rings(good);
+    // A street that leads nowhere is left out, unless it leads out of the city.
+    const runs = []; for (const w of good) for (const ahead of [true, false]) if (w.who & (ahead ? 2 : 4)) { const n = ahead ? w.b : w.a, i = ahead ? w.q.length - 2 : 0; runs.push({ way: w, ahead, to: n, from: ahead ? w.a : w.b, exit: this.out[n].length === 1 && (w.kind < 2 || edge(w.q[i], w.q[i + 1])), x: w.q[i], z: w.q[i + 1] }); }
+    this.next = []; for (const r of runs) (this.next[r.from] ??= []).push(r); let gone = true;
+    while (gone) { gone = false; for (const r of runs) if (!r.dead && !r.exit && !(this.next[r.to] ?? []).some((n) => !n.dead && n.way !== r.way)) r.dead = gone = true; }
+    this.runs = runs.filter((r) => !r.dead); this.next = this.next.map((l) => l.filter((r) => !r.dead));
+    const up = [], top = (n) => { while (up[n] !== undefined) n = up[n]; return n; }; for (const w of good) if (w.long < 14 && !w.ring) { const a = top(w.a), b = top(w.b); if (a !== b) up[a] = b; } this.knot = top; // junctions a few metres apart are one
+    this.#crossings();
+  }
+  #middle({ q, long }) { let s = long / 2; for (let i = 0; i + 3 < q.length; i += 2) { const l = Math.hypot(q[i + 2] - q[i], q[i + 3] - q[i + 1]); if (s <= l) return [q[i] + (q[i + 2] - q[i]) * s / (l || 1), q[i + 1] + (q[i + 3] - q[i + 1]) * s / (l || 1)]; s -= l; } return [q[0], q[1]]; }
+
+  #rings(good) { // roundabouts, which the map neither marks nor always calls one-way: small loops, about as round as a circle. Cars go round with the island on their left.
+    const far = (w, ahead) => { const { q } = w, i = ahead ? 0 : q.length - 2, j = ahead ? 2 : q.length - 4; return Math.atan2(q[j] - q[i], q[j + 1] - q[i + 1]); };
+    for (const first of good) for (const way of [true, false]) {
+      if (first.ring || first.long > 90 || first.kind > 1 && first.both) continue; const list = [[first, way]], home = way ? first.a : first.b; let n = way ? first.b : first.a, long = first.long;
+      while (n !== home && list.length < 16 && long < 220) { // always the sharpest turn to the left
+        const [w, ahead] = list.at(-1), back = far(w, !ahead); let best = null; for (const [v, m, on] of this.out[n]) { if (v === w) continue; const t = (back - far(v, on) + 4 * Math.PI) % (2 * Math.PI); if (!best || t < best.t) best = { t, v, m, on }; } if (!best || list.some(([v]) => v === best.v)) break; list.push([best.v, best.on]); long += best.v.long; n = best.m;
+      }
+      if (n !== home || long < 30 || long > 220) continue; let area = 0; for (const [w, ahead] of list) for (let i = 0; i + 3 < w.q.length; i += 2) area += (ahead ? 1 : -1) * (w.q[i] * w.q[i + 3] - w.q[i + 2] * w.q[i + 1]) / 2;
+      const round = -4 * Math.PI * area / long ** 2; if (round < .72) continue; for (const [w, ahead] of list) { w.ring = true; w.who = ahead ? 2 : 4; w.both = w.slim = false; }
+    }
+  }
+  #crossings() { // where people cross, by the way they cross
+    this.walks = new Map(); for (const t of Object.values(this.world.city.tiles)) for (const [p] of t.walks.filter((w) => w[1] === 2)) { const l = { ax: p[0] / 10, az: p[1] / 10, bx: p.at(-2) / 10, bz: p.at(-1) / 10 }, k = `${Math.floor((l.ax + l.bx) / 100)},${Math.floor((l.az + l.bz) / 100)}`; (this.walks.get(k) ?? this.walks.set(k, []).get(k)).push(l); } // squares of 50 m
+  }
+  *#walksNear(x, z) { const c = Math.floor(x / 50), r = Math.floor(z / 50); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) yield* this.walks.get(`${c + i},${r + j}`) ?? []; }
+
+  // The points of a lane every two metres, and how far right of the middle a car drives there; what stands in the street pushes it over. free: whether a car gets through.
+  lay(run, wide = HALF) {
+    const { way: w, ahead } = run, q = w.q, n = q.length / 2, at = (i) => (ahead ? [q[i * 2], q[i * 2 + 1]] : [q[(n - 1 - i) * 2], q[(n - 1 - i) * 2 + 1]]), long = w.long, count = Math.max(2, Math.round(long / STEP) + 1), p = []; let i = 0, s = 0, [a, b] = [at(0), at(1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    for (let k = 0; k < count; k++) { const t = long * k / (count - 1); while (t > s + l && i + 2 < n) { s += l; i++; a = b; b = at(i + 1); l = Math.hypot(b[0] - a[0], b[1] - a[1]); } const f = l ? Math.min(1, (t - s) / l) : 0; p.push({ x: a[0] + (b[0] - a[0]) * f, z: a[1] + (b[1] - a[1]) * f, s: t }); }
+    p.forEach((o, k) => { const u = p[Math.max(0, k - 1)], v = p[Math.min(count - 1, k + 1)], d = Math.hypot(v.x - u.x, v.z - u.z) || 1; o.dx = (v.x - u.x) / d; o.dz = (v.z - u.z) / d; });
+    const half = w.wide / 2, plain = w.both ? Math.max(Math.min(half / 2, 2), Math.min(half - wide - .15, half / 2), 0) : w.wide > 6 ? half / 2 : 0; let free = true, slim = w.slim;
+    for (const o of p) { // right of the way (dx, dz) is (-dz, dx)
+      let right = half, left = -half; const side = (x, z) => [(x - o.x) * -o.dz + (z - o.z) * o.dx, (x - o.x) * o.dx + (z - o.z) * o.dz];
+      this.world.cars.solids.near(o.x, o.z, half + 3, ([ring]) => { let lo = 1e9, hi = -1e9, from = 1e9, to = -1e9; for (const [x, z] of ring) { const [r, f] = side(x, z); lo = Math.min(lo, r); hi = Math.max(hi, r); from = Math.min(from, f); to = Math.max(to, f); } if (from > 2.2 || to < -2.2) return; if (lo + hi > 0) right = Math.min(right, lo - AIR); else left = Math.max(left, hi + AIR); });
+      this.world.tileAt(o.x, o.z)?.trunks.near(o.x, o.z, half + 1, (t) => { const [r, f] = side(t.x, t.z); if (Math.abs(f) > 1.5 || Math.abs(r) > half - .2) return; if (r > 0) right = Math.min(right, r - t.r); else left = Math.max(left, r + t.r); });
+      if (right - left < wide * 2 - .15) free = false; if (w.both && right - left < 4.3) slim = true; o.off = Math.max(Math.min(plain, right - wide), Math.min(0, left + wide)); if (o.off < left + wide) o.off = (left + right) / 2;
+    }
+    const raw = p.map((o) => o.off); p.forEach((o, k) => { let m = 0, c = 0, low = 1e9; for (let j = -4; j <= 4; j++) { const v = raw[clamp(k + j, 0, count - 1)]; if (Math.abs(j) < 3) low = Math.min(low, v); m += v; c++; } o.off = Math.min(low + .25, m / c); o.X = o.x - o.dz * o.off; o.Z = o.z + o.dx * o.off; });
+    w.slim ||= slim; return { ...run, p, long, free, speed: w.slim ? Math.min(NARROW, SPEED[w.kind]) : w.ring ? 7 : SPEED[w.kind] };
+  }
+
+  // What makes a car stop on this lane: { kind, s }, s in metres along it.
+  marks(lane) {
+    const { p, way } = lane, out = [], half = way.wide / 2, find = (x, z) => { let best = null; for (const o of p) { const d = Math.hypot(x - o.x, z - o.z); if (!best || d < best.d) best = { d, o }; } const { o } = best; return { s: o.s + (x - o.x) * o.dx + (z - o.z) * o.dz, side: (x - o.x) * -o.dz + (z - o.z) * o.dx, o }; };
+    const mid = p[p.length >> 1], reach = lane.long / 2 + 12;
+    for (const t of this.world.tiles.values()) {
+      if (mid.x < t.x0 - reach || mid.x > t.x1 + reach || mid.z < t.z0 - reach || mid.z > t.z1 + reach) continue;
+      for (const g of t.signals?.list ?? []) { if (g.walk || Math.hypot(g.x - mid.x, g.z - mid.z) > reach) continue; const f = find(g.x, g.z), facing = Math.sin(g.a) * f.o.dx + Math.cos(g.a) * f.o.dz; if (facing < -.8 && f.s > 0 && f.s < lane.long + 1 && f.side > 0 && f.side < half + 2 && !out.some((m) => m.kind === 'light' && Math.abs(m.s - f.s) < 6)) out.push({ kind: 'light', s: f.s - 1, signal: g }); }
+      for (const g of t.stops ?? []) { if (Math.hypot(g.x - mid.x, g.z - mid.z) > reach) continue; const f = find(g.x, g.z), facing = Math.sin(g.a) * f.o.dx + Math.cos(g.a) * f.o.dz; if (facing < -.8 && f.s > 8 && f.s < lane.long && f.side > 0 && f.side < half + 4) out.push({ kind: 'stop', s: f.s + .6, stop: g }); }
+    }
+    const seen = new Set(); for (let k = 0; k < p.length; k += 10) for (const l of this.#walksNear(p[k].x, p[k].z)) { if (seen.has(l)) continue; seen.add(l); const f = find((l.ax + l.bx) / 2, (l.az + l.bz) / 2), dx = l.bx - l.ax, dz = l.bz - l.az; if (Math.abs(f.side) < half && f.s > 0 && f.s < lane.long && Math.abs(dx * f.o.dx + dz * f.o.dz) < .7 * Math.hypot(dx, dz)) out.push({ kind: 'walk', s: f.s - 2.8, over: f.s, line: l, lit: [...this.world.tiles.values()].some((t) => t.signals?.list.some((g) => g.walk && Math.min(Math.hypot(g.x - l.ax, g.z - l.az), Math.hypot(g.x - l.bx, g.z - l.bz)) < 6)) }); }
+    for (const line of this.world.trains.lines) for (const c of line.crossings) { const f = find(c.x, c.z); if (Math.abs(f.side) < half + 2 && f.s > -4 && f.s < lane.long + 4) out.push({ kind: 'rail', s: f.s - c.half - 1.6, over: f.s + c.half, line, c }); }
+    return out;
+  }
+}
+
+export class Path { // of one car: points about every metre with the speed that the bend allows, and what it has to stop for
+  constructor(lanes, run, from, bus = false) {
+    this.lanes = lanes; this.bus = bus; this.x = []; this.z = []; this.v = []; this.s = []; this.marks = []; this.spans = []; this.k = 0; this.end = false; this.wide = bus ? 1.3 : HALF; this.tail = this.#open(run, from);
+  }
+  get long() { return this.s.at(-1) ?? 0; }
+  #open(run, from) { const lane = this.lanes.lay(run, this.wide); lane.start = from; lane.marks = this.lanes.marks(lane); return lane; }
+  #put(x, z, v) { const n = this.x.length, d = n ? Math.hypot(x - this.x[n - 1], z - this.z[n - 1]) : 0; if (n && d < .25) return; this.x.push(x); this.z.push(z); this.v.push(v); this.s.push(n ? this.s[n - 1] + d : 0); }
+  at(s, to) { // the point there; quick when asked again nearby
+    const S = this.s, n = S.length; let k = Math.min(this.k, n - 2); while (k > 0 && S[k] > s) k--; while (k + 2 < n && S[k + 1] < s) k++; this.k = k; const d = S[k + 1] - S[k] || 1, t = (s - S[k]) / d; to.x = this.x[k] + (this.x[k + 1] - this.x[k]) * t; to.z = this.z[k] + (this.z[k + 1] - this.z[k]) * t; to.dx = (this.x[k + 1] - this.x[k]) / d; to.dz = (this.z[k + 1] - this.z[k]) / d; to.v = this.v[k]; return to;
+  }
+
+  // Goes on over another lane, or, without one, to the end of this one.
+  add(run) {
+    const a = this.tail, next = run && this.#open(run, 0), first = this.s.length, P = a.p.at(-1); let stop = a.long, begin = 0, turn = 0;
+    if (next) {
+      const b = next.p, Q = b[0], u = a.p[Math.max(0, a.p.length - 2)], v = b[Math.min(1, b.length - 1)]; turn = wrap(Math.atan2(v.dx, v.dz) - Math.atan2(u.dx, u.dz)); const t = Math.abs(turn), sharp = Math.min(t, 1.9);
+      if (t < .3) { stop = a.long - Math.min(4, a.long * .4); begin = Math.min(4, next.long * .4); } else {
+        const cross = u.dx * v.dz - u.dz * v.dx, ex = Q.X - P.X, ez = Q.Z - P.Z, i = Math.abs(cross) > .2 ? (ex * v.dz - ez * v.dx) / cross : 0, j = Math.abs(cross) > .2 ? (ex * u.dz - ez * u.dx) / cross : 0, d = (turn < 0 ? this.bus ? 9 : 5.6 : this.bus ? 11 : 7.5) * Math.tan(sharp / 2); // turn < 0 is to the right
+        stop = clamp(a.long + clamp(i, -12, 12) - d, a.long * .35, a.long); begin = clamp(clamp(j, -12, 12) + d, 0, next.long * .55);
+      }
+      stop = Math.max(stop, a.start);
+    }
+    const from = this.long, to = (s) => from + s - a.start, spot = (l, s) => { const k = Math.min(l.p.length - 2, Math.floor(s / l.long * (l.p.length - 1))), A = l.p[k], B = l.p[k + 1], t = (s - A.s) / (B.s - A.s || 1); return { x: A.X + (B.X - A.X) * t, z: A.Z + (B.Z - A.Z) * t, dx: B.X - A.X, dz: B.Z - A.Z }; };
+    for (let s = a.start; s < stop - .3; s += 1) { const o = spot(a, s); this.#put(o.x, o.z, a.speed); } const A = spot(a, stop); this.#put(A.x, A.z, a.speed); const enter = this.long;
+    if (next) {
+      const B = spot(next, begin), far = Math.hypot(B.x - A.x, B.z - A.z), h = far * .39, la = Math.hypot(A.dx, A.dz) || 1, lb = Math.hypot(B.dx, B.dz) || 1, c = [[A.x, A.z], [A.x + A.dx / la * h, A.z + A.dz / la * h], [B.x - B.dx / lb * h, B.z - B.dz / lb * h], [B.x, B.z]], n = Math.max(2, Math.ceil(far)), quick = Math.min(a.speed, next.speed);
+      for (let i = 1; i <= n; i++) { const t = i / n, m = 1 - t, w = [m * m * m, 3 * m * m * t, 3 * m * t * t, t * t * t]; this.#put(w.reduce((s, k, j) => s + k * c[j][0], 0), w.reduce((s, k, j) => s + k * c[j][1], 0), quick); } next.start = begin;
+    }
+    for (let i = Math.max(2, first); i < this.x.length - 2; i++) { // slower where it bends
+      const ax = this.x[i] - this.x[i - 2], az = this.z[i] - this.z[i - 2], bx = this.x[i + 2] - this.x[i], bz = this.z[i + 2] - this.z[i], bend = Math.abs(wrap(Math.atan2(bx, bz) - Math.atan2(ax, az))), long = (Math.hypot(ax, az) + Math.hypot(bx, bz)) / 2; if (bend > .02) this.v[i] = Math.min(this.v[i], Math.max(2.6, Math.sqrt(HOLD * long / bend)));
+    }
+    for (const m of a.marks) if ((m.over ?? m.s) >= a.start - 1 && (m.kind === 'light' ? m.s < a.long + 2 : (m.over ?? m.s) < stop + 3)) this.marks.push({ ...m, s: to(m.kind === 'light' ? Math.min(m.s, stop + .5) : m.s), over: to(m.over ?? m.s) });
+    this.spans.push({ way: a.way, until: to(a.long) });
+    if (next) this.#junction(a, next, turn, to(a.long), enter, begin); else this.end = true; this.tail = next ?? a; return this;
+  }
+
+  #junction(a, b, turn, node, enter, begin) {
+    const { lanes } = this, arms = lanes.out[a.to], knot = lanes.knot(a.to), entry = () => { let far = 0; const d = a.p[Math.max(0, a.p.length - 2)]; for (const [w, , ahead] of arms) { if (w === a.way) continue; const i = ahead ? 0 : w.q.length - 2, j = ahead ? 2 : w.q.length - 4, x = w.q[j] - w.q[i], z = w.q[j + 1] - w.q[i + 1], l = Math.hypot(x, z) || 1, sin = Math.abs(x * d.dz - z * d.dx) / l; if (sin > .3) far = Math.max(far, w.wide / 2 / sin); } return Math.min(11, far) + 1; };
+    const far = arms.length > 2 ? entry() : 0, last = this.marks.findLast((m) => m.kind === 'junction'), hold = far ? node - far : enter;
+    if (b.way.slim) this.marks.push({ kind: 'slim', s: hold, way: b.way, ahead: b.ahead });
+    if (!far) return; const exit = this.long + Math.max(0, far - begin) + 1, end = b.p[Math.min(b.p.length - 1, 2)];
+    if (last && last.knot === knot && last.exit > hold - 14) { Object.assign(last, { exit, turn: last.turn + turn, points: null }); return; } // still the same junction
+    const d = a.p[Math.max(0, a.p.length - 3)]; this.marks.push({ kind: 'junction', s: hold, exit, knot, turn, rank: a.way.ring ? -1 : a.way.kind + (a.way.kind < 2 && !this.#goesOn(a) ? .5 : 0), dx: d.dx, dz: d.dz, out: [end.dx, end.dz], from: a.way });
+  }
+
+  #goesOn(a) { // through streets of one class: the one that goes straight on under its name comes first
+    const d = a.p[Math.max(0, a.p.length - 2)]; return this.lanes.next[a.to].some((r) => { const { q, name } = r.way, i = r.ahead ? 0 : q.length - 2, j = r.ahead ? 2 : q.length - 4; return r.way !== a.way && name && name === a.way.name && Math.abs(wrap(Math.atan2(q[j] - q[i], q[j + 1] - q[i + 1]) - Math.atan2(d.dx, d.dz))) < .7; });
+  }
+
+  cut(s) { let n = 0; while (n + 30 < this.s.length && this.s[n] < s) n++; if (n < 60) return; for (const l of [this.x, this.z, this.v, this.s]) l.splice(0, n); this.k = 0; this.marks = this.marks.filter((m) => (m.exit ?? m.over ?? m.s) > s && m.s > s - 60); } // forgets what lies behind
+}
