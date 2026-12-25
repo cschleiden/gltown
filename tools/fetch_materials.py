@@ -1,18 +1,19 @@
 """Fetch scanned surfaces from Poly Haven (CC0) and make them ready for the game.
-usage: fetch_materials.py OUT_DIR    needs: pip install pillow numpy scipy
+usage: fetch_materials.py OUT_DIR [NAME ...]    needs: pip install pillow numpy scipy
 Colour is evened out so that no patch repeats visibly, and most hues are taken down because the game tints them."""
 import io, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
 from PIL import Image
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import gaussian_filter, label
 
 # our name: (Poly Haven name, size in pixels, share of its own hue that stays, mean brightness)
 SURFACES = {
     "asphalt": ("asphalt_04", 1024, .5, 150), "setts": ("cobblestone_pavement", 1024, .9, 128), "slabs": ("concrete_pavement_02", 1024, .6, 165),
     "pavers": ("concrete_pavers_02", 1024, .35, 150), "tiles": ("clay_roof_tiles_03", 1024, .12, 180), "slates": ("roof_slates_03", 1024, .3, 200),
     "plaster": ("painted_plaster_wall", 512, .1, 238), "brick": ("red_brick_03", 1024, .12, 205), "stone": ("castle_wall_slates", 1024, .7, 200),
+    "rubble": ("rough_block_wall", 1024, .2, 172),
     "gravel": ("gravel_floor_02", 512, .5, 205), "bark": ("bark_platanus", 512, .6, 140),
     "trail": ("grass_path_3", 1024, .6, 165), "litter": ("forest_leaves_03", 1024, .9, 100),
 }
@@ -24,6 +25,16 @@ def fetch(name, kind):
 
 CUT = {"slates": 3 / 29}  # share of the picture taken off the top: there is a ridge in it, which would come back every few metres
 
+OCHRE = {"rubble": .13}  # share of the stones that are rusty yellow, as in the walls of Bergisch Gladbach's town hall; the rest differ a little in how light they are
+
+def stones(ours, name, size, c):  # finds the single stones by the depth of the joints between them and gives each its own shade
+    if ours not in OCHRE: return c
+    c = c.mean() + (c - c.mean()) * .62  # the light in the scan is harder than ours, which comes on top of it
+    high = np.asarray(fetch(name, "disp").resize((size, size), Image.LANCZOS), float)[..., 0]
+    rise = high - gaussian_filter(high, size / 22, mode="wrap"); marks, n = label(rise > np.percentile(rise, 38)); luck = np.random.default_rng(3)
+    shade = np.ones((n + 1, 3)); shade[1:] = luck.uniform(.88, 1.1, (n, 1)); rusty = 1 + np.flatnonzero(luck.random(n) < OCHRE[ours]); shade[rusty] *= [1.03, .95, .8]
+    return c * gaussian_filter(shade[marks], (3, 3, 0), mode="wrap")
+
 def cut(ours, p): return p.crop((0, round(p.height * CUT.get(ours, 0)), p.width, p.height))
 
 def make(item):
@@ -33,11 +44,12 @@ def make(item):
     c = c / np.maximum(even, 1) * even.mean((0, 1))
     grey = c @ [.2126, .7152, .0722]
     c = grey[..., None] + (c - grey[..., None]) * hue
-    c = np.clip(c * mean / grey.mean(), 0, 255).astype("uint8")
+    c = np.clip(stones(ours, name, size, c * mean / grey.mean()), 0, 255).astype("uint8")
     Image.fromarray(c).save(out / f"{ours}.webp", quality=78)
     if ours != "litter": cut(ours, fetch(name, "nor_gl")).resize((size, size), Image.LANCZOS).save(out / f"{ours}-n.webp", quality=82)
     return ours
 
 if __name__ == "__main__":
+    for ours in set(SURFACES) - set(sys.argv[2:] or SURFACES): del SURFACES[ours]
     out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(6) as pool: print(*pool.map(make, SURFACES.items()))
