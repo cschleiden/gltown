@@ -111,6 +111,10 @@ export class Path { // of one car: points about every metre with the speed that 
       const B = spot(next, begin), far = Math.hypot(B.x - A.x, B.z - A.z), h = far * .39, la = Math.hypot(A.dx, A.dz) || 1, lb = Math.hypot(B.dx, B.dz) || 1, c = [[A.x, A.z], [A.x + A.dx / la * h, A.z + A.dz / la * h], [B.x - B.dx / lb * h, B.z - B.dz / lb * h], [B.x, B.z]], n = Math.max(2, Math.ceil(far)), quick = Math.min(a.speed, next.speed);
       for (let i = 1; i <= n; i++) { const t = i / n, m = 1 - t, w = [m * m * m, 3 * m * m * t, 3 * m * t * t, t * t * t]; this.#put(w.reduce((s, k, j) => s + k * c[j][0], 0), w.reduce((s, k, j) => s + k * c[j][1], 0), quick); } next.start = begin;
     }
+    const { world } = this.lanes; for (let i = first; i < this.x.length; i++) if (world.inside(this.x[i], this.z[i])) { // the map leads a few streets over the corner of a house: round it
+      let best = null; for (let r = .6; r < 4 && !best; r += .5) for (let d = 0; d < 8 && !best; d++) { const x = Math.sin(d * Math.PI / 4) * (r + 1.3), z = Math.cos(d * Math.PI / 4) * (r + 1.3); if (!world.inside(this.x[i] + x, this.z[i] + z) && !world.inside(this.x[i] + x * .5, this.z[i] + z * .5)) best = [x, z]; }
+      if (best) for (let j = -6; j <= 6; j++) if (this.x[i + j] !== undefined && i + j >= first) { const k = .5 + .5 * Math.cos(j * Math.PI / 7); this.x[i + j] += best[0] * k; this.z[i + j] += best[1] * k; }
+    }
     for (let i = Math.max(2, first); i < this.x.length - 2; i++) { // slower where it bends
       const ax = this.x[i] - this.x[i - 2], az = this.z[i] - this.z[i - 2], bx = this.x[i + 2] - this.x[i], bz = this.z[i + 2] - this.z[i], bend = Math.abs(wrap(Math.atan2(bx, bz) - Math.atan2(ax, az))), long = (Math.hypot(ax, az) + Math.hypot(bx, bz)) / 2; if (bend > .02) this.v[i] = Math.min(this.v[i], Math.max(2.6, Math.sqrt(HOLD * long / bend)));
     }
