@@ -21,7 +21,7 @@ The ground is the NRW 1 m survey, cut to a 5 m grid. `world/surfaces.py` cuts ev
 
 Tree species come from the map for the few trees it names; the others are drawn by chance from what usually grows in woods, streets, parks, gardens or by water.
 
-Made up, not mapped: façades, roof and wall colours, most tree species, hedges, street lamps and cars along the kerb.
+Made up, not mapped: façades, wall colours, roofs hidden under trees, most tree species, hedges, street lamps and cars along the kerb.
 
 ## Surfaces and photographed houses
 
@@ -32,7 +32,7 @@ Made up, not mapped: façades, roof and wall colours, most tree species, hedges,
 - Trees: `tools/pack_leaves.py web/trees/leaves.webp` lays scanned leaves (Poly Haven, CC0) out on twigs, one square per species; `SPECIES` in `web/src/trees.js` grows a tree from a few numbers per species; `tools/world/trees.py` chooses species and crown width. `tests/kinds.mjs URL OUTDIR` takes a picture of every kind.
 - Sky and light: `tools/pack_sky.py` turns a Poly Haven sky (4k .hdr) into `web/sky/sky.webp` and prints where the sun stands in it; `web/src/sky.js` holds the sun, both shadow maps (a sharp one near the player, a wide one redrawn every 80 m) and the haze, `web/src/finish.js` the corner shade, glow and colour. `SUN_AT` in `pieces.js` must match the picture.
 - Building periods: `tools/fetch_census.py` gets the 2022 census (100 m squares, share of houses by year built) for the whole city; `world/buildings.py` picks a period for each house and `AGES` in `web/src/houses.js` says what a period looks like.
-- Roof colours: `DATA/roofs.json`, `{survey id of the building: "#rrggbb"}`, is used where it exists.
+- Roof and ground colours come from the NRW aerial photos. `tools/fetch_aerial.js`, run in a browser with a German address, saves the photos as one file (kept as `DATA/aerial/photos.bin`); `python tools/fetch_aerial.py DATA/aerial/photos.bin DATA` takes sun, sky light and shade out of them (under a minute) and writes `DATA/aerial/roofs.json` (used by `build_world.py`), `ground.webp` and `green.png` (1 px per m, not used yet). Colours are real reflectance, so a scanned surface is divided by its own lightness where they are used.
 
 ## Working on several things at once
 
@@ -49,7 +49,7 @@ Each piece changes its own files only:
 | `cars` | `web/src/cars.js`, `web/cars/`, `tools/pack_cars.*`, `tools/world/props.py` |
 | `trees` | `web/src/trees.js`, `materials/plants.js`, `web/trees/`, `tools/world/trees.py`, `tools/fetch_canopy.py` |
 | `streets` | `web/src/streets.js`, `materials/ground.js`, `tools/world/terrain.py`, `roads.py`, `ground.py`, `surfaces.py` |
-| `aerial` | `tools/fetch_aerial.*`, `DATA/roofs.json`, `DATA/aerial/` (ground colours for `streets` to use) |
+| `aerial` | `tools/fetch_aerial.*`, `DATA/aerial/` (ground colours for `streets` to use) |
 | `facades` | `facades/*.json`, `web/src/photographed.js` |
 | `main` | everything else: `world.js`, `main.js`, `pieces.js`, `materials/kit.js`, `textures.js`, `index.html`, `world/base.py`, `README.md`, merging, the preview |
 
