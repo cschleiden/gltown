@@ -5,6 +5,8 @@ import { ground } from './materials/ground.js';
 import { weathered } from './materials/weather.js';
 import { plants } from './materials/plants.js';
 import { gardens } from './materials/gardens.js';
+import { DEEP } from './materials/depth.js';
+export { DEEP };
 import { rail } from './materials/rail.js';
 
 export const SURFACES = ['asphalt', 'setts', 'slabs', 'pavers', 'tiles', 'slates', 'plaster', 'brick', 'stone', 'gravel', 'bark', 'trail', 'litter']; // scanned, from Poly Haven (tools/fetch_materials.py)

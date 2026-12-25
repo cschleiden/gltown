@@ -11,6 +11,7 @@ import { mirror } from './reflections.js';
 import { Driving } from './driving.js';
 import { thrift } from './thrift.js';
 import { setup } from './press.js';
+import { shallow } from './materials/depth.js';
 import { Passenger } from './passenger.js';
 import { Traffic } from './traffic.js';
 import { Birds } from './birds.js';
@@ -20,7 +21,7 @@ const LIGHT = .66; // how much light the film (film.js) gets on a sunny street
 
 // The game: loads the city, draws it, and moves the player and the camera.
 const $ = (id) => document.getElementById(id), STEP = 1 / 120, clamp = THREE.MathUtils.clamp;
-const touch = matchMedia('(pointer: coarse)').matches; document.body.classList.toggle('touch', touch); thrift.on = touch;
+const touch = matchMedia('(pointer: coarse)').matches; document.body.classList.toggle('touch', touch); thrift.on = touch; if (touch) shallow();
 
 async function start() {
   let full = 0; const bar = (f) => { full = Math.max(full, f); $('bar').style.transform = `translateX(${(full - 1) * 100}%)`; }, data = await loadCity((f) => bar(f * .8)); bar(.88);

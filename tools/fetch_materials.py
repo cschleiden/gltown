@@ -22,6 +22,8 @@ def fetch(name, kind):
     request = urllib.request.Request(url, headers={"User-Agent": "city-walk/1.0"})
     return Image.open(io.BytesIO(urllib.request.urlopen(request, timeout=60).read())).convert("RGB")
 
+# Surfaces with depth: how matt the highest points are, which feet, tyres and rain have polished. NAME-d.webp holds how open a point is to the sky, how matt, how high.
+DEEP = {"setts": .62, "slabs": .74, "pavers": .72, "tiles": .70, "brick": .80, "stone": .84, "trail": .92, "gravel": .92}
 CUT = {"slates": 3 / 29}  # share of the picture taken off the top: there is a ridge in it, which would come back every few metres
 
 def cut(ours, p): return p.crop((0, round(p.height * CUT.get(ours, 0)), p.width, p.height))
@@ -36,7 +38,16 @@ def make(item):
     c = np.clip(c * mean / grey.mean(), 0, 255).astype("uint8")
     Image.fromarray(c).save(out / f"{ours}.webp", quality=78)
     if ours != "litter": cut(ours, fetch(name, "nor_gl")).resize((size, size), Image.LANCZOS).save(out / f"{ours}-n.webp", quality=82)
+    if ours in DEEP: depth(ours, name)
     return ours
+
+def depth(ours, name, size=512):
+    share = lambda v, lo, hi: np.clip((v - np.percentile(v, lo)) / max(np.percentile(v, hi) - np.percentile(v, lo), 1), 0, 1)
+    arm = np.asarray(cut(ours, fetch(name, "arm")).resize((size, size), Image.LANCZOS), float); high = np.asarray(cut(ours, fetch(name, "disp")).resize((size, size), Image.LANCZOS), float)[..., 0]
+    high = share(high - gaussian_filter(high, size / 9, mode="wrap"), 1.5, 90)  # waves over the whole picture would only make the surface swim
+    open_ = .45 + .55 * share(arm[..., 0], 1, 60)
+    matt = .97 + (DEEP[ours] - .97) * high ** 1.5 + (arm[..., 1] - arm[..., 1].mean()) / 255 * 1.5
+    Image.fromarray((np.clip(np.dstack([open_, matt, high]), 0, 1) * 255).astype("uint8")).save(out / f"{ours}-d.webp", quality=84)
 
 if __name__ == "__main__":
     out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
