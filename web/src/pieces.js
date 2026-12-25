@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 
 export const CELLS = 220;
-export function spread(group, world, items, parts, place) { // one instanced mesh per part and patch of the city, so that what is behind you costs nothing
-  const cells = new Map(); items.forEach((it, i) => { const k = `${Math.floor(it[0] / CELLS)},${Math.floor(it[1] / CELLS)}`; (cells.get(k) ?? cells.set(k, []).get(k)).push([it, i]); });
+export function spread(group, world, items, parts, place, wide = CELLS) { // wide: metres a patch measures; one instanced mesh per part and patch of the city, so that what is behind you costs nothing
+  const cells = new Map(); items.forEach((it, i) => { const k = `${Math.floor(it[0] / wide)},${Math.floor(it[1] / wide)}`; (cells.get(k) ?? cells.set(k, []).get(k)).push([it, i]); });
   const o = new THREE.Object3D();
   for (const l of cells.values()) for (const [geo, mat, { shadow = true, color, far = 9999 } = {}] of parts) {
     const m = new THREE.InstancedMesh(geo, mat, l.length); l.forEach(([it, i], k) => { o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); place(o, it, i); o.updateMatrix(); m.setMatrixAt(k, o.matrix); if (color) m.setColorAt(k, color(it, i)); });
