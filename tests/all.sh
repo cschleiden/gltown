@@ -9,5 +9,5 @@ run drive drive.mjs & e=$!; run train train.mjs "$url" "$out" & T=$!; run ride r
 run driving driving.mjs "$url" "$out" # alone, since it needs much memory
 run traffic1 traffic.mjs "$url" "$out" 45 gohrsmuehle,odenthaler,market & t=$!; run traffic2 traffic.mjs "$url" "$out" 45 paffrather,home,bensberger,station & u=$!; wait $t $u
 run map map.mjs "$url" "$out" & m=$!; run mapphone map.mjs "$url" "$out" touch & n=$!; wait $m $n
-run levels levels.mjs "$url" & e=$!; run return return.mjs "$url" "$out" & d=$!; run desktop shots.mjs "$url" "$out" & a=$!; run phone shots.mjs "$url" "$out" touch & b=$!; wait $a $b $d $e
+run grass grass.mjs "$url" 16 & k=$!; run levels levels.mjs "$url" & e=$!; run return return.mjs "$url" "$out" & d=$!; run desktop shots.mjs "$url" "$out" & a=$!; run phone shots.mjs "$url" "$out" touch & b=$!; wait $a $b $d $e $k
 tail -n 30 "$out"/*.log | cut -c1-900; [ -z "$server" ] || kill "$server"
