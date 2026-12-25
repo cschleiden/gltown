@@ -4,9 +4,10 @@ The points of the ground are 5 m apart. On a slope, or beside a steep bank, the 
 of each carriageway are taken from the survey every 1.25 m and evened out along the street only, never across to what lies beside it. The sidewalk has the
 height of the kerb, and a few metres further out the ground is as surveyed. Where triangles of 5 m cannot show that, the square is cut into finer ones (FINE).
 Beside tunnel mouths, tracks and water, whose heights are settled elsewhere, nothing changes. `lay` does it for the whole city, before the tiles go their own ways."""
+import math
 import numpy as np
 import shapely
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import distance_transform_edt, gaussian_filter1d
 from . import base
 from .base import STEP
 
@@ -64,12 +65,18 @@ def banks(shape):
 
 def lay():
     from .levels import EDITS, GROUND, LEVELS, along
-    from .relief import heights
+    from .relief import heights, read
     roads = [w for w in GROUND if w.kind in (0, 2) and w.w >= 2.5 and w.line.length > 1]; tree = shapely.STRtree([w.line for w in roads]); rails = [w.line for w in GROUND if w.kind == "rail"]; tracks = shapely.STRtree(rails)
     ramps = [l for v in LEVELS if v.sort == "tunnel" for l in v.lines if l.role == "ramp"]
     fixed = shapely.union_all([l.way.line.buffer(l.way.half + 1) for l in ramps]); shapely.prepare(fixed)  # the open cuttings before tunnels have walls of their own
     free = shapely.union_all([l.way.line.buffer(45) for v in LEVELS for l in v.lines]).difference(fixed); shapely.prepare(free)
     ends = [(l, l.way.line.buffer(l.way.half + .8)) for v in LEVELS if v.sort != "tunnel" for l in v.lines if l.role == "ramp" and l.way.kind in (0, 2) and l.way.w >= 3.5]
+    paths = [w for w in GROUND if w.kind in (1, 3) and w.line.length > .5]; ways = shapely.STRtree([w.line for w in paths]); stays = []  # a footpath that comes down from a bridge keeps its own height beside a lower street
+    for l in (l for v in LEVELS if v.sort != "tunnel" for l in v.lines if l.role == "ramp" and l.way.kind in (1, 3)):
+        e = -1 if l.own[0] > l.own[-1] else 0; end = shapely.Point(l.way.line.coords[e])
+        for w in (paths[i] for i in ways.query(end, predicate="dwithin", distance=.3)):
+            s = np.arange(0, min(15, w.line.length) + .1, .5); line = w.line if math.dist(w.line.coords[0], end.coords[0]) < .5 else w.line.reverse(); q = np.array([line.interpolate(v).coords[0] for v in s])
+            stays.append((q, l.y[e] + (gaussian_filter1d(read(16, "terrain-nrw", *q.T, 1), 3, mode="nearest") - l.y[e]) * np.clip(s / 4, 0, 1), w.half + .8, shapely.LineString(q)))
     edits = [k for k in EDITS if not shapely.contains_xy(free, k[0] * STEP, k[1] * STEP)]; M, NEW, MOVED = 40, {}, []
     for t in base.tiles_of():
         X, Z = t[0] * base.TILE, t[1] * base.TILE + base.OFF; x0, x1, z0, z1 = X - M, X + base.TILE + M, Z - M, Z + base.TILE + M; around = shapely.box(x0, z0, x1, z1)
@@ -93,8 +100,12 @@ def lay():
             k = shapely.contains_xy(shape, gx, gz) & ~hold; s = shapely.line_locate_point(l.way.line, shapely.points(gx[k], gz[k])); y = np.interp(s, along(l.p), l.y - .5 * l.own); near_ = np.abs(y - plain[k]) < 1.5
             at = np.nonzero(k); at = (at[0][near_], at[1][near_]); source[at] = y[near_]; firm[at] = on[at] = True; side[at] = .6
         bed = even(source, on, firm); far, (a, b) = distance_transform_edt(~on, return_indices=True); s = np.clip((far * CELL - side[a, b]) / OUT, 0, 1); s = s * s * (3 - 2 * s)
-        y = bed[a, b] * (1 - s) + plain * s
-        rest = hold | (far * CELL < 1.4) | (s >= 1)  # the corners of all triangles that touch the street stay level with it
+        y = bed[a, b] * (1 - s) + plain * s; own = np.zeros(on.shape, bool)
+        for q, h, wide, line in stays:
+            if not line.intersects(around): continue
+            k = np.nonzero(shapely.dwithin(line, shapely.points(gx, gz), wide) & ~on & ~hold); own[k] = True
+            if len(k[0]): y[k] = h[np.hypot(gx[k][:, None] - q[:, 0], gz[k][:, None] - q[:, 1]).argmin(1)]
+        rest = hold | own | (far * CELL < 1.4) | (s >= 1)  # the corners of all triangles that touch the street stay level with it
         for _ in range(SOFT): q = np.pad(y, 1, mode="edge"); y = np.where(rest, y, (q[:-2, 1:-1] + q[2:, 1:-1] + q[1:-1, :-2] + q[1:-1, 2:]) * .2 + y * .2)  # between two streets a bank instead of a jagged step
         y = np.round(np.where(hold, plain, y), 2)
         a, b = M // STEP, (base.TILE + M) // STEP  # what belongs to this tile
