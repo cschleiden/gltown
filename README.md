@@ -12,14 +12,16 @@ Work happens in the repository (see the end); `/mnt/project-files/bgl-game/` is 
     python tools/fetch_canopy.py DATA/canopy.tif   # tree heights
     python tools/pack_lod2.py DATA/lod2.json.gz TILES/*.gml   # NRW LoD2 buildings; the NRW server only answers from Germany
     python tools/fetch_census.py DATA/census-age.json
-    python -W ignore tools/build_world.py DATA web/data   # about a minute; again after a change to world/, facades/ or textures/
+    mkdir -p web/data; python -W ignore tools/build_world.py DATA web/data   # about a minute; again after a change to world/, facades/ or textures/
 
 `tests/`: `npm i` there once, then `tests/all.sh PORT OUTDIR` runs everything side by side in about a minute. `walk` checks that walls hold, `ground` that streets lie on the ground, `people` that nobody stands in a house, `holes.mjs` (not in all.sh) looks for holes in the façades of a street, `shots` saves views on a computer and a phone, `views.mjs` a picture from any point.
 `parked/` holds the drivable car, set aside for now.
 
 The ground is the NRW 1 m survey, cut to a 5 m grid. Houses are the NRW LoD2 building model: surveyed walls and roofs. Tree places and heights come from the Meta/WRI canopy height map. The few buildings that only the map has get heights estimated from similar buildings nearby (0.9 m average error against buildings with a known height).
 
-Made up, not mapped: façades, roof and wall colours, tree species, hedges, street lamps and cars along the kerb.
+Tree species come from the map for the few trees it names; the others are drawn by chance from what usually grows in woods, streets, parks, gardens or by water.
+
+Made up, not mapped: façades, roof and wall colours, most tree species, hedges, street lamps and cars along the kerb.
 
 ## Surfaces and photographed houses
 
@@ -27,6 +29,7 @@ Made up, not mapped: façades, roof and wall colours, tree species, hedges, stre
 - `facades/*.json` holds the fronts of single houses, by address: colours, windows, shop windows, signs. Add an entry and run `build_world.py`; `web/src/photographed.js` draws it.
 - Shops: `build_world.py` reads the Overture places (`theme=places/type=place`) and gives each shop a stretch of wall that faces a street. `web/src/shops.js` draws sign, window and room by kind.
 - People: `tools/pack_people.mjs`, then `tools/pack_people.py`, turn a checkout of Microsoft-Rocketbox into `web/people/`.
+- Trees: `tools/pack_leaves.py web/trees/leaves.webp` lays scanned leaves (Poly Haven, CC0) out on twigs, one square per species; `SPECIES` in `web/src/trees.js` grows a tree from a few numbers per species; `tools/world/trees.py` chooses species and crown width. `tests/kinds.mjs URL OUTDIR` takes a picture of every kind.
 - Building periods: `tools/fetch_census.py` gets the 2022 census (100 m squares, share of houses by year built) for the whole city; `world/buildings.py` picks a period for each house and `AGES` in `web/src/houses.js` says what a period looks like.
 - Roof colours: `DATA/roofs.json`, `{survey id of the building: "#rrggbb"}`, is used where it exists.
 
@@ -35,7 +38,7 @@ Made up, not mapped: façades, roof and wall colours, tree species, hedges, stre
 The repository is `/mnt/project-files/bgl-game.git`. Raw data, not in the repository, is in `/mnt/project-files/data`.
 
     git clone /mnt/project-files/bgl-game.git ~/game && cd ~/game && git switch -c PIECE
-    python -W ignore tools/build_world.py /mnt/project-files/data web/data
+    mkdir -p web/data; python -W ignore tools/build_world.py /mnt/project-files/data web/data
 
 Each piece changes its own files only:
 

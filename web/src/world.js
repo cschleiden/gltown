@@ -46,9 +46,10 @@ export async function loadCity(progress) {
   const total = Number(await (await fetch('./data/size.json')).text()); let got = 0; // written by tools/build_world.py
   const bytes = (n) => { got += n; progress(Math.min(1, got / total)); };
   const json = async (n) => JSON.parse(await (await load(`./data/${n}.json`, bytes)).text());
+  const picture = async (name, url) => [name, await createImageBitmap(await load(url, bytes), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' })];
   const [terrain, horizon, buildings, roads, trees, places, areas, props, houses, facades, shops, roofs, ground, ...scans] = await Promise.all([
     json('terrain'), json('horizon'), json('buildings'), json('roads'), json('trees'), json('places'), json('areas'), json('props'), json('houses'), json('facades'), json('shops'), json('roofs'),
-    load('./data/ground.webp', bytes), ...SURFACES.flatMap((n) => [n, `${n}-n`]).map(async (n) => [n, await createImageBitmap(await load(`./textures/${n}.webp`, bytes), { imageOrientation: 'flipY', colorSpaceConversion: 'none' })])]);
+    load('./data/ground.webp', bytes), picture('leaves', './trees/leaves.webp'), ...SURFACES.flatMap((n) => [n, `${n}-n`]).map((n) => picture(n, `./textures/${n}.webp`))]);
   const { cols, cm } = terrain; for (let i = 0; i < cm.length; i++) if (i % cols) cm[i] += cm[i - 1]; // stored as steps along each row
   const image = await createImageBitmap(ground);
   return { terrain, horizon, buildings, roads, trees, places, areas, props, houses, facades, shops, roofs, image, scans: Object.fromEntries(scans) };
@@ -71,8 +72,8 @@ export class World {
   solid(rings) { const xs = rings[0].map((p) => p[0]), zs = rings[0].map((p) => p[1]); this.solids.add(Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), rings); }
   trunk(x, z, r) { this.trunks.add(x, z, x, z, { x, z, r }); }
 
-  // Small things far away are not drawn.
-  thin(p) { for (const o of this.fading) o.visible = o.boundingSphere.center.distanceTo(p) - o.boundingSphere.radius < o.userData.far; }
+  // Small things far away are not drawn. A group with userData.look(p) picks for itself what to draw from here.
+  thin(p) { for (const o of this.group.children) o.userData.look?.(p); for (const o of this.fading) o.visible = o.boundingSphere.center.distanceTo(p) - o.boundingSphere.radius < o.userData.far; }
 
   // Same triangles as the drawn ground, so nothing floats or sinks.
   height(x, z) {
