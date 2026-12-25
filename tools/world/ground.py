@@ -70,9 +70,9 @@ wet = [r["g"] for r in layer("water") if r["class"] != "sea" and "Polygon" in r[
 wet += [r["g"].buffer(1.3, cap_style="flat") for r in layer("water") if r["class"] == "stream" and "Line" in r["g"].geom_type and not r["is_intermittent"] and (r.get("level") or 0) >= 0]
 houses = shapely.union_all(solids)
 hard = shapely.union_all(lots + squares)
-town = shapely.unary_union([r["g"] for r in layer("segments") if r["class"] == "pedestrian"]).buffer(12).intersection(area)  # paved from wall to wall
+town = shapely.unary_union([r["g"] for r in layer("segments") if r["class"] == "pedestrian"]).buffer(30).intersection(area)  # paved from wall to wall, courtyards too
 town = shapely.union_all([town, *[g.buffer(3) for g in squares if g.intersects(town)]]).buffer(4).buffer(-4)
-flats = dict(town=drape([town], shapely.union_all([hard, houses, *wet, *[r["g"] for r in use if r["class"] in GREEN]])), grass=drape([r["g"] for r in use if r["class"] in GREEN], shapely.union_all([hard, houses, *wet])), parking=drape(lots, houses), square=drape(squares, houses), water=drape(wet, houses))
+flats = dict(town=drape([town], shapely.union_all([hard, houses.buffer(-.5), *wet, *[r["g"] for r in use if r["class"] in GREEN]]).buffer(-.35)), grass=drape([r["g"] for r in use if r["class"] in GREEN], shapely.union_all([hard, houses, *wet])), parking=drape(lots, houses), square=drape(squares, houses), water=drape(wet, houses))
 print("flat areas, triangles:", {k: len(v) // 6 for k, v in flats.items()})
 dump("areas.json", flats)
 shade = Image.new("L", size, 0); sd = ImageDraw.Draw(shade)

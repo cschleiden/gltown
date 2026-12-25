@@ -1,5 +1,7 @@
 # Bergisch Gladbach, walkable city centre
 
+Work happens in the repository (see the end); `/mnt/project-files/bgl-game/` is a copy of what the preview shows.
+
 `web/` is the game: plain modules, no build step. Serve it with any file server and open index.html.
 `tools/` makes `web/data/` from open map data:
 
@@ -12,7 +14,7 @@
     python tools/fetch_census.py DATA/census-age.json
     python -W ignore tools/build_world.py DATA web/data   # about a minute; again after a change to world/, facades/ or textures/
 
-`tests/`: `npm i` there once, then `tests/all.sh PORT OUTDIR` runs everything side by side in about a minute. `walk` checks that walls hold, `ground` that streets lie on the ground, `people` that nobody stands in a house, `shots` saves views on a computer and a phone, `views.mjs` a picture from any point.
+`tests/`: `npm i` there once, then `tests/all.sh PORT OUTDIR` runs everything side by side in about a minute. `walk` checks that walls hold, `ground` that streets lie on the ground, `people` that nobody stands in a house, `holes.mjs` (not in all.sh) looks for holes in the façades of a street, `shots` saves views on a computer and a phone, `views.mjs` a picture from any point.
 `parked/` holds the drivable car, set aside for now.
 
 The ground is the NRW 1 m survey, cut to a 5 m grid. Houses are the NRW LoD2 building model: surveyed walls and roofs. Tree places and heights come from the Meta/WRI canopy height map. The few buildings that only the map has get heights estimated from similar buildings nearby (0.9 m average error against buildings with a known height).
@@ -42,7 +44,8 @@ Each piece changes its own files only:
 | `buildings` | `web/src/houses.js`, `buildings.js`, `shops.js`, `landmarks.js`, `materials/buildings.js`, `tools/world/buildings.py`, `shops.py` |
 | `cars` | `web/src/cars.js`, `web/cars/`, `tools/pack_cars.*`, `tools/world/props.py` |
 | `trees` | `web/src/trees.js`, `materials/plants.js`, `web/trees/`, `tools/world/trees.py`, `tools/fetch_canopy.py` |
-| `ground` | `materials/ground.js`, `tools/world/ground.py`, `tools/fetch_aerial.*`, `DATA/roofs.json` |
+| `streets` | `web/src/streets.js`, `materials/ground.js`, `tools/world/terrain.py`, `roads.py`, `ground.py` |
+| `aerial` | `tools/fetch_aerial.*`, `DATA/roofs.json`, `DATA/aerial/` (ground colours for `streets` to use) |
 | `facades` | `facades/*.json`, `web/src/photographed.js` |
 | `main` | everything else: `world.js`, `main.js`, `pieces.js`, `materials/kit.js`, `textures.js`, `index.html`, `world/base.py`, `README.md`, merging, the preview |
 

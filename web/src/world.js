@@ -10,8 +10,10 @@ import { houses } from './houses.js';
 import { LOOKS, landmarks } from './landmarks.js';
 import { photographed } from './photographed.js';
 import { shops } from './shops.js';
+import { ground, roads, areas } from './streets.js';
+import { mesh, SEA } from './pieces.js';
+export { SEA };
 
-export const SEA = 80; // metres above sea level that count as y = 0
 const CELL = 24;
 const key = (cx, cz) => cx * 4096 + cz;
 
@@ -52,15 +54,6 @@ export async function loadCity(progress) {
   return { terrain, horizon, buildings, roads, trees, places, areas, props, houses, facades, shops, roofs, image, scans: Object.fromEntries(scans) };
 }
 
-const mesh = (pos, nor, col, material, index) => {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  if (nor) g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  if (col) g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  if (index) g.setIndex(index);
-  if (!nor) g.computeVertexNormals();
-  return new THREE.Mesh(g, material);
-};
 
 export class World {
   constructor(data, { small, anisotropy }) {
@@ -68,9 +61,8 @@ export class World {
     this.t = data.terrain; this.image = data.image; this.roads = data.roads.roads;
     this.places = data.places.places; [this.x0, this.z0, this.x1, this.z1] = data.places.bounds;
     this.walls = new Hash(); this.streets = new Hash(); this.trunks = new Hash(); this.solids = new Hash(); this.mats = paint(anisotropy, data.scans);
-    ['grass', 'town', 'water', 'parking', 'square', 'bed', 'walk', 'path', 'zone', 'band_', 'street', 'line', 'steel'].forEach((n, i) => Object.assign(this.mats[n], { polygonOffset: true, polygonOffsetFactor: -.5 * i - .5, polygonOffsetUnits: -6 * i - 6 })); // which one shows where two lie together
-    this.#ground(anisotropy); this.#horizon(data.horizon);
-    this.#roads(data.roads); this.#areas(data.areas);
+    ground(this, anisotropy); this.#horizon(data.horizon);
+    roads(this, data.roads); areas(this, data.areas);
     this.group.add(buildings(this, data.buildings, this.mats), houses(this, data.houses, this.mats, { ...photographed(data.facades), ...LOOKS }, data.roofs), shops(this, data.shops, this.mats), landmarks(this, this.mats), trees(this, data.trees, this.mats, small ? 5000 : 16000), cars(this, data.props.cars, small), furniture(this, data.props, this.mats));
     this.fading = []; this.group.traverse((o) => { if (o.userData.far < 9000) this.fading.push(o); });
   }
@@ -91,31 +83,6 @@ export class World {
     return (a + b <= 1 ? p + a * (q - p) + b * (r - p) : s + (1 - a) * (r - s) + (1 - b) * (q - s)) / 100 - SEA;
   }
 
-  #ground(anisotropy) {
-    const c = document.createElement('canvas'); c.width = this.image.width; c.height = this.image.height;
-    c.getContext('2d').drawImage(this.image, 0, 0);
-    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = anisotropy;
-    const material = new THREE.MeshStandardMaterial({ map, roughness: 1 }), noise = this.mats.noise;
-    material.onBeforeCompile = (p) => { // the picture is coarse close up: ragged edges and fine grain hide it
-      p.uniforms.grain = { value: noise }; p.uniforms.lawn = { value: this.mats.grass.map }; p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 at;').replace('#include <begin_vertex>', '#include <begin_vertex>\nat = position.xz;');
-      p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 at; uniform sampler2D grain, lawn;').replace('#include <map_fragment>', `vec3 g1 = texture2D(grain, at / 5.).rgb, g2 = texture2D(grain, at / 61.).rgb; vec2 off = (texture2D(grain, at / 2.3).rg - texture2D(grain, at.yx / 3.1).rg) * vec2(${(2.4 / 3000).toFixed(6)}, ${(2.4 / 2300).toFixed(6)});
-        diffuseColor *= texture2D(map, vMapUv + off); float green = smoothstep(1.02, 1.12, diffuseColor.g / diffuseColor.r); vec3 blades = texture2D(lawn, at / 3.7).rgb * 4.6; diffuseColor.rgb *= mix(.62 + .3 * g1, blades * vec3(.98, .72, 1.9) , green * .75) * (.72 + .36 * g2);`);
-    };
-    const { x0, z0, step, cols, rows, cm } = this.t, N = 50; // in squares, so that what is behind you is not drawn
-    const at = (i, j) => cm[Math.min(rows - 1, Math.max(0, j)) * cols + Math.min(cols - 1, Math.max(0, i))] / 100;
-    for (let J = 0; J < rows - 1; J += N) for (let I = 0; I < cols - 1; I += N) {
-      const w = Math.min(N, cols - 1 - I), d = Math.min(N, rows - 1 - J), pos = [], nor = [], uv = [], index = [];
-      for (let j = J; j <= J + d; j++) for (let i = I; i <= I + w; i++) {
-        const dx = (at(i - 1, j) - at(i + 1, j)) / 2 / step, dz = (at(i, j - 1) - at(i, j + 1)) / 2 / step, l = Math.hypot(dx, 1, dz);
-        pos.push(x0 + i * step, at(i, j) - SEA, z0 + j * step); nor.push(dx / l, 1 / l, dz / l); uv.push(i / (cols - 1), 1 - j / (rows - 1));
-        if (i < I + w && j < J + d) { const k = (j - J) * (w + 1) + i - I; index.push(k, k + w + 1, k + 1, k + 1, k + w + 1, k + w + 2); }
-      }
-      const m = mesh(pos, nor, null, material, index);
-      m.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); m.receiveShadow = true; this.group.add(m);
-    }
-    this.picture = c;
-  }
-
   #horizon({ x0, z0, step, cols, rows, m }) {
     const pos = [], col = [], index = [], c = new THREE.Color();
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
@@ -126,74 +93,6 @@ export class World {
       if (i < cols - 1 && j < rows - 1) { const k = j * cols + i; index.push(k, k + cols, k + 1, k + 1, k + cols, k + cols + 1); }
     }
     this.group.add(mesh(pos, null, col, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), index));
-  }
-
-  #areas(list) {
-    const turn = (l, i) => (l[i + 3] - l[i + 1]) * (l[i + 4] - l[i]) - (l[i + 2] - l[i]) * (l[i + 5] - l[i + 1]) < 0; // all face up
-    for (const [name, scale, lift] of [['grass', 7, .03], ['town', 2, .055], ['water', 1, .05], ['parking', 7, .06], ['square', 2.6, .07]]) {
-      const p = [], n = [], u = []; for (let i = 0; i < list[name].length; i += 2) { const k = i % 6 && turn(list[name], i - i % 6) ? i - i % 6 + 6 - i % 6 : i, x = list[name][k] / 10, z = list[name][k + 1] / 10; p.push(x, this.height(x, z) + lift, z); n.push(0, 1, 0); u.push(x / scale, z / scale); }
-      const m = mesh(p, n, null, this.mats[name]); m.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); m.receiveShadow = true; this.group.add(m);
-    }
-  }
-
-  #ribbon(o, pts, width, lift, square) { // a strip laid on the ground, cut fine enough to follow it
-    const cut = [];
-    for (let i = 0; i + 3 < pts.length; i += 2) {
-      const ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2.5));
-      for (let k = i ? 1 : 0; k <= n; k++) cut.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]);
-    }
-    const base = o.p.length / 3, last = cut.length - 1, across = width > 7 ? 5 : width > 4 ? 3 : 2;
-    cut.forEach(([x, z], i) => {
-      const a = cut[Math.max(0, i - 1)], b = cut[Math.min(last, i + 1)]; let nx = -(b[1] - a[1]), nz = b[0] - a[0]; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
-      const e = Math.hypot(b[0] - x, b[1] - z) || 1, wide = i && i < last ? Math.min(1.5, 1 / Math.max(.1, Math.abs(((b[0] - x) * nz - (b[1] - z) * nx) / e))) : 1; // full width round a bend
-      for (let s = 0; s < across; s++) { const w = (s / (across - 1) - .5) * width * wide, X = x + nx * w, Z = z + nz * w; o.p.push(X, this.height(X, Z) + lift, Z); }
-      if (i < last) for (let s = 0; s < across - 1; s++) { const k = base + i * across + s; o.i.push(k, k + 1, k + across, k + 1, k + across + 1, k + across); }
-    });
-    for (const [x, z] of square ? [] : [cut[0], cut[last]]) { // round ends close the gaps at crossings
-      const k = o.p.length / 3, N = 10; o.p.push(x, this.height(x, z) + lift, z);
-      for (let s = 0; s < N; s++) { const a = s / N * Math.PI * 2, X = x + Math.cos(a) * width / 2, Z = z + Math.sin(a) * width / 2; o.p.push(X, this.height(X, Z) + lift, Z); o.i.push(k, k + 1 + (s + 1) % N, k + 1 + s); }
-    }
-  }
-
-  #bands(o, pts, w) { // red strips in the paving, along both sides and across
-    for (const off of [-w / 2, w / 2]) { const l = []; for (let i = 0; i < pts.length; i += 2) { const a = Math.max(0, i - 2), b = Math.min(pts.length - 2, i + 2), dx = pts[b] - pts[a], dz = pts[b + 1] - pts[a + 1], d = Math.hypot(dx, dz) || 1; l.push(pts[i] - dz / d * off, pts[i + 1] + dx / d * off); } this.#ribbon(o, l, .62, .125, true); }
-    let next = 3; for (let i = 0; i + 3 < pts.length; i += 2) { const [ax, az, bx, bz] = pts.slice(i, i + 4), l = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / l, dz = (bz - az) / l; for (; next < l; next += 7.5) { const x = ax + dx * next, z = az + dz * next, h = w / 2; this.#ribbon(o, [x - dz * h, z + dx * h, x + dz * h, z - dx * h], .62, .125, true); } next -= l; }
-  }
-
-  #dashes(o, pts) { // the broken line down the middle of a main road
-    let run = 0;
-    for (let i = 0; i + 3 < pts.length; i += 2) {
-      const [ax, az, bx, bz] = pts.slice(i, i + 4), l = Math.hypot(bx - ax, bz - az), at = (d) => [ax + (bx - ax) * d / l, az + (bz - az) * d / l];
-      for (let d = -run; d < l; d += 9) { const a = Math.max(0, d), b = Math.min(l, d + 3.5); if (b - a > .4) this.#ribbon(o, [...at(a), ...at(b)], .16, .18, true); }
-      run = (run + l) % 9;
-    }
-  }
-
-  #roads({ roads, rails }) {
-    const band = { p: [], i: [] }, zone = { p: [], i: [] }, stair = { p: [], i: [] }, walk = { p: [], i: [] }, path = { p: [], i: [] }, tar = { p: [], i: [] }, bed = { p: [], i: [] }, steel = { p: [], i: [] }, paint = { p: [], i: [] };
-    this.names = new Map();
-    for (const r of roads) {
-      const [q, w, kind, name, side] = r, pts = q.map((v) => v / 10);
-      if (side) this.#ribbon(walk, pts, w + 3.4, .1); if (kind === 2) this.#bands(band, pts, w);
-      this.#ribbon([tar, path, zone, stair][kind], pts, w, [.13, .1, .11, .14][kind]);
-      if (w > 6.5) this.#dashes(paint, pts);
-      for (let i = 0; i + 3 < pts.length; i += 2) {
-        const s = { ax: pts[i], az: pts[i + 1], bx: pts[i + 2], bz: pts[i + 3], w, kind, name };
-        this.streets.add(s.ax, s.az, s.bx, s.bz, s);
-        if (name) { const l = this.names.get(name) ?? []; l.push(s); this.names.set(name, l); }
-      }
-    }
-    for (const q of rails) {
-      const pts = q.map((v) => v / 10); this.#ribbon(bed, pts, 3.2, .1);
-      for (const off of [-.72, .72]) {
-        const o = []; for (let i = 0; i < pts.length; i += 2) { const a = Math.max(0, i - 2), b = Math.min(pts.length - 2, i + 2), dx = pts[b] - pts[a], dz = pts[b + 1] - pts[a + 1], l = Math.hypot(dx, dz) || 1; o.push(pts[i] - dz / l * off, pts[i + 1] + dx / l * off); }
-        this.#ribbon(steel, o, .16, .22);
-      }
-    }
-    for (const [o, name, scale] of [[walk, 'walk', 3.2], [path, 'path', 5], [bed, 'bed', 4], [zone, 'zone', 2], [band, 'band_', 1.6], [stair, 'walk', 1.6], [tar, 'street', 8], [steel, 'steel', 1], [paint, 'line', 1]]) {
-      const n = [], u = []; for (let i = 0; i < o.p.length; i += 3) { n.push(0, 1, 0); u.push(o.p[i] / scale, o.p[i + 2] / scale); }
-      const m = mesh(o.p, n, null, this.mats[name], o.i); m.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); m.receiveShadow = true; this.group.add(m);
-    }
   }
 
   // The street under a point: { name, on, d, s }.

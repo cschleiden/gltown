@@ -15,3 +15,15 @@ export const box = (sx, sy, sz, x, y, z, hex) => tint(new THREE.BoxGeometry(sx, 
 export const rod = (r0, r1, h, x, y, z, hex, n = 8) => tint(new THREE.CylinderGeometry(r1, r0, h, n).translate(x, y + h / 2, z), hex);
 
 export const triples = (l, n) => { const o = []; for (let i = 0; i < l.length; i += n) o.push(l.slice(i, i + n).map((v) => v / 100)); return o; }; // a flat list of centimetres as points in metres
+
+export const SEA = 80; // metres above sea level that count as y = 0
+
+export const mesh = (pos, nor, col, material, index) => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  if (nor) g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  if (col) g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  if (index) g.setIndex(index);
+  if (!nor) g.computeVertexNormals();
+  return new THREE.Mesh(g, material);
+};

@@ -62,16 +62,32 @@ def period(key, g, h, flat):
         if at < s: return i + 1
         at -= s
     return 5
-ages = {}
+# The survey leaves the side between two parts of a house open. Where the other part is lower, or not there, that side needs a wall.
+TOPS = [np.array(f[1]).reshape(-1, 3) / 100 for b in LOD2["buildings"] for f in b[5] if f[0] == 1 and len(f[1]) >= 9]
+tops = shapely.STRtree([shapely.Polygon(t[:, :2]) for t in TOPS])
+PLANES = [np.linalg.lstsq(np.c_[t[:, :2] - t[0, :2], np.ones(len(t))], t[:, 2], rcond=None)[0] for t in TOPS]
+def exposed(ring, foot):
+    q = np.array(ring).reshape(-1, 3) / 100; a = q[0, :2]; b = q[np.argmax(np.hypot(*(q[:, :2] - a).T)), :2]; l = math.dist(a, b); low, high = q[:, 2].min(), q[:, 2].max()
+    if l < .3 or high - low < .3: return False
+    n = np.array([b[1] - a[1], a[0] - b[0]]) / l * .25; n *= -1 if foot.contains(shapely.Point((a + b) / 2 + n)) else 1
+    side = shapely.LineString([a, b]); s = [a + (b - a) * k + n for k in (.15, .5, .85)]; bare = 0
+    for p in s:
+        roof = max((PLANES[i] @ [*(p - TOPS[i][0, :2]), 1] for i in tops.query(shapely.Point(p), predicate="within")), default=-99)
+        face = shapely.Polygon([(side.project(shapely.Point(v[:2])), v[2]) for v in q]).buffer(0); d = side.project(shapely.Point(p)); cut = face.intersection(shapely.LineString([(d, low - 1), (d, high + 1)]))
+        bare += not cut.is_empty and cut.bounds[3] - max(roof, cut.bounds[1]) > .4
+    return bare > 0
+ages, closed = {}, 0
 for b in LOD2["buildings"]:
     ground = [np.array(f[1]).reshape(-1, 3) / 100 for f in b[5] if f[0] == 2]
     foot = shapely.union_all([shapely.make_valid(shapely.Polygon(p[:, :2])) for p in ground if len(p) > 3]) if ground else shapely.Polygon()
-    if foot.is_empty or foot.area < 5 or not area.contains(foot.centroid): continue
+    if foot.is_empty or foot.area < (.05 if b[4] else 5) or not area.contains(foot.centroid): continue  # a small part of a house stays, or the house has a hole
     low = ground[0][:, 2].min(); high = max(max(f[1][2::3]) for f in b[5]) / 100; use = use_lod2(b, foot, high - low)
     spots, seen, faces = [], {}, ([], [], [])
     ox, oz, oy = round(ground[0][0, 0] * 10), round(ground[0][0, 1] * 10), round(low * 10)
     for kind, *rings in b[5]:
-        if kind == 3: continue  # open sides between two parts of one house
+        if kind == 3:
+            if use == 1 or len(rings[0]) < 9 or not exposed(rings[0], foot): continue
+            kind = 0; closed += 1
         o = []
         for ring in rings:
             q = []
@@ -90,6 +106,7 @@ for b in LOD2["buildings"]:
     if (colour := ROOFS.get(str(b[4] or b[0]))): roofs[len(houses)] = colour
     houses.append([use, ox, oz, oy, spots, *faces, zlib.crc32(str(b[4] or b[0]).encode()) % 997 + 1000 * ages.setdefault(str(b[4] or b[0]), period(str(b[4] or b[0]), foot, high - low, not pitched))] + ([mark] if mark else []))
 print("periods", {k: sum(h[8] // 1000 == k and h[0] == 0 for h in houses) for k in range(1, 6)})
+print("open sides closed with a wall", closed)
 print("surveyed buildings", len(houses), {u: sum(h[0] == u for h in houses) for u in range(7)})
 dump("houses.json", houses)
 dump("roofs.json", roofs)  # by place in houses.json; without an entry the game makes one up
