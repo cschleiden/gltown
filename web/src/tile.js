@@ -10,6 +10,7 @@ import { garages } from './garages.js';
 import { gardens } from './gardens.js';
 import { gather } from './gather.js';
 import { kombibad } from './kombibad.js';
+import { pannenberg } from './pannenberg.js';
 import { pools } from './pools.js';
 import { water } from './water.js';
 import { footprints } from './lawn.js';
@@ -41,7 +42,7 @@ export class Hash { // things found by where they are
   }
 }
 
-const SITES = { kombibad }; // places that are drawn by hand as a whole, by `look` in sites/*.json
+const SITES = { kombibad, pannenberg }; // places that are drawn by hand as a whole, by `look` in sites/*.json
 
 export class Tile {
   constructor(city, name, data, image, day) {
@@ -63,19 +64,19 @@ export class Tile {
   block(a, b, foot, stop, top) { this.walls.add(a[0], a[1], b[0], b[1], { ax: a[0], az: a[1], bx: b[0], bz: b[1], top, foot, stop }); } // stops only what is between these two heights, and blocks the view up to `top`
   solid(rings) { this.plots.push(rings); const xs = rings[0].map((p) => p[0]), zs = rings[0].map((p) => p[1]); this.solids.add(Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), rings); }
   trunk(x, z, r) { this.trunks.add(x, z, x, z, { x, z, r }); }
-  deck(q) { this.decks.add(Math.min(...q.map((p) => p[0])), Math.min(...q.map((p) => p[2])), Math.max(...q.map((p) => p[0])), Math.max(...q.map((p) => p[2])), q); } // a floor above the ground, four corners [x, y, z]
+  deck(q) { const xs = q.map((p) => p[0]), zs = q.map((p) => p[2]), box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)]; this.decks.add(...box, q); if (q.some((p) => !this.has(p[0], p[2]))) { this.city.across.add(...box, q); (this.across ??= []).push([...box, q]); } } // a floor above the ground, four corners [x, y, z]
   street(...a) { return this.city.street(...a); }
   has(x, z) { return x >= this.x0 && x < this.x1 && z >= this.z0 && z < this.z1; }
 
   height(x, z, y) { return this.has(x, z) || !this.city.tileAt(x, z) ? this.raised(x, z, y, this.bed?.(x, z)?.y ?? this.lie(x, z) + (this.dip?.(x, z) ?? 0)) : this.city.height(x, z, y); }
   raised(x, z, y = 1e9, best) { // the highest floor that somebody at height y stands on or can step up to
-    this.decks.near(x, z, .01, (q) => { for (const [a, b, c] of [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]) { const D = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]), u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / D, v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / D; if (u > -1e-3 && v > -1e-3 && u + v < 1.001) { const h = u * a[1] + v * b[1] + (1 - u - v) * c[1] - .1; if (h > best && h < y + .6) best = h; } } }); return best;
+    const seen = (q) => { for (const [a, b, c] of [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]) { const D = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]), u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / D, v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / D; if (u > -1e-3 && v > -1e-3 && u + v < 1.001) { const h = u * a[1] + v * b[1] + (1 - u - v) * c[1] - .1; if (h > best && h < y + .6) best = h; } } }; this.decks.near(x, z, .01, seen); this.city.across.near(x, z, .01, seen); return best; // the second: floors that reach over from the tile next to this one
   }
   // Same triangles as the drawn ground, so nothing floats or sinks. The points reach one step beyond the tile.
   lie(x, z) { return lieOn(this.t, x, z); }
 
   dispose() { // gives the memory back; materials that all tiles share stay
-    this.city.cars.remove(this); this.city.greenery.remove(this); this.city.levels.remove(this); this.footprints?.geometry.dispose(); this.image.close?.(); this.day.close?.();
+    for (const d of this.across ?? []) this.city.across.drop(...d); this.city.cars.remove(this); this.city.greenery.remove(this); this.city.levels.remove(this); this.footprints?.geometry.dispose(); this.image.close?.(); this.day.close?.();
     this.group.traverse((o) => { if (!o.isMesh) return; o.isBatchedMesh || o.isInstancedMesh ? o.dispose() : 0; o.geometry.dispose(); for (const m of [o.material].flat()) if (!this.city.shared.has(m) && !m.userData.shared) { if (m.userData.own) m.map?.dispose(); m.dispose(); } });
   }
 }

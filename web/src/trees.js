@@ -106,9 +106,10 @@ export function trees(world, tiles, mats, most) { // all trees of the city; thos
   const kinds = SPECIES.flatMap((s, k) => SIZES.map(([H, seed]) => { const t = grow(s, H, 7919 * (k + 1) + seed * 101); return { s, k, H, R: t.R, tree: t }; }));
   const at = [], tone = [], c = new THREE.Color(), rnd = chance(5), m = new THREE.Matrix4(), turn = new THREE.Quaternion();
   for (let i = 0; i < n; i++) {
-    const [x, z, h, k, r] = list.slice(i * 5, i * 5 + 5).map((v, j) => (j === 3 ? v : v / 10)), s = SPECIES[k], kind = k * 3 + (h < 10.5 ? 0 : 1 + (rnd() < .5)), g = kinds[kind], wide = clamp(r * .8, h * s.wide[0], h * s.wide[1]);
+    const [x, z, h, sort, r] = list.slice(i * 5, i * 5 + 5).map((v, j) => (j === 3 ? v : v / 10)), k = sort % 100, s = SPECIES[k], kind = k * 3 + (h < 10.5 ? 0 : 1 + (rnd() < .5)), g = kinds[kind], wide = clamp(r * .8, h * s.wide[0], h * s.wide[1]);
     at.push({ x, z, y: world.height(x, z), h, r: wide, kind, turn: rnd() * TAU, i }); world.trunk(x, z, s.stems ? .3 : clamp(h * .0165, .12, .45));
-    const l = .86 + rnd() * .28, y = (rnd() - .5) * .14; tone.push(c.setRGB(l * (1 + y), l, l * (1 - Math.abs(y))).clone()); at[i].size = [wide / g.R, h / g.H];
+    const l = .86 + rnd() * .28, y = (rnd() - .5) * .14; tone.push((sort < 100 ? c.setRGB(l * (1 + y), l, l * (1 - Math.abs(y))) : c.setRGB(l * .95, l * .24, l * .62)).clone()); // 100 and more: with red leaves, such as a purple maple
+    at[i].size = [wide / g.R, h / g.H];
   }
   const place = (t) => m.compose(V(t.x, t.y, t.z), turn.setFromAxisAngle(UP, t.turn), V(t.size[0], t.size[1], t.size[0])), wood = (s) => (s.white ? mats.birch : mats.bark), plain = new THREE.Color('#fff');
   const layer = (most, make) => kinds.map((g) => make(g).map(([geo, mat, tinted]) => { const o = new THREE.InstancedMesh(geo, mat, most); o.castShadow = o.receiveShadow = true; o.frustumCulled = o.visible = false; o.count = 0; o.setColorAt(0, plain); o.userData.tinted = tinted; if (tinted) o.onBeforeRender = mats.trees.tick; group.add(o); return o; }));

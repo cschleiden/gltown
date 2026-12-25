@@ -13,7 +13,7 @@ const near = (x, z, X, Z) => Math.hypot(x - X, z - Z) < 1.5;
 export const RATHAUS = (x, z) => ({ roof: TILE, scale: near(x, z, -35, -51.9) ? 3 : 4, ...(near(x, z, -35, -51.9) ? { cloth: 'rubble', wall: GREY, lower: (X, Z) => { const [a, c] = local(X, Z); return c > -.6 ? 12.2 : a > 6 && a < 14 && c > -10 && c < -7 ? 22.4 : 99; } } : { cloth: 'roughcast', wall: CAST, lower: near(x, z, -35.6, -34.1) ? (X, Z) => { const [a, c] = local(X, Z); return a > -3.05 && c > -2.3 ? 7.4 : 99; } : undefined }) });
 
 // One stretch of front: a kit with its own frame, into which walls, windows and flowers are set.
-function builder(world, origin, front) { const base = kit(world, origin, front, 86); return tools(base, base.add); }
+export function builder(world, origin, front, foot = 86) { const base = kit(world, origin, front, foot); return tools(base, base.add); }
 const AGED = new Set(['rubble', 'roughcast', 'render', 'tiles', 'slates', 'ashlar']);
 const CUT = new Set([DRESSED, '#a5a093', '#a19c90', '#a7a296', '#aaa497', '#a6a093', '#a39d90', '#88826f', '#77726a', '#726d62', '#564f45', '#aca698', '#a19c90', '#959082', '#c8bfa9']); // colours of cut stone // these surfaces know how the weather treated them (materials/weather.js)
 function tools(base, put) {
