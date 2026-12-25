@@ -1,4 +1,4 @@
-"""Parked cars and hedges."""
+"""Parked cars."""
 import json
 import math
 from pathlib import Path
@@ -8,10 +8,10 @@ import shapely
 import shapely.affinity
 from .base import area, dump, inside, layer
 from .garages import drives
-from .ground import houses, town
+from .ground import houses
 from .roads import clear_of, road_shapes
 
-rnd = random.Random(3); hedges = []; cars, bays = [], []  # bays: how long each parking place is
+rnd = random.Random(3); cars, bays = [], []  # bays: how long each parking place is
 houses = shapely.union_all([houses, clear_of]); shapely.prepare(houses)
 for r in layer("infra"):
     g, c = r["g"], r["class"]
@@ -29,11 +29,6 @@ for n, (l, w, c) in enumerate(road_shapes):
         return p.x - dz / k * off, p.y + dx / k * off, math.atan2(dx, dz)
     def clear(x, z, r, own): return inside(x, z) and not houses.dwithin(shapely.Point(x, z), r) and all(i == n and own or road_shapes[i][0].distance(shapely.Point(x, z)) > road_shapes[i][1] / 2 + .3 for i in lanes.query(shapely.Point(x, z).buffer(9)))
     def way_in(x, z, a, long, wide): s, k = math.sin(a), math.cos(a); return drives.intersects(shapely.Polygon([(x + s * f * long / 2 + k * e * wide / 2, z + k * f * long / 2 - s * e * wide / 2) for f, e in ((1, 1), (1, -1), (-1, -1), (-1, 1))]))  # a driveway stays free
-    if c in ("residential", "unclassified", "tertiary"):
-        for s in (-1, 1):
-            for t in np.arange(9, l.length - 9, 5):
-                x, z, a = beside(t, s * (w / 2 + 2.5))
-                if rnd.random() < .5 and clear(x, z, 2.9, True) and not way_in(x, z, a, 5.1, .8): hedges.append((x, z, a))
     if c in ("residential", "living_street"):
         for t in np.arange(12, l.length - 12, 6.4):
             if rnd.random() < .24:
@@ -46,7 +41,6 @@ def standing(c, free):
     fit = [k for k, m in enumerate(MODELS) if m["size"][2] <= max(free, 4.5)]; k = pick.choices(fit, [MODELS[i]["share"] for i in fit])[0]; w, h, l = MODELS[k]["size"]
     return (*c, k, l, w, h)
 parked = [standing(c, r) for c, r in zip(cars, room)]
-hedges = [h for h in hedges if not town.contains(shapely.Point(h[:2]))]
 print("cars by model", {m["id"]: sum(c[3] == i for c in parked) for i, m in enumerate(MODELS)})
-print("hedges", len(hedges), "cars", len(cars))
-dump("props.json", {k: [round(v * 100) for p in l for v in p] for k, l in dict(hedges=hedges, cars=parked).items()})
+print("cars", len(cars))
+dump("props.json", {k: [round(v * 100) for p in l for v in p] for k, l in dict(cars=parked).items()})

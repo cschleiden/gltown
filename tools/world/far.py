@@ -16,8 +16,9 @@ def tile():
     from .ground import picture
     from .roads import rails, roads
     from .trees import planted
+    from .walks import walks
     b = io.BytesIO(); picture.resize((MAP, MAP), Image.LANCZOS).save(b, "PNG")
-    base.far.update(roads=roads, rails=rails, places=places, trees=planted, blocks=blocks, pylons=pylons, map=base64.b64encode(b.getvalue()).decode(),
+    base.far.update(roads=roads, rails=rails, places=places, trees=planted, walks=walks, blocks=blocks, pylons=pylons, map=base64.b64encode(b.getvalue()).decode(),
                     dm=np.round(near(base.X0, base.X1, base.Z0, base.Z1, COARSE) * 10).astype(int).ravel().tolist())
 
 def power(found):

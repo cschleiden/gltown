@@ -13,6 +13,7 @@ from .markings import markings
 from .roads import clear_of, levels, road_shapes, streets, tracks, ways
 from .buildings import solids
 from .garages import drives
+from .greens import grass_tone, lush, stone_tone
 from .surfaces import cut
 
 PX, RIM = 1.5, 10  # pixels per metre, and metres around the tile that the picture shows as well
@@ -66,10 +67,23 @@ bays = [(g, t) for g, c, t in infra if c == "parking" and t.get("parking") == "s
 paint, across, rules = markings(streets, [i for i in infra if i[0].geom_type == "Point"], bays, [(g, t) for g, c, t in infra if c == "parking_space"])
 flats = cut(ways, dict(bays=shapely.union_all([g for g, _ in bays]).difference(houses), paint=paint, across=across, town=town.difference(shapely.union_all([walls, *green])), grass=shapely.union_all(green).difference(houses).simplify(.25), parking=shapely.union_all(lots).difference(houses), square=shapely.union_all(squares).difference(houses), water=shapely.union_all(wet).difference(houses)), walls, houses, tracks, drives, shapely.union_all([v.stub for v in levels]), shapely.union_all([v.hole for v in levels]))
 dump("areas.json", flats)
+# The painted picture takes its lawns and private paving from the aerial photos. In the game, green in it becomes grass, brown earth and grey paving.
+forest = Image.new("L", size, 0); fd = ImageDraw.Draw(forest); kept = Image.new("L", size, 0); kd = ImageDraw.Draw(kept)
+for r in layer("land"):
+    if r["class"] in ("forest", "wood"): fill(fd, r["g"], 255, PX)
+for r in use:
+    if r["class"] in GREEN: fill(kd, r["g"], 255, PX)  # a park is lawn also where the photo shows shade
+    elif r["class"] in ("track", "playground"): fill(kd, r["g"], 128, PX)
+for g in wet: fill(kd, g, 128, PX)
+large = lambda a: np.stack([np.asarray(Image.fromarray(a[..., k].astype(np.float32)).resize(size, Image.BICUBIC)) for k in range(a.shape[-1])], -1)
+picture = lambda c: np.where(c <= .0031308, c * 12.92, 1.055 * np.clip(c, 1e-6, 1) ** (1 / 2.4) - .055) * 255
+soften = lambda i: np.asarray(i.filter(ImageFilter.GaussianBlur(1.1))).astype(np.float32)[..., None] / 255
+kept = np.asarray(kept); grown = np.clip((large(lush[..., None]) - .5) * 3 + .5, 0, 1); grown = np.where(kept[..., None] == 255, 1, grown); lawn, paved = picture(large(grass_tone)), picture(large(stone_tone))
+new = lawn * grown + paved * (1 - grown); floor = np.array([98, 84, 60], np.float32); f = soften(forest); new = new * (1 - f) + floor * f; new = np.where(kept[..., None] == 128, np.asarray(img), new); img = Image.fromarray(new.clip(0, 255).astype(np.uint8))
 shade = Image.new("L", size, 0); sd = ImageDraw.Draw(shade)
 for g in solids: fill(sd, g, 255, PX, 0)
 soft = np.asarray(shade.filter(ImageFilter.GaussianBlur(3.2))).astype(np.float32)[..., None] / 255  # daylight missing close to walls
-img = Image.fromarray((np.asarray(img) * (1 - .42 * soft)).astype(np.uint8))
+img = Image.fromarray((np.asarray(img) * (1 - .3 * soft)).astype(np.uint8))
 crop = lambda m: img.crop((round(m * PX), round(m * PX), size[0] - round(m * PX), size[1] - round(m * PX))); picture = crop(MARGIN + RIM)
 webp = io.BytesIO(); crop(MARGIN).save(webp, "WEBP", quality=82, method=4); print("ground picture", webp.tell() // 1024, "KB")
 dump("ground.json", dict(rim=RIM, webp=base64.b64encode(webp.getvalue()).decode()))

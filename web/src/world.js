@@ -6,6 +6,7 @@ import { backdrop } from './backdrop.js';
 import { pylons } from './pylons.js';
 import { trees } from './trees.js';
 import { fleet } from './cars.js';
+import { greenery } from './gardens.js';
 import { Tile, Hash } from './tile.js';
 import { daylight } from './daylight.js';
 import { Levels } from './levels.js';
@@ -20,7 +21,7 @@ async function load(url, onBytes = () => {}) {
   return new Blob(parts);
 }
 const bytesOf = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-const unpack = async (blob) => new Response(new Blob([bytesOf(JSON.parse(await blob.text()))]).stream().pipeThrough(new DecompressionStream('gzip'))).json(); // zipped inside a json file, since shared pages do not serve .bin files
+const unzip = (text) => new Response(new Blob([bytesOf(text)]).stream().pipeThrough(new DecompressionStream('gzip'))), unpack = async (blob) => unzip(JSON.parse(await blob.text())).json(); // zipped inside a json file, since shared pages do not serve .bin files
 const picture = (blob, how) => createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...how }), UP = { imageOrientation: 'flipY' };
 
 export async function loadCity(progress) {
@@ -43,7 +44,7 @@ export class World {
       this.roads.push(r); const [q, w, kind, name, , level] = r;
       for (let i = 0; i + 3 < q.length; i += 2) { const s = { ax: q[i] / 10, az: q[i + 1] / 10, bx: q[i + 2] / 10, bz: q[i + 3] / 10, w, kind, name, level }; this.streets.add(s.ax, s.az, s.bx, s.bz, s); if (name) (this.names.get(name) ?? this.names.set(name, []).get(name)).push(s); }
     }
-    this.#horizon(city.horizon); this.trunk = (x, z, r) => this.trunks.add(x, z, x, z, { x, z, r }); this.backdrop = backdrop(this); this.trees = trees(this, city.tiles, this.mats, small ? 10000 : 60000); this.cars = fleet(small); this.group.add(this.backdrop.group, pylons(this, city.lines), this.trees, this.cars.group);
+    this.#horizon(city.horizon); this.trunk = (x, z, r) => this.trunks.add(x, z, x, z, { x, z, r }); this.backdrop = backdrop(this); this.trees = trees(this, city.tiles, this.mats, small ? 10000 : 60000); this.cars = fleet(small); this.greenery = greenery(this.mats, small); this.group.add(this.backdrop.group, pylons(this, city.lines), this.trees, this.cars.group, this.greenery.group);
     this.walls = this.#all('walls'); this.solids = this.#all('solids');
   }
 
@@ -67,7 +68,7 @@ export class World {
   }
   #fetch(key) {
     const job = load(`./data/tiles/${key}.json`, this.drawn ? undefined : this.#bytes).then(unpack).then(async (d) => {
-      const [ground, day] = await Promise.all([picture(new Blob([bytesOf(d.ground.webp)])), picture(new Blob([bytesOf(d.light)]))]); this.#work.push(new Tile(this, key, d, ground, day)); this.failed = null; this.tries = 0;
+      const { cover } = d.gardens, [ground, day, bits] = await Promise.all([picture(new Blob([bytesOf(d.ground.webp)])), picture(new Blob([bytesOf(d.light)])), unzip(cover.bits).arrayBuffer()]); cover.bits = new Uint8Array(bits); this.#work.push(new Tile(this, key, d, ground, day)); this.failed = null; this.tries = 0;
     }).catch((e) => { this.#fetching.delete(key); if ((this.tries = (this.tries ?? 0) + 1) > 6) this.failed = e; }); // the next roam() tries again
     this.#fetching.set(key, job);
   }

@@ -78,12 +78,15 @@ export function sky(renderer, scene, photo, few) {
   const light = (size, span, far, normalBias) => { const l = new THREE.DirectionalLight(new THREE.Color(1, .83, .6), 6.2); l.castShadow = true; l.shadow.mapSize.set(size, size); Object.assign(l.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far }); l.shadow.bias = -.0004; l.shadow.normalBias = normalBias; scene.add(l, l.target); return l; };
   const SPAN = 85, size = few ? 1024 : 4096, near = light(size, SPAN, 420, .06), wide = few ? null : light(4096, 620, 2400, .5), last = new THREE.Vector3(1e9, 0, 0);
   if (wide) { wide.shadow.autoUpdate = false; wide.shadow.bias = -.0006; }
+  // The map moves by whole points only, as the sun sees it, or the edges of all shadows would tremble while you move.
+  const right = new THREE.Vector3(0, 1, 0).cross(SUN).normalize(), up = SUN.clone().cross(right), at = new THREE.Vector3();
+  const put = (l, span, size, x, y, z, high) => { const g = span * 2 / size, whole = (a) => { const v = at.dot(a); at.addScaledVector(a, Math.round(v / g) * g - v); }; at.set(x, y, z); whole(right); whole(up); at.addScaledVector(SUN, Math.round(at.dot(SUN) / 8) * 8 - at.dot(SUN)); l.target.position.copy(at); l.position.copy(at).addScaledVector(SUN, high); };
   return {
     move(p, me, yaw, dt) {
       WIND.forEach((w, i) => { drift[i] += w * dt; });
       dome.position.copy(p);
-      const g = SPAN * 2 / size * 16, x = Math.round((me.x + Math.sin(yaw) * 45) / g) * g, z = Math.round((me.z + Math.cos(yaw) * 45) / g) * g, y = Math.round(me.y); near.target.position.set(x, y, z); near.position.copy(near.target.position).add(SUN_AT); // the shadows lie mostly ahead
-      if (wide && Math.hypot(me.x - last.x, me.z - last.z) > 80) { last.set(me.x, y, me.z); wide.target.position.copy(last); wide.position.copy(last).addScaledVector(SUN, 1200); wide.shadow.needsUpdate = true; }
+      put(near, SPAN, size, me.x + Math.sin(yaw) * 45, me.y, me.z + Math.cos(yaw) * 45, SUN_AT.length()); // the shadows lie mostly ahead
+      if (wide && Math.hypot(me.x - last.x, me.z - last.z) > 80) { last.set(me.x, 0, me.z); put(wide, 620, 4096, me.x, me.y, me.z, 1200); wide.shadow.needsUpdate = true; }
     },
   };
 }

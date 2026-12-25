@@ -1,4 +1,5 @@
 // What windows and cars mirror: the street around the player, taken as six small pictures, one side at a time while you walk.
+// All six are taken from one place. Only when they are complete do they fade into what the glass shows, so that nothing in it jumps at speed.
 import * as THREE from 'three';
 import './daylight.js'; // the sky's share is settled first
 
@@ -29,17 +30,23 @@ THREE.ShaderChunk.lights_fragment_maps += `
 
 export const pictures = around;
 export function mirror(renderer, scene) {
-  const face = new THREE.WebGLRenderTarget(SIZE, SIZE, { type: THREE.HalfFloatType }), six = new THREE.CubeCamera(.3, 500, around), ORDER = [0, 4, 1, 5, 0, 4, 1, 5, 2, 3], was = new THREE.Vector3(1e9, 0, 0);
+  const flat = () => Array.from({ length: 6 }, () => new THREE.WebGLRenderTarget(SIZE, SIZE, { type: THREE.HalfFloatType })), six = new THREE.CubeCamera(.3, 500, around), here = new THREE.Vector3(), was = new THREE.Vector3(1e9, 0, 0), done = new THREE.Vector3();
+  let next = flat(), ready = flat(), n = 0, i = 0, fading = 0; // next: being taken from where `six` stands; ready: complete, taken from `done`
   six.coordinateSystem = renderer.coordinateSystem; six.updateCoordinateSystem();
   const stage = new THREE.Scene(), eye = new THREE.Camera(), copy = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { face: { value: null }, much: { value: 1 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'varying vec2 vUv; uniform sampler2D face; uniform float much; void main(){ gl_FragColor = vec4(texture2D(face, vUv).rgb, much); }' });
-  copy.uniforms.face.value = face.texture; const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), copy); quad.frustumCulled = false; stage.add(quad);
-  let n = 0, turn = 0;
-  const side = (i, much) => { renderer.setRenderTarget(face); renderer.render(scene, six.children[i]); copy.uniforms.much.value = much; renderer.autoClear = false; renderer.setRenderTarget(around, i); renderer.render(stage, eye); renderer.autoClear = true; };
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), copy); quad.frustumCulled = false; stage.add(quad);
+  const take = () => { renderer.setRenderTarget(next[i]); renderer.render(scene, six.children[i]); if (++i === 6) { i = 0; [next, ready] = [ready, next]; done.copy(six.position); fading = 24; } };
+  const fade = (much) => {
+    renderer.autoClear = false; copy.uniforms.much.value = much;
+    for (let k = 0; k < 6; k++) { around.texture.generateMipmaps = k === 5; copy.uniforms.face.value = ready[k].texture; renderer.setRenderTarget(around, k); renderer.render(stage, eye); }
+    renderer.autoClear = true; ['x', 'y', 'z'].forEach((a, k) => { from[k] += (done[a] - from[k]) * much; }); from[3] = 1;
+  };
   return (me) => { // me: the player, who is left out, since a mirror right beside them would show nothing else
-    const p = six.position.set(me.x, me.y + 2.1, me.z), far = p.distanceTo(was), leap = far > 12; if (!leap && ++n % (far > .02 ? 2 : 6)) return; was.copy(p);
-    const { visible } = me.object, shadows = renderer.shadowMap.autoUpdate; me.object.visible = false; renderer.shadowMap.autoUpdate = false; six.updateMatrixWorld(true);
-    if (leap) { renderer.shadowMap.autoUpdate = shadows; for (let i = 0; i < 6; i++) { side(i, 1); renderer.shadowMap.autoUpdate = false; } } else side(ORDER[turn++ % ORDER.length], .6);
-    from.set([p.x, p.y, p.z, 1]); me.object.visible = visible; renderer.shadowMap.autoUpdate = shadows; renderer.setRenderTarget(null);
+    here.set(me.x, me.y + 2.1, me.z); const far = here.distanceTo(was), leap = far > 12, on = leap || ++n % (far > .02 ? 2 : 6) === 0; if (!on && !fading) return; was.copy(here);
+    const { visible } = me.object, shadows = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
+    if (on) { me.object.visible = false; if (leap) i = 0; if (!i) { six.position.copy(here); six.updateMatrixWorld(true); } renderer.shadowMap.autoUpdate = leap && shadows; do { take(); renderer.shadowMap.autoUpdate = false; } while (leap && i); me.object.visible = visible; }
+    if (fading) { fade(leap ? 1 : .2); fading = leap ? 0 : fading - 1; }
+    renderer.shadowMap.autoUpdate = shadows; renderer.setRenderTarget(null);
   };
 }

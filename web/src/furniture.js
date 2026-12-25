@@ -1,14 +1,10 @@
-// Street furniture: hedges, and everything that tools/world/furniture.py has placed in the street. How the things look is in clutter.js.
+// Street furniture: everything that tools/world/furniture.py has placed in the street. How the things look is in clutter.js.
 import * as THREE from 'three';
-import { spread, triples } from './pieces.js';
 import { clutter, FLAT, THINGS } from './clutter.js';
 
 export function furniture(world, p, mats, data, few) {
   const group = new THREE.Group();
   const on = (o, x, z, lift = .12) => o.position.set(x, world.height(x, z) + lift, z);
-  const hedge = new THREE.BoxGeometry(.75, 1.25, 5.05, 1, 1, 1).translate(0, .5, 0), hs = triples(p.hedges, 3); { const u = hedge.attributes.uv, q = hedge.attributes.position; for (let i = 0; i < u.count; i++) u.setXY(i, (q.getZ(i) + q.getX(i)) / 2.5, q.getY(i) / 2.5); }
-  spread(group, world, hs, [[hedge, new THREE.MeshStandardMaterial({ map: mats.grass.map, color: '#9db183', roughness: 1 }), { far: 300 }]], (o, [x, z, a], i) => { const s = Math.sin(a), k = Math.cos(a); on(o, x, z, 0); o.rotation.set(-Math.atan((world.height(x + s * 2, z + k * 2) - world.height(x - s * 2, z - k * 2)) / 4), a, 0, 'YXZ'); o.scale.y = .8 + (i * 7 % 5) * .1; });
-  for (const [x, z, a] of hs) { const s = Math.sin(a), k = Math.cos(a), q = [[2.5, .37], [2.5, -.37], [-2.5, -.37], [-2.5, .37]].map(([f, w]) => [x + s * f + k * w, z + k * f - s * w]); q.forEach((e, i) => world.wall(e, q[(i + 1) % 4], world.height(x, z) + 1.1)); world.solid([q]); }
   // Where the things stand comes in centimetres and hundredths of a radian, by number of the thing.
   const rows = (l, n) => { const out = []; for (let i = 0; i < l.length; i += n) out.push(l.slice(i, i + n)); return out; }, m = (v) => v / 100, top = (x, z) => world.height(x, z) + .1;
   const slope = (x, z) => new THREE.Vector3(world.height(x - .4, z) - world.height(x + .4, z), .8, world.height(x, z - .4) - world.height(x, z + .4)).normalize();

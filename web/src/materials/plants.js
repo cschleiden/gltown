@@ -4,11 +4,12 @@ import { rnd, maker, sheet, between } from './kit.js';
 
 const birch = () => { const g = sheet(256, 512, '#dcd8cc'); for (let i = 0; i < 150; i++) { const w = between(8, 60), x = rnd() * 256, y = rnd() * 512; g.fillStyle = `rgba(52,46,40,${between(.25, .85)})`; for (const d of [-256, 0, 256]) { g.beginPath(); g.ellipse(x + d, y, w / 2, between(1, 3.2), 0, 0, 7); g.fill(); } } for (let i = 0; i < 9; i++) { const x = rnd() * 256, y = between(20, 490), w = between(14, 34); g.fillStyle = 'rgba(38,34,30,.9)'; for (const d of [-256, 0, 256]) { g.beginPath(); g.moveTo(x + d - w, y + w * .5); g.lineTo(x + d, y - w * .5); g.lineTo(x + d + w, y + w * .5); g.lineTo(x + d, y + w * .1); g.fill(); } } return { map: g }; };
 const both = '#include <normal_fragment_begin>', oneWay = 'float faceDirection = 1.; vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;'; // leaves are lit by where they sit in the crown, whichever side one sees
-const fuller = (by) => `#include <map_fragment>\n { vec2 q = vMapUv * vec2(textureSize(map, 0)); float far = .5 * log2(max(1., max(dot(dFdx(q), dFdx(q)), dot(dFdy(q), dFdy(q))))); diffuseColor.a *= 1. + far * ${by}; }`; // small pictures of twigs are all blur: keep them as dense as large ones
+export const fuller = (by) => `#include <map_fragment>\n { vec2 q = vMapUv * vec2(textureSize(map, 0)); float far = .5 * log2(max(1., max(dot(dFdx(q), dFdx(q)), dot(dFdy(q), dFdy(q))))); diffuseColor.a *= 1. + far * ${by}; }`; // small pictures of twigs are all blur: keep them as dense as large ones
 
-// cut (below): soft edges without sorting; the picture's own alpha stays as it was, or the page would shine through on a phone.
+// Soft edges without sorting; the picture's own alpha stays as it was, or the page would shine through on a phone.
+export const CUT = { alphaToCoverage: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
 export function plants(anisotropy, scans) {
-  const { scan, make, std, picture } = maker(anisotropy, scans, 3), cut = { alphaToCoverage: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }, time = { value: 0 }, tick = () => { time.value = performance.now() / 1000; };
+  const { scan, make, std, picture } = maker(anisotropy, scans, 3), cut = CUT, time = { value: 0 }, tick = () => { time.value = performance.now() / 1000; };
   const leaves = std({ map: picture('leaves') }, { ...cut, alphaTest: .4, vertexColors: true, roughness: .8, envMapIntensity: 1.2 });
   leaves.map.wrapS = leaves.map.wrapT = THREE.ClampToEdgeWrapping;
   leaves.onBeforeCompile = (s) => {

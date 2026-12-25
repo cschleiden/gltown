@@ -85,7 +85,7 @@ def pictured(foot):
     k = PICTURED_AT.query(foot.buffer(.5), predicate="contains") if foot.area > 40 else []; return PICTURED[min(k)] if len(k) else None
 for b in LOD2:
     if b[4] and (n := pictured(footprint(b)[1])): WHOLE.setdefault(b[4], n)
-ages, closed, rims, pylons, blocks = {}, 0, [], [], []  # rims: every edge of every roof: which house, which roof, which edge, its two ends; blocks: every house as a box with a ridge, for the view from afar
+ages, closed, rims, pylons, blocks, parts_of_houses = {}, 0, [], [], [], []  # rims: every edge of every roof: which house, which roof, which edge, its two ends; blocks: every house as a box with a ridge, for the view from afar
 for b in LOD2:
     ground, foot = footprint(b)
     if foot.is_empty or foot.area < (.05 if b[4] else 5) or not wide.contains(foot.centroid): continue  # a small part of a house stays, or the house has a hole
@@ -104,6 +104,7 @@ for b in LOD2:
         if part: mark = part + "*" if heads.setdefault(part, b[0]) != b[0] else part
         if part and fronts and fronts[-1][0] is foot: fronts.pop()
     age = ages.setdefault(key, period(key, foot, high - low, not pitched))
+    if use != 1: parts_of_houses.append((foot, key, use, age, b[5]))  # for the gardens, neighbours too
     if not here: continue  # a neighbour in the next tile
     own, whole = (ROOFS.get(str(k)) or [0, 0] for k in (b[0], key)); colour = [a or c for a, c in zip(own, whole)]
     if any(colour): roofs[len(houses)] = colour
