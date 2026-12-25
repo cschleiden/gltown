@@ -90,7 +90,7 @@ export function areas(world, data) { // world: a tile, or a bridge or tunnel tha
 }
 
 function add(world, o, material, far, shade) {
-  const light = world.tint ?? (shade && (() => [1, 1, 1])), m = mesh(o.p, o.n, light ? Array.from({ length: o.p.length / 3 }, (_, i) => light(o.p[i * 3], o.p[i * 3 + 2]).map((v, k) => v * (shade?.[k] ?? 1))).flat() : null, material, o.i); m.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(o.u, 2)); m.receiveShadow = true; world.group.add(m);
+  const light = world.tint ?? (shade && (() => [1, 1, 1])), m = mesh(o.p, o.n, light ? Array.from({ length: o.p.length / 3 }, (_, i) => light(o.p[i * 3], o.p[i * 3 + 2]).map((v, k) => v * (shade?.[k] ?? 1))).flat() : null, material, o.i); m.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(o.u, 2)); m.receiveShadow = true; if (material === world.mats.bed) m.renderOrder = 1; world.group.add(m); // mostly below the ballast, so drawn after it
   if (far) { m.geometry.computeBoundingSphere(); m.boundingSphere = m.geometry.boundingSphere; m.userData.far = far; }
 }
 

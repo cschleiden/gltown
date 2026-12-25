@@ -1,11 +1,11 @@
 // The landmarks round the market square. Their walls and roofs are surveyed (houses.js); stone, colours, windows and
 // ornaments are ours, made after photographs. Each has its own frame: x to the right along the front, y up, z out of the front.
 import * as THREE from 'three';
-import { mergeGeometries } from './merge.js';
+import { kit, pictures } from './shapes.js';
+import { RATHAUS, rathaus } from './rathaus.js';
 
-const WHITE = '#f0ece3', STONE = '#b9b8b8', SAND = '#dccfb4', SLATE = '#3d4148', RED = '#8c4a34', COPPER = '#7fa893', OXIDE = '#813d35', YELLOW = '#dfb35c', GREY = '#54565b', INN = '#8a4b43', TIMBER = '#33261f';
+const WHITE = '#f0ece3', STONE = '#b9b8b8', SAND = '#dccfb4', SLATE = '#3d4148', COPPER = '#7fa893', OXIDE = '#813d35', YELLOW = '#dfb35c', GREY = '#54565b', INN = '#8a4b43';
 
-const pictures = (tile) => [tile % 4 / 4 + .001, 1 - Math.floor(tile / 4) / 4 - .249];
 // A picture from the sheet of openings on a wall that houses.js has just built.
 function opening(ctx, side, tile, s, y, w, h, out = .06) {
   const o = ctx.bin.at(ctx.hx, ctx.hz, 'openings'), [u, v] = pictures(tile), n = side.n;
@@ -40,7 +40,7 @@ function modules(ctx) { // Böhm's facade: window boxes under metal awnings, ove
 
 const near = (x, z, X, Z) => Math.hypot(x - X, z - Z) < 1.5;
 export const LOOKS = {
-  'Altes Rathaus': (x, z) => ({ roof: RED, scale: 4, ...(near(x, z, -35, -51.9) ? { cloth: 'stone', wall: STONE } : { cloth: 'render', wall: WHITE }), details: near(x, z, -6.5, -40.3) || near(x, z, -21.4, -55.7) ? rows([[0, 1.4, 1.5, 1.6], [0, 5, 1.5, 1.8]], 3.4) : undefined }),
+  'Altes Rathaus': RATHAUS,
   'St. Laurentius': (x, z, h) => ({ bald: h > 30, roof: SLATE, cloth: 'stone', wall: '#d6d5d2', scale: 4 }),
   'Bergischer Löwe': (x, z) => ({ hidden: near(x, z, 53.3, 40.9), roof: '#a5806c', cloth: 'panel', wall: OXIDE, scale: 2.6, details: modules,
     lower: (X, Z) => { const [u, v] = [(X - 47) * .447 + (Z - 24.8) * .894, (X - 47) * -.894 + (Z - 24.8) * .447]; return u < -3.3 ? 4.6 : u < 6 && v < -20 ? 9.5 : 99; } }),
@@ -48,46 +48,6 @@ export const LOOKS = {
   Gnadenkirche: (x, z, h) => ({ hidden: near(x, z, 333.7, 48), roof: '#5a5c60', cloth: 'render', wall: YELLOW, scale: 5, bald: h > 20, details: h > 20 ? rows([[14, 11.6, 1, 1.4]], 3) : rows([[5, 2.4, 1.9, 3.6]], 4.2) }),
   'Alter Wasserturm': () => ({ roof: '#77726a', cloth: 'stone', wall: '#8d877b', scale: 4 }),
 };
-
-function kit(world, origin, front, base) { // collects shapes in the frame of one landmark
-  const v = new THREE.Vector3(front[0], 0, front[1]).normalize(), m = new THREE.Matrix4().makeBasis(new THREE.Vector3(v.z, 0, -v.x), new THREE.Vector3(0, 1, 0), v).setPosition(origin[0], base - 80, origin[1]), parts = new Map();
-  const add = (mat, g, hex, scale = 4) => {
-    g = g.index ? g.toNonIndexed() : g; const c = new THREE.Color(hex), n = g.attributes.position.count, col = new Float32Array(n * 3); for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    if (scale) { const p = g.attributes.position, q = g.attributes.normal, u = new Float32Array(n * 2); for (let i = 0; i < n; i++) { const ax = Math.abs(q.getX(i)), ay = Math.abs(q.getY(i)); u[i * 2] = (ax > .7 ? p.getZ(i) : p.getX(i)) / scale; u[i * 2 + 1] = (ay > .7 ? p.getZ(i) : p.getY(i)) / scale; } g.setAttribute('uv', new THREE.BufferAttribute(u, 2)); }
-    g.applyMatrix4(m); (parts.get(mat) ?? parts.set(mat, []).get(mat)).push(g);
-  };
-  const flat = (points) => { const g = new THREE.BufferGeometry(), p = []; for (let i = 1; i < points.length - 1; i++) p.push(...points[0], ...points[i], ...points[i + 1]); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g; };
-  return {
-    add, face: (mat, hex, points, scale) => add(mat, flat(points), hex, scale),
-    box: (mat, hex, x0, x1, y0, y1, z0, z1, scale) => add(mat, new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), hex, scale),
-    round: (mat, hex, x, z, profile, n = 20) => add(mat, new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), n).translate(x, 0, z), hex, 3),
-    open: (tile, x, y, w, h, z, turn = 0) => { const g = new THREE.PlaneGeometry(w, h).translate(0, h / 2, .05), [u, t] = pictures(tile), q = g.attributes.uv; for (let i = 0; i < q.count; i++) q.setXY(i, u + q.getX(i) * .248, t + q.getY(i) * .248); add('openings', g.rotateY(turn).translate(x, y, z), '#fff', 0); },
-    gable(mat, hex, x0, x1, y0, y1, z0, z1) { const c = (x0 + x1) / 2; this.face(mat, hex, [[x0, y0, z1], [x1, y0, z1], [c, y1, z1]]); this.face(mat, hex, [[x1, y0, z0], [x0, y0, z0], [c, y1, z0]]); },
-    ridge(hex, x0, x1, y0, y1, z0, z1, mat = [SLATE, GREY].includes(hex) ? 'slates' : 'tiles') { const c = (x0 + x1) / 2; this.face(mat, hex, [[x0, y0, z0], [x0, y0, z1], [c, y1, z1], [c, y1, z0]], 3.4); this.face(mat, hex, [[x1, y0, z1], [x1, y0, z0], [c, y1, z0], [c, y1, z1]], 3.4); },
-    post(x, z, r) { const p = new THREE.Vector3(x, 0, z).applyMatrix4(m); world.trunk(p.x, p.z, r); },
-    done(mats) { const g = new THREE.Group(); for (const [k, l] of parts) { const o = new THREE.Mesh(mergeGeometries(l), mats[k]); o.castShadow = k !== 'openings'; o.receiveShadow = true; g.add(o); } return g; },
-  };
-}
-
-function rathaus(world) {
-  const k = kit(world, [-35.4, -33.6], [5, 17.9], 86), F = .1, flowers = (x, y, w, z) => k.open(9, x, y - .35, w, .75, z + .16);
-  for (const x of [2.7, 7.1, 11.5, 15.9]) { k.open(1, x, 7.7, 2.1, 3.5, F); flowers(x, 7.6, 2.4, F); }
-  for (const x of [2.7, 15.9]) { k.open(4, x, 4.1, 2.5, 2, F); flowers(x, 4.1, 2.6, F); } for (const x of [6, 12.6]) k.open(0, x, 4, 1.7, 2.1, F); for (const x of [2, 3.5, 15.1, 16.6]) k.open(14, x, .9, 1, 1, F);
-  k.box('render', SAND, 7.2, 11.4, .2, 5.9, F, F + .22); k.face('render', SAND, [[7, 5.9, F + .24], [11.6, 5.9, F + .24], [9.3, 7.3, F + .24]]); k.open(3, 9.3, .4, 2.8, 4.8, F + .22); k.box('render', '#b5aa95', 7.4, 11.2, -.4, .4, F, F + 1.6);
-  k.box('render', SAND, 0, 18.8, 11.9, 12.2, F, F + .32);
-  for (const [a, b, tile] of [[.2, 9.35, 6], [9.35, 18.6, 12]]) { const c = (a + b) / 2; k.gable('stone', '#c6bfb2', a, b, 12.2, 19, F - .3, F + .2); k.ridge(RED, a + .1, b - .1, 12.1, 18.85, -7, F - .1); k.open(tile, c, 13.1, 2, 2, F + .2); k.open(4, c, 15.7, 1, 1.1, F + .2); k.round('render', SAND, c, F, [[.16, 18.8], [.16, 19.6], [.3, 19.75], [0, 20.4]], 8); for (const d of [-3, -1.6, 1.6, 3]) k.box('render', SAND, c + d - .12, c + d + .12, 12.2, 19 - Math.abs(d) * 1.47 - .25, F + .2, F + .3); }
-  for (const x of [0, 18.7]) { k.round('stone', '#c6bfb2', x, F, [[.1, 9.4], [1.05, 11], [1.05, 16.4]], 8); k.round('slates', SLATE, x, F, [[1.3, 16.3], [.55, 17.6], [0, 19.3]], 8); for (const t of [-.8, 0, .8]) k.open(14, x + Math.sin(t) * 1.02, 14.6, .55, 1.1, F + Math.cos(t) * 1.02, t); }
-  k.box('render', COPPER, 8.5, 11.7, 23.6, 24.9, -10.3, -7.1); k.round('render', '#dfe6df', 10.1, -8.7, [[1.15, 24.9], [1.15, 27.2]], 8); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8; k.open(5, 10.1 + Math.sin(a) * 1.06, 25.1, .75, 1.9, -8.7 + Math.cos(a) * 1.06, a); } k.round('render', COPPER, 10.1, -8.7, [[1.5, 27.2], [1.35, 27.9], [.8, 28.7], [.25, 29.1], [.2, 29.8], [0, 31]], 12);
-  const L = -3.1; for (const x of [-11, -5.7]) { k.open(0, x, 4.2, 3, 1.7, L); flowers(x, 4.2, 3.1, L); } for (const x of [-12.2, -10.5, -6.1, -4.4]) { k.open(0, x, 7.4, 1.4, 2.2, L); flowers(x, 7.4, 1.6, L); k.open(0, x, 11, 1.2, 1.5, L); flowers(x, 11, 1.4, L); k.open(14, x, 1.1, 1, 1, L); }
-  k.open(11, -8.3, 6.6, 2.2, 4.4, L); k.box('render', TIMBER, -9.7, -6.9, 11.1, 11.35, L, L + .7);
-  for (const z of [-5.4, -8.4, -11.4, -14.4]) for (const [y, h] of [[1.4, 1.8], [4.6, 2], [8, 2]]) k.open(0, -13.7, y, 1.5, h, z, -Math.PI / 2);
-  const R = 2.3; for (const x of [21, 26.1]) { k.open(1, x, 1.7, 2.7, 2.8, R); flowers(x, 1.7, 2.8, R); }
-  for (const y of [5, 8.1]) k.box('render', TIMBER, 18.9, 28.2, y, y + .28, R, R + .1); for (const x of [18.95, 19.6, 21.7, 22.2, 24.7, 25.2, 27.4, 27.95]) k.box('render', TIMBER, x, x + .22, 5, 8.2, R, R + .08); k.box('render', TIMBER, 18.9, 28.2, 5.95, 6.1, R, R + .07);
-  for (const x of [20.75, 26.4]) { k.open(8, x, 6.1, 1.9, 1.9, R + .06); flowers(x, 6.1, 1.4, R); }
-  k.box('render', TIMBER, 22.35, 24.75, 5, 8.3, R, R + 1); k.open(0, 23.55, 6.3, 2.1, 1.8, R + 1); k.open(9, 23.55, 5.5, 2.6, 1, R + 1.15); for (const s of [-1, 1]) k.open(0, 23.55 + s * 1.2, 6.3, .8, 1.8, R + .5, s * Math.PI / 2); k.round('render', TIMBER, 23.55, R + .3, [[.15, 3.6], [.9, 5]], 8); k.round('render', '#b5aa95', 23.55, R + .35, [[.25, 0], [.25, 3.8]], 10); k.ridge(RED, 22.1, 25, 8.25, 9.8, -1, R + 1.3); k.gable('tiles', RED, 22.1, 25, 8.25, 9.8, -1, R + 1.25);
-  k.box('render', TIMBER, 20.2, 27, 10, 11.7, -3, .5); for (let i = 0; i < 5; i++) k.open(0, 21 + i * 1.3, 10.3, 1.15, 1.2, .5); k.face('tiles', RED, [[20, 11.65, .9], [27.2, 11.65, .9], [27.2, 13.6, -3.4], [20, 13.6, -3.4]], 3.4);
-  return k;
-}
 
 function laurentius(world) {
   const k = kit(world, [31.6, -27.7], [1.4, 4.9], 85.9), c = [3.38, -3.55], H = Math.PI / 2;
@@ -176,7 +136,7 @@ export function landmarks(world, mats) {
   for (const [make, x, z] of PLACES) {
     if (!world.has(x, z)) continue;
     const k = make(world); if (k.sign) { const [canvas, x, y, w, h, z] = k.sign, t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; const g = new THREE.PlaneGeometry(w, h).translate(x, y + h / 2, z); mats.sign = new THREE.MeshStandardMaterial({ map: t, roughness: .7, vertexColors: true }); k.add('sign', g, '#fff', 0); }
-    group.add(k.done(mats));
+    for (const part of [k].flat()) group.add(part.done(mats));
   }
   return group;
 }

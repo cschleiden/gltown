@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { HALF, FLOOR, UNIT, GAP } from './trains.js';
 
-const NEAR = 160, REACH = 2.6, ONTO = .9, clamp = THREE.MathUtils.clamp; // how near the platform you can call a train; how near a door you must stand; how far from the train you are set down
+const NEAR = 18, REACH = 2.6, ONTO = .9, SILL = HALF + .4, AISLE = 1.08, clamp = THREE.MathUtils.clamp; // how near the track beside a platform you can call a train; how near a door you must stand; how far from the train you are set down; from the middle of the train: where you step off, and how far you get beside closed doors
 const town = (to) => (/Düsseldorf/.test(to) ? 'Köln' : to); // what a sign would say first
 
 export class Passenger {
@@ -16,30 +16,44 @@ export class Passenger {
     const { on, me } = this, J = on.train.joints, i = on.u < J[1] ? 0 : on.u < J[2] ? 1 : on.u < J[3] ? 2 : 3, car = on.train.cars[(on.unit < 0 ? 0 : 4) + i], mid = (J[i] + J[i + 1]) / 2;
     const p = P.set(on.v, FLOOR, on.u - mid).applyMatrix4(car.m), h = Math.atan2(car.sin, car.cos); this.turned = on.h === undefined ? 0 : Math.atan2(Math.sin(h - on.h), Math.cos(h - on.h)); on.h = h; me.x = p.x; me.y = p.y; me.z = p.z; me.heading += this.turned; me.vy = 0; me.air = false;
   }
-  #free(u) { return this.on.train.doors.some((d) => Math.abs(d - u) < .5) ? 1.08 : .3; } // room to each side: more at the doors than between the seats
+  #at(u) { return this.on.train.doors.reduce((p, q) => (Math.abs(q - u) < Math.abs(p - u) ? q : p)); } // the nearest door
+  #free(u) { return Math.abs(this.#at(u) - u) < .5 ? AISLE : .3; } // room to each side: more at the doors than between the seats
+  get open() { const st = this.state; return st.stop && st.doors > .6 ? (st.stop.side > 0 ? -1 : 1) : 0; } // the side whose doors are open
 
-  // Moves through the train like a walker on the ground. x, z: the wished direction in the world
+  // Moves through the train like a walker on the ground, and out through an open door: then it says true. x, z: the wished direction in the world
   step(dt, { x = 0, z = 0, run = false }) {
-    const { on, me } = this, m = Math.min(1, Math.hypot(x, z)), want = m * (run ? 4 : 1.7); me.pace += (want - me.pace) * (1 - Math.exp(-dt * 10)); me.phase += me.pace * dt * 2.4; if (m < .05) return;
+    const { on, me } = this, m = Math.min(1, Math.hypot(x, z)), want = m * (run ? 4 : 1.7); me.pace += (want - me.pace) * (1 - Math.exp(-dt * 10)); me.phase += me.pace * dt * 2.4; const out = Math.abs(on.v) > AISLE + .01, open = this.open;
+    if (out && !open) { if (Math.abs(on.v) > HALF - .1) return this.#ashore(); on.v = Math.sign(on.v) * Math.max(AISLE, Math.abs(on.v) - dt * 2); } // the doors close: one way or the other
+    if (m < .05) return false;
     const s = Math.sin(on.h), c = Math.cos(on.h), a = (x * s + z * c) / Math.hypot(x, z) * me.pace * dt, b = (x * c - z * s) / Math.hypot(x, z) * me.pace * dt, end = UNIT / 2 - 3.05; me.heading = Math.atan2(x, z);
-    let u = clamp(on.u + a, -end, end); if (Math.abs(on.v) > this.#free(u) + .02) { const d = on.train.doors.reduce((p, q) => (Math.abs(q - on.u) < Math.abs(p - on.u) ? q : p)); on.v -= Math.sign(on.v) * Math.min(Math.abs(on.v) - .3, Math.abs(a) * .8); u = clamp(u, d - .49, d + .49); } on.u = u; on.v = clamp(on.v + b, -this.#free(u), this.#free(u));
+    if (open && (out || (on.v * open > AISLE - .05 && b * open > 0)) && Math.abs(this.#at(on.u) - on.u) < .5) { // in the doorway
+      const d = this.#at(on.u); on.u = clamp(on.u + a, d - .42, d + .42); on.v = open * Math.max(0, (on.v + b) * open); return Math.abs(on.v) > SILL ? this.#ashore() : false;
+    }
+    let u = clamp(on.u + a, -end, end); if (Math.abs(on.v) > this.#free(u) + .02) { const d = this.#at(on.u); on.v -= Math.sign(on.v) * Math.min(Math.abs(on.v) - .3, Math.abs(a) * .8); u = clamp(u, d - .49, d + .49); } on.u = u; on.v = clamp(on.v + b, -this.#free(u), this.#free(u)); return false;
   }
   follow() { if (this.on) this.#place(); } // after the trains have moved
   eye(to, bob) { return to.set(this.me.x, this.me.y + 1.56 + bob, this.me.z); }
 
-  // Where a door of a standing train is open near me: { train, unit, u, side }
+  // Where a door of a standing train is open near me: { train, unit, u, side; at: where I am along the unit, off: how far from its side; x, z: the way in }
   #doorway() {
     const { me } = this; let best = null; if (me.air) return null;
     this.trains.trains.forEach((t, line) => { const st = t.now; if (!st?.stop || st.doors < .5 || st.left < 3.2 || !t.group.visible) return; const side = st.stop.side > 0 ? -1 : 1;
-      t.cars.forEach((c, n) => { const dx = me.x - c.x, dz = me.z - c.z, along = dx * c.sin + dz * c.cos, off = (dx * c.cos - dz * c.sin) * side - HALF; if (off < -.2 || off > REACH || Math.abs(along) > c.half + 1 || Math.abs(me.y - c.y - FLOOR) > 1.2) return; const i = n % 4, u = along + (t.joints[i] + t.joints[i + 1]) / 2, d = t.doors.reduce((p, q) => (Math.abs(q - u) < Math.abs(p - u) ? q : p)), far = Math.abs(d - u); if (!best || far < best.far) best = { train: t, line, unit: n < 4 ? -1 : 1, u: d, side, far }; }); });
+      t.cars.forEach((c, n) => { const dx = me.x - c.x, dz = me.z - c.z, along = dx * c.sin + dz * c.cos, off = (dx * c.cos - dz * c.sin) * side - HALF; if (off < -.2 || off > REACH || Math.abs(along) > c.half + 1 || Math.abs(me.y - c.y - FLOOR) > 1.2) return; const i = n % 4, u = along + (t.joints[i] + t.joints[i + 1]) / 2, d = t.doors.reduce((p, q) => (Math.abs(q - u) < Math.abs(p - u) ? q : p)), far = Math.abs(d - u); if (!best || far < best.far) best = { train: t, line, unit: n < 4 ? -1 : 1, u: d, side, far, at: u, off, x: -c.cos * side, z: c.sin * side }; }); });
     return best;
   }
+  // On foot: does this step lead through an open door? x, z: the wished direction. From here on I walk in the train, though still on its sill
+  through({ x, z }) {
+    if (this.on || !this.trains.at || Math.hypot(x, z) < .05) return false; const d = this.#doorway(); if (!d || d.far > .5 || d.off > .5 || (x * d.x + z * d.z) / Math.hypot(x, z) < .4) return false;
+    this.#board(d, clamp(d.at, d.u - .42, d.u + .42), d.side * Math.min(SILL - .02, HALF + d.off)); return true;
+  }
+  #board(d, u, v) { this.on = { train: d.train, line: d.line, unit: d.unit, u, v, h: undefined, going: false }; this.trains.guest = this.on; this.door = null; document.body.classList.add('riding'); this.#place(); this.me.object.visible = false; this.age = 1; }
+  #ashore() { const { on, me } = this; on.v = Math.sign(on.v) * Math.max(SILL + .02, Math.abs(on.v)); this.#place(); const { x, y, z, heading, pace } = me; this.#off(); me.place(x, z, heading, y); me.pace = pace; return true; }
   enter() {
-    const d = this.door; if (!d || this.on) return false; this.on = { train: d.train, line: d.line, unit: d.unit, u: d.u, v: d.side * .8, h: undefined, going: false }; this.me.pace = 0; this.trains.guest = this.on; this.door = null; document.body.classList.add('riding'); this.#place(); this.me.heading = this.on.h - d.side * Math.PI / 2; this.me.object.visible = false; this.#show(); return true; // from the door you look into the train
+    const d = this.door; if (!d || this.on) return false; this.me.pace = 0; this.#board(d, d.u, d.side * .8); this.me.heading = this.on.h - d.side * Math.PI / 2; this.#show(); return true; // from the door you look into the train
   }
   leave() {
     const { on, me } = this, st = this.state; if (!on) return false; if (!st.stop || st.doors < .35) { this.say(st.stop ? (st.left < 5 ? 'The doors are closing' : 'The doors open in a moment') : 'You can get off at the next stop'); return false; }
-    const side = st.stop.side > 0 ? -1 : 1, d = on.train.doors.reduce((p, q) => (Math.abs(q - on.u) < Math.abs(p - on.u) ? q : p)); on.u = d; on.v = side * (HALF + ONTO); this.#place(); const h = on.h + side * Math.PI / 2, { x, y, z } = me; this.#off(); me.place(x, z, h, y); return true;
+    const side = st.stop.side > 0 ? -1 : 1, d = this.#at(on.u); on.u = d; on.v = side * (HALF + ONTO); this.#place(); const h = on.h + side * Math.PI / 2, { x, y, z } = me; this.#off(); me.place(x, z, h, y); return true;
   }
   #off() { this.on = null; this.trains.guest = null; document.body.classList.remove('riding'); this.me.pace = 0; this.turned = 0; this.age = 1; }
   drop() { if (this.on) this.#off(); } // taken out of the train, to be put somewhere else
@@ -58,9 +72,9 @@ export class Passenger {
   }
 
   // On foot, a few times a second: which station am I at, and is there an open door?
-  search(dt) {
-    if ((this.age += dt) < .12) return; this.age = 0; const { me } = this; this.door = this.on ? null : this.#doorway(); this.stop = null;
-    if (!this.on) for (const line of this.trains.lines) for (const stop of line.stops) { let d = 1e9; for (let s = stop.a; s <= stop.b; s += 20) { const p = line.point(s); d = Math.min(d, Math.hypot(p.x - me.x, p.z - me.z)); } if (d < NEAR) this.stop = { line, stop }; }
+  search(dt, driving) {
+    if ((this.age += dt) < .12) return; this.age = 0; const { me } = this; this.door = this.on || driving ? null : this.#doorway(); this.stop = null;
+    if (!this.on && !driving) for (const line of this.trains.lines) for (const stop of line.stops) { let d = 1e9; for (let s = stop.a; s <= stop.b; s += 4) { const p = line.point(s); d = Math.min(d, Math.hypot(p.x - me.x, p.z - me.z)); } if (d < NEAR) this.stop = { line, stop }; }
     this.#show();
   }
   say(text) { this.said = text; this.until = performance.now() + 4000; this.age = 1; this.#show(); }
