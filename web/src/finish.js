@@ -1,7 +1,9 @@
 // What happens to the picture after the city is drawn: soft shade in corners and under things, a blend with the frames before, then the look of a photograph.
 import * as THREE from 'three';
 import { before } from './water.js';
+import './film.js';
 
+const EYE = { rests: -1.7, share: .45, least: -.35, most: .9 }; // rests: the brightness (as a power of two) of a street in the sun, where the eye does nothing; least and most in stops
 const vertexShader = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const depthTools = `uniform highp sampler2D depth; uniform mat4 inv; uniform vec2 range;
   float away(float d){ return range.x * range.y / (range.y - d * (range.y - range.x)); }
@@ -25,12 +27,18 @@ export function finish(renderer, scene, camera, signs) { // signs: drawn last, o
       }
       gl_FragColor = vec4(vec3(mix(clamp(1. - dark / 14. * 2.9, 0., 1.), 1., smoothstep(200., 380., far))), 1.);
     }` });
-  // Glow: what is brighter than white, blurred at a quarter of the size, once along and once across.
+  // Glow: what is brighter than white, blurred at a quarter of the size, once along and once across. Beside it, as alpha, how bright the picture is there, for the eye.
   const glow = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })), step = { value: new THREE.Vector2() }, from = { value: null }, first = { value: 1 };
   const blur = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { step, from, first }, vertexShader, fragmentShader: `varying vec2 vUv; uniform sampler2D from; uniform vec2 step; uniform float first;
-    void main(){ vec3 s = vec3(0.); float n = 0.;
-      for (int i = -6; i <= 6; i++) { float x = float(i), w = exp(-x * x / 14.); vec3 c = texture2D(from, vUv + step * x).rgb; if (first > .5) c = min(max(c - 1.25, 0.), 6.); s += c * w; n += w; }
-      gl_FragColor = vec4(s / n, 1.); }` });
+    void main(){ vec4 s = vec4(0.); float n = 0.;
+      for (int i = -6; i <= 6; i++) { float x = float(i), w = exp(-x * x / 14.); vec4 c = texture2D(from, vUv + step * x); if (first > .5) { c.a = log2(max(dot(c.rgb, vec3(.2126, .7152, .0722)), .002)); c.rgb = min(max(c.rgb - 1.25, 0.), 6.); } s += c * w; n += w; }
+      gl_FragColor = s / n; }` });
+  // The eye: opens in the shade and closes a little in the glare, but only part of the way, or shade would no longer look like shade.
+  const eyes = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter })), seen = { light: { value: glow[1].texture }, last_: { value: null }, much: { value: 1 } };
+  const adapt = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: seen, vertexShader, fragmentShader: `uniform sampler2D light, last_; uniform float much;
+    void main(){ float s = 0., n = 0.;
+      for (int y = 0; y < 9; y++) for (int x = 0; x < 16; x++) { vec2 q = (vec2(x, y) + .5) / vec2(16., 9.), d = (q - vec2(.5, .42)) * vec2(1.5, 1.9); float w = .25 + exp(-2. * dot(d, d)); s += clamp(texture2D(light, q).a, -7., 1.) * w; n += w; }
+      float open_ = clamp((${EYE.rests.toFixed(2)} - s / n) * ${EYE.share}, ${EYE.least.toFixed(2)}, ${EYE.most.toFixed(2)}); gl_FragColor = vec4(mix(texture2D(last_, vec2(.5)).r, open_, much), s / n, 0., 1.); }` });
   const mixed = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
   const mix = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...shared, glow: { value: glow[1].texture }, picture: { value: target.texture }, shade: { value: shade.texture } }, vertexShader, fragmentShader: `varying vec2 vUv; uniform sampler2D picture, shade, glow; uniform vec2 texel; ${depthTools}
     void main(){
@@ -59,20 +67,21 @@ export function finish(renderer, scene, camera, signs) { // signs: drawn last, o
       vec3 d = p - m1, e = abs(d / far); float over = max(e.x, max(e.y, e.z)); if (over > 1.) p = m1 + d / over;
       gl_FragColor = vec4(hard(mix(c, p, k)), away(texture2D(depth, vUv).r)); // and how far away it is, for what water mirrors (water.js)
     }` });
-  const last = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { dot_: then.dot_, glow: { value: glow[1].texture }, picture: { value: null } }, vertexShader, fragmentShader: `varying vec2 vUv; uniform sampler2D picture, glow; uniform vec2 dot_;
+  const last = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { dot_: then.dot_, glow: { value: glow[1].texture }, picture: { value: null }, eye: { value: null } }, vertexShader, fragmentShader: `varying vec2 vUv; uniform sampler2D picture, glow, eye; uniform vec2 dot_;
     void main(){
       vec3 c = texture2D(picture, vUv).rgb, n = texture2D(picture, vUv + vec2(dot_.x, 0.)).rgb, s = texture2D(picture, vUv - vec2(dot_.x, 0.)).rgb, o = texture2D(picture, vUv + vec2(0., dot_.y)).rgb, w = texture2D(picture, vUv - vec2(0., dot_.y)).rgb;
       c = clamp(c + (c - (n + s + o + w) / 4.) * .75, min(c, min(min(n, s), min(o, w))), max(c, max(max(n, s), max(o, w)))); // gives back the edge that blending takes
       c += texture2D(glow, vUv).rgb * .22;
       vec2 e = vUv - .5; c *= 1. - dot(e, e) * .32;
+      #ifdef TONE_MAPPING
+      c = CustomToneMapping(c * exp2(texture2D(eye, vec2(.5)).r));
+      #endif
       gl_FragColor = vec4(c, 1.);
-      #include <tonemapping_fragment>
-      gl_FragColor.rgb = mix(vec3(dot(gl_FragColor.rgb, vec3(.2126, .7152, .0722))), gl_FragColor.rgb, 1.08);
       #include <colorspace_fragment>
     }` });
   const HAIR = [[.5, .333], [.25, .667], [.75, .111], [.125, .444], [.625, .778], [.375, .222], [.875, .556], [.0625, .889]].map(([x, y]) => [(x - .5), (y - .5)]), wasAt = new THREE.Vector3(); let count = 0, fresh = true;
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shading), stage = new THREE.Scene(), eye = new THREE.Camera(); quad.frustumCulled = false; stage.add(quad);
-  const carWas = new THREE.Matrix4(); let followed = null;
+  const carWas = new THREE.Matrix4(); let followed = null, looked = performance.now();
   return {
     follow(o, half) { // the car that is driven (or null), once a frame before draw()
       then.carHalf.value.set(0, 0, 0); if (o) { o.updateMatrixWorld(); then.carIn.value.copy(o.matrixWorld).invert(); then.carMove.value.multiplyMatrices(o === followed ? carWas : o.matrixWorld, then.carIn.value); carWas.copy(o.matrixWorld); then.carHalf.value.copy(half); } followed = o;
@@ -86,6 +95,7 @@ export function finish(renderer, scene, camera, signs) { // signs: drawn last, o
       before.was.value = past[count % 2].texture; before.seen.value = fresh ? 0 : 1; renderer.setRenderTarget(target); renderer.render(scene, camera); before.seen.value = 0; const shadows = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; const { calls, triangles } = renderer.info.render;
       pass(shading, shade); pass(mix, mixed);
       for (const i of [0, 1]) { from.value = i ? glow[0].texture : target.texture; first.value = 1 - i; step.value.set(i ? 0 : 1.6 / glow[0].width, i ? 1.6 / glow[0].height : 0); pass(blur, glow[i]); }
+      const t = performance.now(), dt = Math.min((t - looked) / 1000, .5); looked = t; seen.last_.value = eyes[count % 2].texture; seen.much.value = fresh ? 1 : 1 - Math.exp(-dt / 1.1); pass(adapt, eyes[1 - count % 2]); last.uniforms.eye.value = eyes[1 - count % 2].texture;
       then.was.value = past[count % 2].texture; then.toWorld.value.copy(camera.matrixWorld); then.keep.value = fresh ? 0 : .9; pass(blend, past[1 - count % 2]);
       last.uniforms.picture.value = past[1 - count % 2].texture; pass(last, null);
       camera.projectionMatrix.copy(real); camera.projectionMatrixInverse.copy(real).invert(); renderer.autoClear = false; renderer.render(signs, camera); renderer.autoClear = true; before.wasFrom.value.copy(then.wasFrom.value.multiplyMatrices(real, camera.matrixWorldInverse)); count++; fresh = false;
