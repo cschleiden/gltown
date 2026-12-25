@@ -36,7 +36,7 @@ The ground is the NRW 1 m survey, cut to a 5 m grid. `world/surfaces.py` cuts ev
 
 Tree species come from the map for the few trees it names; the others are drawn by chance from what usually grows in woods, streets, parks, gardens or by water.
 
-Made up, not mapped: façades, wall colours, roofs hidden under trees, most tree species, hedges, street lamps and cars along the kerb.
+Made up, not mapped: façades, wall colours, roofs hidden under trees, most tree species, hedges, street lamps, road signs, power boxes, covers in the road, what stands in front of shops, and cars along the kerb.
 
 ## Surfaces and photographed houses
 
@@ -55,6 +55,7 @@ Made up, not mapped: façades, wall colours, roofs hidden under trees, most tree
 - Garages: the survey says which building is one (`31001_2460`, carports `51009_1611`), not where its doors are. `tools/world/garages.py` picks the side by depth, by how easily a car gets there from a street and by the paving seen in `DATA/aerial/green.png` (without it, only the first two count), and lays the driveway; `surfaces.py` drops the kerb there, `props.py` keeps hedges, lamps and parked cars off it, and `web/src/garages.js` draws the doors, whose look is made up.
 - True sizes: windows, bricks and slates keep their size in metres whatever the wall. `houses.js` cuts a wall into cells and hands each cell's width and height on (attribute `cell`); the shader in `materials/buildings.js` lays the window drawing into it at its own scale (`need` is the smallest cell it fits in). `BRICKS` and `SLATES` there say how many metres one scanned picture covers. A new drawing with other sizes needs no more than its own numbers; three only builds a separate program for it because of `customProgramCacheKey`.
 - Roof edges: the survey's roofs end at the wall. `open_edges()` in `world/buildings.py` finds the edges that no other roof joins (one bit per edge, last field of a house in `houses.json`); `rim()` in `houses.js` carries the roof on past them, `REACH` says how far. Boards, gutters, pipes and the caps of flat roofs are drawn up to 140 m away and cast no shadow.
+- Street furniture: `tools/world/furniture.py` places it (from the map: signals, bus stops with their shelters, benches, bins, bicycle racks, letter boxes, glass containers, bollards, boards; by rule: signs after `rules` from `markings.py`, lamps, street names, power boxes, covers, café tables; market stalls on the squares named in `tools/markets.json`). `web/src/clutter.js` holds the things as numbers and draws them all as one batch, `signs.js` paints the road signs. For a new thing, add an entry to `THINGS` and `put` it. `tests/furniture.mjs URL OUTDIR` takes a picture of every thing.
 - Building periods: `tools/fetch_census.py` gets the 2022 census (100 m squares, share of houses by year built) for the whole city; `world/buildings.py` picks a period for each house and `AGES` in `web/src/houses.js` says what a period looks like.
 - Roof and ground colours come from the NRW aerial photos. `tools/fetch_aerial.js`, run in a browser with a German address, saves the photos as one file (kept as `DATA/aerial/photos.bin`); `python tools/fetch_aerial.py DATA/aerial/photos.bin DATA` takes sun, sky light and shade out of them (under a minute) and writes `DATA/aerial/roofs.json` (used by `build_world.py`), `ground.webp` (1 px per m, not used yet) and `green.png` (used for garages). Colours are real reflectance, so a scanned surface is divided by its own lightness where they are used.
 
@@ -74,6 +75,7 @@ Each piece changes its own files only:
 | `trees` | `web/src/trees.js`, `materials/plants.js`, `web/trees/`, `tools/world/trees.py`, `tools/fetch_canopy.py` |
 | `streets` | `web/src/streets.js`, `materials/ground.js`, `tools/world/terrain.py`, `roads.py`, `ground.py`, `surfaces.py`, `markings.py` |
 | `garages` | `tools/world/garages.py`, `web/src/garages.js` |
+| `furniture` | `web/src/furniture.js`, `clutter.js`, `signs.js`, `tools/world/furniture.py`, `tools/markets.json` |
 | `aerial` | `tools/fetch_aerial.*`, `DATA/aerial/` (ground colours for `streets` to use) |
 | `facades` | `facades/*.json`, `web/src/photographed.js` |
 | `districts` | `web/src/world.js`, `tile.js`, `backdrop.js`, `map.js`, `towers.js`, `pylons.js`, `tools/build_world.py`, `world/base.py`, `far.py`, `heights.py`, `relief.py`, `areas.json`, `tools/box.py`, `fetch_*` |

@@ -12,7 +12,7 @@ KEEP = base.OUT.parent.parent / "build"  # what each tile tells the whole city, 
 def build(t):
     key = f"{t[0]}_{t[1]}"; log = open(KEEP / f"{key}.log", "w"); sys.stdout = sys.stderr = log; os.dup2(log.fileno(), 1); os.dup2(log.fileno(), 2)
     start = time.time(); base.use_tile(*t)
-    from world import terrain, buildings, roads, garages, ground, shops, props, trees, light  # noqa: F401, in this order
+    from world import terrain, buildings, roads, garages, ground, shops, props, trees, furniture, light  # noqa: F401, in this order
     far.tile()
     (base.OUT / "tiles" / f"{key}.json").write_text(pack(base.near)); (KEEP / f"{key}.json").write_text(json.dumps(base.far)); print("done in", round(time.time() - start), "s")
 
