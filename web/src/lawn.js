@@ -92,13 +92,17 @@ export function meadow(world, small) {
     const o = new THREE.Mesh(g, material); o.frustumCulled = false; o.receiveShadow = true; o.layers.set(LAYER); group.add(o); return { o, g, spots, reach, room, n: 0 };
   });
   const view = new THREE.Frustum(), m = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), PATCH * .71 + .5), dice = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
+  const grows = (t, i, j) => { // what stands on a square: 0 nothing, 1 lawn, 2 a meadow. Looked up once, with some of what lies around it
+    const all = t.squares ??= new Map(), k = i * 65536 + j; let v = all.get(k); if (v !== undefined) return v; let lawn = 0, tall = 0;
+    for (let z = -.75; z < PATCH + 1; z += .5) for (let x = -.75; x < PATCH + 1; x += .5) { const X = i * PATCH + x, Z = j * PATCH + z; if (!t.has(X, Z)) continue; const c = t.covers(X, Z); if (c === 1) lawn++; else if (c === 2) tall++; } all.set(k, v = tall > lawn ? 2 : lawn ? 1 : 0); return v;
+  };
   return { group, move(camera, x, z) { // once a frame, before it is drawn
     camera.layers.enable(LAYER); const p = camera.position; take(x, world.lie(x, z), z); now.value = performance.now() / 1000 % 3600; eye.value.copy(p); camera.updateMatrixWorld(); view.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const k of kinds) k.n = 0;
     const I = Math.floor(p.x / PATCH), J = Math.floor(p.z / PATCH), N = Math.ceil(REACH / PATCH);
     for (let j = J - N; j <= J + N; j++) for (let i = I - N; i <= I + N; i++) {
       const X = i * PATCH, Z = j * PATCH, dx = Math.max(X - p.x, 0, p.x - X - PATCH), dz = Math.max(Z - p.z, 0, p.z - Z - PATCH), d2 = dx * dx + dz * dz; if (d2 > REACH * REACH) continue;
-      const t = world.tileAt(X + 1, Z + 1); if (!t?.covers) continue; const y = t.lie(X + 1, Z + 1); ball.center.set(X + 1, y, Z + 1); if (!view.intersectsSphere(ball)) continue;
-      const d = Math.hypot(Math.sqrt(d2), Math.max(0, Math.abs(p.y - y) - 1.5)), k = kinds[d < NEAR ? 0 : d < MIDDLE ? 1 : 2]; if (d > REACH || k.n >= k.room) continue; k.spots.setXYZ(k.n++, X, Z, Math.floor(dice(i, j) * 4) + (t.covers(X + 1, Z + 1) === 2 ? 4 : 0) + .5);
+      const t = world.tileAt(X + 1, Z + 1); if (!t?.covers) continue; const sort = grows(t, i, j); if (!sort) continue; const y = t.lie(X + 1, Z + 1); ball.center.set(X + 1, y, Z + 1); if (!view.intersectsSphere(ball)) continue;
+      const d = Math.hypot(Math.sqrt(d2), Math.max(0, Math.abs(p.y - y) - 1.5)), k = kinds[d < NEAR ? 0 : d < MIDDLE ? 1 : 2]; if (d > REACH || k.n >= k.room) continue; k.spots.setXYZ(k.n++, X, Z, Math.floor(dice(i, j) * 4) + (sort === 2 ? 4 : 0) + .5);
     }
     for (const k of kinds) { k.g.instanceCount = k.n; k.o.visible = k.n > 0; k.spots.clearUpdateRanges(); k.spots.addUpdateRange(0, k.n * 3); k.spots.needsUpdate = true; }
   } };
