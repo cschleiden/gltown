@@ -208,13 +208,14 @@ for r in layer("buildings"):
         else:
             h = (mark and mark[1]) or (GUESS[kind] if kind in ("church", "roof") else max(2.3, GUESSED[r["id"]]))
             stats["guessed"] += 1
+        hung = False
         if kind == "roof" and (line := next((l for l in LINES if l["shelter"].intersects(g)), None)):  # a roof over a platform leaves room for people and hangs on posts
-            q = np.array(g.exterior.coords)[:-1]; low = line["ground"](*q.T); floor = float(np.interp(line["main"].line.project(g.centroid), line["main"].s, line["main"].y)) + HIGH if any(s["shape"].distance(g) < .5 for s in line["stops"]) else low.mean() + .1
+            hung = True; q = np.array(g.exterior.coords)[:-1]; low = line["ground"](*q.T); floor = float(np.interp(line["main"].line.project(g.centroid), line["main"].s, line["main"].y)) + HIGH if any(s["shape"].distance(g) < .5 for s in line["stops"]) else low.mean() + .1
             h = max(h, floor + 3.1 - (low.min() + low.max()) / 2); c = np.array(g.minimum_rotated_rectangle.exterior.coords)[:4]; e = c[1] - c[0], c[2] - c[1]; long = max(e, key=lambda v: np.hypot(*v)); n = max(2, round(np.hypot(*long) / 7)); mid = np.array(g.centroid.coords[0])
             posts += [(*(mid + long * t), floor, (low.min() + low.max()) / 2 + h - .3) for t in (np.arange(n) + .5) / n - .5]
         ring = list(g.exterior.coords)[:-1]
         rect = g.minimum_rotated_rectangle
-        use = 6 if mark and mark[0] in BY_HAND and g.area > 50 else use_of(kind, g, h)
+        use = 1 if kind == "roof" and hung else 6 if mark and mark[0] in BY_HAND and g.area > 50 else use_of(kind, g, h)
         gable = roof_boxes(g) if 42 < g.area < 800 and h > 4 and r["roof_shape"] != "flat" and kind not in ("industrial", "retail", "roof", "transportation") and use not in (1, 2, 4, 6) else []
         stats["gable"] += bool(gable)
         pts = lambda c: [round(v * 10) for p in c for v in p]

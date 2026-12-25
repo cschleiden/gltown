@@ -16,7 +16,7 @@ from . import base
 from .relief import near
 
 LINES, TRACKS, OWN = [], [], set()  # what learn() finds: the lines, every track of their network as (track, is it the line itself), and which tracks of the map that covers
-RAIL = .3  # the top of the rail above the surveyed ground
+RAIL = .36  # the top of the rail above the surveyed ground
 STEP = 2.5  # metres between two points of a track
 EDGE, HIGH = 1.65, .96  # from the middle of the track to the edge of a platform, and how high it is above the rail
 BEYOND = 1000  # so far a line goes on beyond the city
@@ -40,7 +40,7 @@ class Track:
         x, z, y, dx, dz = (np.interp(s, self.s, v) for v in (*self.p.T, self.y, *self.d.T)); return x - dz * off, z + dx * off, y, math.atan2(dx, dz)
 
 def heights(t, ground, bridges, platforms, crossings):
-    g = np.stack([ground(*(t.p + t.n * o).T) for o in (-1.2, 0, 1.2)]).mean(0); s = t.s; keep = np.ones(len(s), bool)
+    g = np.stack([ground(*(t.p + t.n * o).T) for o in (-1.2, 0, 1.2)]).max(0); s = t.s; keep = np.ones(len(s), bool)
     for b in bridges: keep &= ~shapely.contains_xy(b.buffer(14), *t.p.T)
     for q in platforms:  # the survey mixes the platform into the track beside it, so the other side counts
         c = shapely.contains_xy(q.buffer(4), *t.p.T); side = min((-2.5, 2.5), key=lambda o: q.distance(shapely.MultiPoint(t.p[c] + t.n[c] * -o)) if c.any() else 0); g[c] = np.minimum(g, ground(*(t.p + t.n * side).T))[c]

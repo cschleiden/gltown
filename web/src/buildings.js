@@ -54,7 +54,8 @@ export function buildings(world, list, mats) {
     }
     if (!rect || rect.length > 8) {
       const v = rings.map((r) => r.map(([x, z]) => new THREE.Vector2(x, z))), all = v.flat(), o = bin(hx, hz, 'gravel'), c = new THREE.Color(use === 1 ? '#d8d8d6' : '#a5a29b'), y = rect ? eave + .02 : use === 1 || use === 2 ? top : top - .1;
-      for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(v[0], v.slice(1))) { const [a, b, e] = [all[i], all[j], all[k]], up = (b.y - a.y) * (e.x - a.x) - (b.x - a.x) * (e.y - a.y) > 0; for (const p of up ? [a, b, e] : [a, e, b]) { o.p.push(p.x, y, p.y); o.n.push(0, 1, 0); o.u.push(p.x / 6, p.y / 6); o.c.push(c.r, c.g, c.b); } }
+      for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(v[0], v.slice(1))) { const [a, b, e] = [all[i], all[j], all[k]], up = (b.y - a.y) * (e.x - a.x) - (b.x - a.x) * (e.y - a.y) > 0; for (const p of up ? [a, b, e] : [a, e, b]) { o.p.push(p.x, y, p.y); o.n.push(0, 1, 0); o.u.push(p.x / 6, p.y / 6); o.c.push(c.r, c.g, c.b); }
+        if (use === 1) for (const p of up ? [a, e, b] : [a, b, e]) { o.p.push(p.x, foot, p.y); o.n.push(0, -1, 0); o.u.push(p.x / 6, p.y / 6); o.c.push(c.r, c.g, c.b); } } // seen from below
     }
   });
   for (const o of chunks.values()) {

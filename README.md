@@ -65,6 +65,13 @@ Made up, not mapped: façades, wall colours, roofs hidden under trees, most tree
 Every parked car can be driven. `web/src/vehicle.js` is how a car moves and draws nothing: engine with gears, four tyres with a limit to their grip, springs, brakes, slopes, knocks, 240 steps a second. `web/src/driving.js` is getting in and out, the car's drawing with its wheels, the camera and the dashboard. How each model drives (`drive`: weight, engine, gears, top speed, driven wheels) is in `tools/cars.json`; after a change there, or after `pack_cars.mjs`, run `node tools/find_wheels.mjs`, which also finds the wheels in the packed models. A car you leave stays where it is until the page is loaded again.
 The car asks `world.height(x, z, y)` for the ground; y is its own height, for places with one street above another. Walls lower than 25 cm above its wheels do not stop it.
 
+## The S-Bahn
+
+`tools/lines.json` names each line, where it ends in the city, how often a train leaves there (`every`, minutes), how long the last stand should be at most and how fast it may go. `world/railway.py` does the rest once for the whole city: it finds the way from the last station out of the city over the tracks of the map, evens out their height, takes platforms and stops from the map, finds the streets that cross on the level, and puts up masts. `world/rails.py` cuts that into tiles, `web/src/rails.js` draws it. The way of the line is in `city.json` (`rail`).
+`web/src/trains.js` holds the train (after the class 423, two units of four cars), its timetable, the boards on the platforms and the barriers. Where a train is follows from the time of day alone (`Line.state(seconds)`), so everybody sees the same one; `world.trains.time` can be replaced to look at any moment. The timetable is made up: the real S 11 runs less often.
+Platforms are a second level: `tile.deck(four corners)` adds a floor above the ground, `world.height(x, z, y)` gives the highest one that somebody at height y can step up to, and a wall marked `low` only stops who stands below it.
+`tests/train.mjs URL OUTDIR '{"name":[seconds after the departure, x,y,z, tx,ty,tz]}'` checks the timetable, walks onto the platform and against the train, and takes pictures.
+
 ## Working on several things at once
 
 The repository is `/mnt/project-files/bgl-game.git`. Raw data, not in the repository, is in `/mnt/project-files/data/city` (the files right in `data/` only cover the centre).
@@ -79,6 +86,7 @@ Each piece changes its own files only:
 | `buildings` | `web/src/houses.js`, `extras.js` (dormers, chimneys, balconies), `buildings.js`, `shops.js`, `landmarks.js`, `materials/buildings.js`, `tools/world/buildings.py`, `shops.py` |
 | `cars` | `web/src/cars.js`, `web/cars/`, `tools/pack_cars.*`, `tools/world/props.py` |
 | `driving` | `web/src/vehicle.js`, `driving.js`, `tools/find_wheels.mjs`, `tests/drive.mjs`, `driving.mjs` |
+| `sbahn` | `web/src/rails.js`, `trains.js`, `materials/rail.js`, `tools/world/railway.py`, `rails.py`, `tools/lines.json` |
 | `trees` | `web/src/trees.js`, `materials/plants.js`, `web/trees/`, `tools/world/trees.py`, `tools/fetch_canopy.py` |
 | `streets` | `web/src/streets.js`, `materials/ground.js`, `tools/world/terrain.py`, `roads.py`, `ground.py`, `surfaces.py`, `markings.py` |
 | `garages` | `tools/world/garages.py`, `web/src/garages.js` |
