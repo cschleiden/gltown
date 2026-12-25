@@ -31,6 +31,8 @@ Made up, not mapped: façades, roof and wall colours, most tree species, hedges,
 - People: `tools/pack_people.mjs`, then `tools/pack_people.py`, turn a checkout of Microsoft-Rocketbox into `web/people/`.
 - Trees: `tools/pack_leaves.py web/trees/leaves.webp` lays scanned leaves (Poly Haven, CC0) out on twigs, one square per species; `SPECIES` in `web/src/trees.js` grows a tree from a few numbers per species; `tools/world/trees.py` chooses species and crown width. `tests/kinds.mjs URL OUTDIR` takes a picture of every kind.
 - Sky and light: `tools/pack_sky.py` turns a Poly Haven sky (4k .hdr) into `web/sky/sky.webp` and prints where the sun stands in it; `web/src/sky.js` holds the sun, both shadow maps (a sharp one near the player, a wide one redrawn every 80 m) and the haze, `web/src/finish.js` the corner shade, glow and colour. `SUN_AT` in `pieces.js` must match the picture.
+- Shade: `tools/world/light.py` works out in advance how much sky each 2.5 m of the city sees and what sunlit ground and walls send back (`light.webp`); `web/src/daylight.js` applies it to every material. Its `SUN` must match `SUN_AT`.
+- Speed: `web/src/gather.js` draws everything that stands still and shares a material in one go. New things cost least when they use a material that is already there, stay opaque and are placed in the city's own coordinates.
 - Building periods: `tools/fetch_census.py` gets the 2022 census (100 m squares, share of houses by year built) for the whole city; `world/buildings.py` picks a period for each house and `AGES` in `web/src/houses.js` says what a period looks like.
 - Roof colours: `DATA/roofs.json`, `{survey id of the building: "#rrggbb"}`, is used where it exists.
 
@@ -58,4 +60,4 @@ Each piece changes its own files only:
 - `random` is shared: in `tools/world/` use your own `random.Random(n)`, so that other pieces' output stays the same.
 - Before handing over: `git fetch && git rebase origin/main`, build, `tests/all.sh`, push your branch. Only `main`'s keeper pushes to `main` and updates the preview.
 - Keep it repeatable for the whole city: no step that places things by hand unless it is an entry in a data file.
-- Budget: about 1,300 draw calls and 2.3 million triangles in the heaviest view, 14 MB to load. Say what your piece adds.
+- Budget: about 400 draw calls and 2.3 million triangles in the heaviest view, 14 MB to load. Say what your piece adds.

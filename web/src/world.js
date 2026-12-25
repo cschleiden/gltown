@@ -9,6 +9,8 @@ import { furniture } from './furniture.js';
 import { houses } from './houses.js';
 import { LOOKS, landmarks } from './landmarks.js';
 import { photographed } from './photographed.js';
+import { daylight } from './daylight.js';
+import { gather } from './gather.js';
 import { shops } from './shops.js';
 import { ground, roads, areas } from './streets.js';
 import { mesh, SEA } from './pieces.js';
@@ -48,12 +50,12 @@ export async function loadCity(progress) {
   const json = async (n) => JSON.parse(await (await load(`./data/${n}.json`, bytes)).text());
   const unpacked = async (n) => new Response(new Blob([Uint8Array.from(atob(await json(n)), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).json(); // zipped inside a json file, since shared pages do not serve .bin files
   const picture = async (name, url) => [name, await createImageBitmap(await load(url, bytes), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' })];
-  const [terrain, horizon, buildings, roads, trees, places, areas, props, houses, facades, shops, roofs, ground, sky, ...scans] = await Promise.all([
+  const [terrain, horizon, buildings, roads, trees, places, areas, props, houses, facades, shops, roofs, ground, light, sky, ...scans] = await Promise.all([
     json('terrain'), json('horizon'), json('buildings'), json('roads'), json('trees'), json('places'), unpacked('areas'), json('props'), json('houses'), json('facades'), json('shops'), json('roofs'),
-    load('./data/ground.webp', bytes), picture('sky', './sky/sky.webp'), picture('leaves', './trees/leaves.webp'), ...SURFACES.flatMap((n) => [n, `${n}-n`]).map((n) => picture(n, `./textures/${n}.webp`))]);
+    load('./data/ground.webp', bytes), load('./data/light.webp', bytes), picture('sky', './sky/sky.webp'), picture('leaves', './trees/leaves.webp'), ...SURFACES.flatMap((n) => [n, `${n}-n`]).map((n) => picture(n, `./textures/${n}.webp`))]);
   const { cols, cm } = terrain; for (let i = 0; i < cm.length; i++) if (i % cols) cm[i] += cm[i - 1]; // stored as steps along each row
-  const image = await createImageBitmap(ground);
-  return { terrain, horizon, buildings, roads, trees, places, areas, props, houses, facades, shops, roofs, image, sky: sky[1], scans: Object.fromEntries(scans) };
+  const image = await createImageBitmap(ground), day = await createImageBitmap(light, { colorSpaceConversion: 'none' });
+  return { terrain, horizon, buildings, roads, trees, places, areas, props, houses, facades, shops, roofs, image, day, sky: sky[1], scans: Object.fromEntries(scans) };
 }
 
 
@@ -63,10 +65,11 @@ export class World {
     this.t = data.terrain; this.image = data.image; this.roads = data.roads.roads;
     this.places = data.places.places; [this.x0, this.z0, this.x1, this.z1] = data.places.bounds;
     this.walls = new Hash(); this.streets = new Hash(); this.trunks = new Hash(); this.solids = new Hash(); this.mats = paint(anisotropy, data.scans);
+    daylight(data.day, data.places.bounds, (x, z) => this.lie(x, z));
     ground(this, anisotropy, data.areas.cut); this.#horizon(data.horizon);
     areas(this, data.areas); roads(this, data.roads);
     this.group.add(buildings(this, data.buildings, this.mats), houses(this, data.houses, this.mats, { ...photographed(data.facades), ...LOOKS }, data.roofs), shops(this, data.shops, this.mats), landmarks(this, this.mats), trees(this, data.trees, this.mats, small ? 5000 : 16000), cars(this, data.props.cars, small), furniture(this, data.props, this.mats));
-    this.fading = []; this.group.traverse((o) => { if (o.userData.far < 9000) this.fading.push(o); });
+    gather(this.group); this.fading = []; this.group.traverse((o) => { if (o.userData.far < 9000) this.fading.push(o); });
   }
 
   wall(a, b, top) { this.walls.add(a[0], a[1], b[0], b[1], { ax: a[0], az: a[1], bx: b[0], bz: b[1], top }); }
