@@ -8,7 +8,8 @@ const p = await b.newPage({ viewport: { width: 760, height: 560 } });
 p.on('console', (m) => m.type() === 'error' && !/ERR_/.test(m.text()) && console.log(m.text().slice(0, 600))); p.on('pageerror', (e) => console.log('pageerror', e.stack));
 await p.route(/googleapis/, (r) => r.abort()); await p.addInitScript(() => { window.__still = true; });
 await p.goto(url); await p.waitForFunction(() => window.game, null, { timeout: 40000 });
-const all = await p.evaluate(async (names) => { await game.world.arrive(0, 0, 1100); const { plans } = await import('./src/photographed.js'); return names.map((n) => { const q = plans.get(n); return [n, q && q.views.front ? { ground: q.ground, views: Object.entries(q.views).map(([k, s]) => { const c = s.at((s.s0 + s.s1) / 2, 0); return { k, w: s.w, eave: s.eave - q.ground, top: s.y1 - q.ground, n: s.n, c: [c[0], c[2]] }; }) } : null]; }); }, names);
+const all = await p.evaluate(async (names) => { const { plans } = await import('./src/photographed.js'); for (const [i, j] of [[0, 0], [-1, 0], [0, 1], [-1, 1], [0, -1], [-1, -1], [1, 0], [1, 1], [-2, 0], [-2, 1], [-1, 2], [0, 2], [1, -1], [-2, -1]]) if (names.some((n) => !plans.has(n))) await game.world.arrive(500 * i + 250, 500 * j + 100, 60); // tile by tile, since far ones are not kept
+  return names.map((n) => { const q = plans.get(n); return [n, q && q.views.front ? { ground: q.ground, views: Object.entries(q.views).map(([k, s]) => { const c = s.at((s.s0 + s.s1) / 2, 0); return { k, w: s.w, eave: s.eave - q.ground, top: s.y1 - q.ground, n: s.n, c: [c[0], c[2]] }; }) } : null]; }); }, names);
 for (const [name, q] of all) {
   if (only.length && !only.some((o) => name.includes(o))) continue;
   if (!q) { console.log(name, 'NOT DRAWN'); continue; }
