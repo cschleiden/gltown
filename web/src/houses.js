@@ -13,19 +13,21 @@ const AGES = [null, // what houses of a period tend to look like: shares of bric
   { brick: .14, slate: .03, home: 'home', plaster: ['#f1ede4', '#ece4d3', '#e3ded4', '#d5cfc4', '#ecd6b8', '#f0e5c8', '#cfd3cf', '#e8d3c4'], roof: ['#5f5852', '#6b4a3f', '#7a5344', '#4c4c50'] }, // to 1969
   { brick: .36, slate: .02, home: 'home', plaster: ['#f4f2ee', '#f2efe8', '#e8e4da', '#ddd8cc', '#e6dcc8'], roof: ['#4f4038', '#5a463b', '#47494f', '#5f5852'] }, // to 1989
   { brick: .1, slate: 0, home: 'newhome', plaster: ['#f6f5f2', '#f4f2ee', '#eceae6', '#d9d8d5', '#efe6d6', '#c9c6c1'], roof: ['#3f4146', '#47494f', '#4c4c50', '#7a4a3a'] }, // since 1990
-], ROOF = ['#56565b', '#47494f', '#4c4c50', '#7a5344', '#8a5742', '#5f5852', '#6b4a3f'], BAY = 2.7, SEA = 80, ZINC = new THREE.Color('#8b9194'), CAP = new THREE.Color('#8f9292'), STONE = new THREE.Color('#8d8880');
+], ROOF = ['#56565b', '#47494f', '#4c4c50', '#7a5344', '#8a5742', '#5f5852', '#6b4a3f'], AGED = [null, .5, .45, .35, .15, 0], BAY = 2.7, SEA = 80, ZINC = new THREE.Color('#8b9194'), CAP = new THREE.Color('#8f9292'), STONE = new THREE.Color('#8d8880');
+// AGED: the share of houses of each period whose walls and roof have not been done up for a long time.
 const BOARD = [['#e9e4d8', '#e9e4d8', '#4c4c50'], ['#e9e4d8', '#6a5444'], ['#efece4', '#5d4a3c', '#6a5444'], ['#4f3c30', '#5d4a3c', '#efece4'], ['#efece4', '#8f9498', '#4a4e52']].map((l) => l.map((c) => new THREE.Color(c))); // boards along the roof edge, by period
 const REACH = [{ eave: .5, side: .25, top: .25, flat: .06 }, { eave: .4, side: .15, top: .15, flat: .05 }, { eave: .3, side: .12, top: .12, flat: .05 }]; // how far a roof stands out, in metres: since the war, before it, and new houses, halls and garages
 
-export const bins = (size = 250) => { // triangles sorted by material and patch of the city
+export const bins = (size = 250) => { // triangles sorted by material and patch of the city. age: how much the weather has done to the house that is being built, 1 (nothing) to 2; without it every surface looks used in the same way
   const chunks = new Map();
   return {
-    at(x, z, name) { const k = `${Math.floor(x / size)},${Math.floor(z / size)},${name}`; return chunks.get(k) ?? chunks.set(k, { p: [], n: [], u: [], c: [], s: [], name }).get(k); },
-    put(o, p, n, u, v, c) { o.p.push(p[0], p[1], p[2]); o.n.push(n[0], n[1], n[2]); o.u.push(u, v); o.c.push(c.r, c.g, c.b); },
+    age: 0,
+    at(x, z, name) { const k = `${Math.floor(x / size)},${Math.floor(z / size)},${name}`; return chunks.get(k) ?? chunks.set(k, { p: [], n: [], u: [], c: [], s: [], o: [], name }).get(k); },
+    put(o, p, n, u, v, c, below = 99) { if (this.age) o.o.push(this.age, below); o.p.push(p[0], p[1], p[2]); o.n.push(n[0], n[1], n[2]); o.u.push(u, v); o.c.push(c.r, c.g, c.b); },
     meshes(mats) {
       const group = new THREE.Group();
       for (const o of chunks.values()) {
-        const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', o.p, 3], ['normal', o.n, 3], ['uv', o.u, 2], ['color', o.c, 3], ['cell', o.s, 2]]) if (v.length) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
+        const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', o.p, 3], ['normal', o.n, 3], ['uv', o.u, 2], ['color', o.c, 3], ['cell', o.s, 2], ['old', o.o, 2]]) if (v.length && (k !== 'old' || mats[o.name].defines?.AGES !== undefined)) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
         const m = new THREE.Mesh(g, mats[o.name]); m.castShadow = !['door', 'openings', 'boards'].includes(o.name); m.receiveShadow = true; group.add(m);
       }
       return group;
@@ -83,6 +85,7 @@ export function houses(world, list, mats, looks, seen = {}, from = 0, to = Infin
     let top = base; for (const p of P) top = Math.max(top, p[1]);
     if (use !== 1) for (const f of footings) world.solid([f.map((p) => [p[0], p[2]])]);
     A.set(look?.wall ?? (use === 4 ? pick(BRICK, 1) : use === 5 ? '#cbbfa9' : use === 2 ? '#dcd8cf' : rnd(11) < .25 ? pick(age.plaster, 1) : same(age.plaster, 1))); if (use === 0 && !look) A.multiplyScalar(.95 + rnd(12) * .07); B.copy(A).multiplyScalar(look ? .8 : 1);
+    bin.age = fine.age = 1 + (look ? .12 : use > 1 && use !== 3 ? .6 : rnd(31) < (AGED[Math.floor(toned / 1000)] ?? .35) ? .45 + rnd(32) * .55 : rnd(32) * .15);
     const sides = [], pitched = roofs.some((f) => { const h = rings(f)[0].map((p) => p[1]); return Math.max(...h) - Math.min(...h) > 1; }), style = use || look ? 0 : alike(5) < age.brick ? 1 : pitched && top - base < 11.5 && alike(5) > 1 - age.slate * 1.3 ? 2 : 0, bricks = style === 1, home = [age.home, 'brickhome', 'slatehome'][style], wall = use === 4 ? 'brickwall' : ['plain', 'brickwall', 'slatewall'][style], old = age.home === 'oldhome'; if (style === 2) { A.set('#8f959c'); B.copy(A).multiplyScalar(.7); } if (bricks) { A.set(same(CLINKER, 1)); B.copy(A); }
 
     // First look at every wall: its outline [metres along it, height], and how high a neighbour covers it.
@@ -114,7 +117,8 @@ export function houses(world, list, mats, looks, seen = {}, from = 0, to = Infin
     const hung = sides.length && top - ground > 4.5 ? balconies(sides, front?.s, period, rnd) : null, patios = [];
     for (const [face_, f] of faces.entries()) {
       const { q, n, s0, s1, y0, y1, eave, at, w, foot, cover, boxy, poly } = f;
-      const sheet = (name, shape, uv, cell) => { if (shape.length < 3) return; const o = bin.at(hx, hz, name); for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(shape.map((p) => new THREE.Vector2(p[0], p[1])), [])) { const t = [shape[i], shape[j], shape[k]], cr = (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]); if (Math.abs(cr) < 1e-5) continue; for (const p of cr > 0 ? t : [t[0], t[2], t[1]]) { bin.put(o, at(p[0], p[1]), n, ...uv(p[0], p[1]), p[1] < ground + .5 ? B : A); if (cell) o.s.push(...cell); } } };
+      const sheet = (name, shape, uv, cell) => { if (shape.length < 3) return; const o = bin.at(hx, hz, name); for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(shape.map((p) => new THREE.Vector2(p[0], p[1])), [])) { const t = [shape[i], shape[j], shape[k]], cr = (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]); if (Math.abs(cr) < 1e-5) continue; for (const p of cr > 0 ? t : [t[0], t[2], t[1]]) { bin.put(o, at(p[0], p[1]), n, ...uv(p[0], p[1]), p[1] < ground + .5 ? B : A, under < 1e4 ? under - p[1] : 99); if (cell) o.s.push(...cell); } } };
+      const under = y1 > eave + .5 || faces.some((g) => g !== f && Math.abs(g.y0 - y1) < .4 && g.n[0] * n[0] + g.n[2] * n[2] > .99 && Math.abs((g.q[0][0] - q[0][0]) * n[0] + (g.q[0][2] - q[0][2]) * n[2]) < .2 && g.s1 > s0 + .2 && g.s0 < s1 - .2) ? Infinity : y1; // the height of the roof over this wall, where it is level
       const m = look?.scale ?? 5, plain = (shape) => sheet(look?.cloth ?? wall, shape, (s, y) => [s / m, y / m]);
       if (look || use === 1 || use === 2 || w < 1.9 || (use === 4 && w < 3.5)) { plain(poly); if (look && w > .8) sides.push({ s0, s1, y0, y1, eave, at, n, w, q }); continue; }
       if (use === 5) { if (!boxy || eave - ground < 2.2) plain(poly); else { const lie = [clip(poly, 1, eave, -1), clip(poly, 1, eave, 1)], u = Math.max(1, Math.round(w / 5)); sheet('church', lie[0], (s, y) => [(s - s0) / w * u, (y - ground) / (eave - ground)]); plain(lie[1]); } continue; }
