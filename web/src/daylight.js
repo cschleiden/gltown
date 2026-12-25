@@ -1,0 +1,46 @@
+// Light where the sun does not shine: how much sky a place sees, and what sunlit ground and walls send back to it.
+// tools/world/light.py works that out in advance. Here it lies in one picture that wraps around the player, so parts of the city can come and go.
+import * as THREE from 'three';
+
+const CELL = 2.5, N = 1280, STEP = 5, M = 640, REACH = (N * CELL) / 2; // both pictures cover 3.2 km
+const light = new THREE.DataTexture(new Uint8Array(N * N * 16), N * 2, N * 2), lie = new THREE.DataTexture(new Uint16Array(M * M), M, M, THREE.RedFormat, THREE.HalfFloatType);
+for (const t of [light, lie]) { t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; } lie.wrapS = lie.wrapT = THREE.RepeatWrapping;
+const from = new Map([light, lie].map((t) => [t, new THREE.DataTexture(t.image.data, t.image.width, t.image.height, t.format, t.type)])); // the same numbers, never sent to the graphics card: three.js copies a texture it already sent within the card, not from here
+const PLAIN = [[255, 255, 255], [150, 150, 150], [0, 0, 0], [245, 255, 180]]; // open country: all sky, sunlit ground, no walls
+const mod = (a, n) => ((a % n) + n) % n;
+function put4(k, x, z, r, g, b) { const i = ((z + (k >> 1) * N) * N * 2 + x + (k & 1) * N) * 4, d = light.image.data; d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255; }
+for (let k = 0; k < 4; k++) for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) put4(k, x, z, ...PLAIN[k]);
+
+// picture: light.webp for bounds [x0, z0, x1, z1]; height(x, z): the ground there. Without a picture the place becomes open country again. Give the renderer once the game is running.
+export function daylight(picture, [x0, z0, x1, z1], height, renderer) {
+  const w = Math.round((x1 - x0) / CELL), h = Math.round((z1 - z0) / CELL), cx = Math.round(x0 / CELL), cz = Math.round(z0 / CELL); let d;
+  if (picture) { const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = w; c.height = h * 4; g.drawImage(picture, 0, 0, w, h * 4); d = g.getImageData(0, 0, w, h * 4).data; }
+  for (let k = 0; k < 4; k++) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = ((k * h + j) * w + i) * 4, x = mod(cx + i, N), z = mod(cz + j, N); if (d) put4(k, x, z, d[q], d[q + 1], d[q + 2]); else put4(k, x, z, ...PLAIN[k]); }
+  if (height) for (let z = Math.ceil(z0 / STEP); z * STEP <= z1; z++) for (let x = Math.ceil(x0 / STEP); x * STEP <= x1; x++) lie.image.data[mod(z, M) * M + mod(x, M)] = THREE.DataUtils.toHalfFloat(height(x * STEP, z * STEP));
+  if (!renderer) return;
+  for (const [t, n, a, b, e, f, sides] of [[light, N, cx, cz, w, h, [[0, 0], [N, 0], [0, N], [N, N]]], [lie, M, Math.ceil(x0 / STEP), Math.ceil(z0 / STEP), Math.floor((x1 - x0) / STEP) + 1, Math.floor((z1 - z0) / STEP) + 1, [[0, 0]]]])
+    for (let i = a; i < a + e;) { const u = mod(i, n), du = Math.min(n - u, a + e - i); for (let j = b; j < b + f;) { const v = mod(j, n), dv = Math.min(n - v, b + f - j); for (const [p, q] of sides) renderer.copyTextureToTexture(from.get(t), t, new THREE.Box2(new THREE.Vector2(u + p, v + q), new THREE.Vector2(u + p + du, v + q + dv)), new THREE.Vector2(u + p, v + q)); j += dv; } i += du; }
+}
+
+Object.assign(THREE.ShaderLib.physical.uniforms, { dayLight: { value: light }, dayLie: { value: lie } });
+THREE.ShaderChunk.lights_physical_pars_fragment += `
+  #if defined(USE_FOG) && defined(USE_ENVMAP)
+  uniform sampler2D dayLight, dayLie;
+  vec3 dayAt(vec2 c, vec2 side) { return texture2D(dayLight, (clamp(c, .5, ${N}. - .5) + side * ${N}.) / ${N * 2}.).rgb; }
+  void daylight(vec3 p, vec3 n, inout vec3 irradiance, inout vec3 shine) {
+    if (!(dot(n, n) > .5)) n = vec3(0., 1., 0.); // a few tiny faces have no direction
+    vec3 q = p + n * vec3(3., 1., 3.); float h = q.y - texture2D(dayLie, (q.xz / ${STEP}. + .5) / ${M}.).r;
+    vec2 c = mod(q.xz / ${CELL}, ${N}.); float known = 1. - smoothstep(${REACH - 200}., ${REACH - 50}., max(abs(q.x - cameraPosition.x), abs(q.z - cameraPosition.z)));
+    float a = clamp((h - 1.) / 5., 0., 1.), b = clamp((h - 6.) / 8., 0., 1.), high = clamp((h - 14.) / 10., 0., 1.); vec3 w = vec3(1. - a, a - b, b);
+    vec3 below = dayAt(c, vec2(1., 0.)), walls = dayAt(c, vec2(0., 1.));
+    float sky = mix(1., mix(dot(dayAt(c, vec2(0.)), w), 1., high), known), up = max(n.y, 0.); up *= up;
+    float open = mix(min(1., sky * 1.7), sky, up), under = .5 - .5 * n.y;
+    vec3 ground = PI * envMapIntensity * vec3(.392, .332, .238) * under; // what the sky picture has below its horizon
+    vec3 back = PI * vec3(1., .9, .76) * (dot(below * below, w) * mix(vec3(1.), dayAt(c, vec2(1.)), .7) * under + dot(walls * walls, w) * (1. - high) * vec3(1., .94, .84) * mix(.75, .6, up));
+    irradiance = max(irradiance - ground, 0.) * open + mix(ground, back, known); shine *= mix(.3, 1., open);
+  }
+  #endif`;
+THREE.ShaderChunk.lights_fragment_maps += `
+  #if defined(USE_FOG) && defined(USE_ENVMAP) && defined(STANDARD) && defined(RE_IndirectDiffuse) && defined(RE_IndirectSpecular)
+  daylight(cameraPosition + vFar, inverseTransformDirection(geometryNormal, viewMatrix), irradiance, radiance);
+  #endif`;
