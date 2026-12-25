@@ -71,6 +71,7 @@ const openings = () => { // 4 by 4 pictures of 256, numbered from the top left; 
 const SUN = SUN_AT.clone().normalize();
 const paintShutters = ({ map: c, bumpMap }) => { for (let row = 0; row < 2; row++) for (let i = 0; i < 4; i++) { const half = [59, 59, 75, 59][(i + row) % 4], x = i * 256 + 128, y = row * 256 + 60; c.fillStyle = '#f6f4ee'; const glass = c.getImageData(x - half, y + 2, half * 2, 132); c.fillRect(x - half - 12, y - 16, half * 2 + 24, 168); c.putImageData(glass, x - half, y + 2); bumpMap.fillStyle = '#c4c4c4'; bumpMap.fillRect(x - half - 12, y - 16, half * 2 + 24, 16); if (half < 60) for (const s of [x - half - 50, x + half + 12]) { c.fillStyle = '#2c5b4d'; c.fillRect(s, y, 38, 138); c.fillStyle = '#1f463b'; for (let k = 8; k < 132; k += 8) c.fillRect(s + 5, y + k, 28, 3); } } }; // white frames and green shutters, the way of the Bergisches Land
 const recessed = (m, { rows, half, top, bottom, back, skin, across, mean, plainOnly }) => { // sizes in pixels of the drawing, whose cells are 256 square; back: depth in metres
+  m.defines = { ...m.defines, PANES: '' };
   m.onBeforeCompile = (s) => {
     s.uniforms.sunAt = { value: SUN }; s.uniforms.skin = { value: skin };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wallN, wallP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nwallN = mat3(modelMatrix) * normal; wallP = (modelMatrix * vec4(position, 1.)).xyz;');
