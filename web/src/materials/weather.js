@@ -33,8 +33,8 @@ THREE.ShaderChunk.lights_physical_pars_fragment += `
     if (vOld.x < .5) return c;
     float run = texture2D(wearNoise, vec2(q.x / 5.2, q.y / 40.)).b * .6 + texture2D(wearNoise, vec2(q.x / 1.9, q.y / 30.) + .6).b * .4, below = max(vOld.y, 0.);
     c *= 1. - .3 * exp(-below * 2.2);
-    c = mix(c, c * vec3(.62, .61, .56), old * clamp(exp(-below * mix(2.6, .5, smoothstep(.4, .75, run))) * (.25 + .9 * run), 0., 1.));
-    return mix(c, c * vec3(.56, .55, .51), old * drips * smoothstep(.2, .85, run) * .9);
+    c = mix(c, c * vec3(.42, .41, .37), min(1., old * 1.2) * clamp(exp(-below * mix(2.6, .5, smoothstep(.4, .75, run))) * (.25 + .9 * run), 0., 1.));
+    return mix(c, c * vec3(.40, .39, .35), min(1., old * 1.4) * drips * smoothstep(.25, .75, run) * .9);
   }
   #endif
   #if defined(WEAR) && defined(USE_FOG)
@@ -50,9 +50,9 @@ THREE.ShaderChunk.lights_physical_pars_fragment += `
     #elif WEAR == 6
       vec2 q = vec2(dot(p, normalize(vec3(n.z, 0., -n.x) + 1e-5)), p.y); float h = p.y - texture2D(dayLie, (p.xz / 5. + .5) / 640.).r;
       vec3 a = texture2D(wearNoise, q / 37.).rgb, b = texture2D(wearNoise, vec2(q.x / 9., q.y / 90.) + .37).rgb, f = texture2D(wearNoise, q / 4.).rgb;
-      c *= .975 + .05 * a.r; c *= 1. - .10 * smoothstep(.72, .95, b.b) * smoothstep(.45, .8, a.g);
-      float old = aged(.1); c *= 1. - .16 * old * smoothstep(.42, .75, a.g);
-      c = rained(mix(c, c * mix(vec3(.72, .70, .64), vec3(.60, .62, .52), old * smoothstep(-.2, .8, -n.z)), (1. - smoothstep(0., .25 + (.7 + 1.5 * old) * f.g, h)) * (.5 + .4 * old)), q, old);
+      vec3 g = texture2D(wearNoise, q / 1.7 + .13).rgb; c *= .90 + .15 * mix(a.r, f.r, .45) + .05 * (g.g - .5); c *= 1. - .10 * smoothstep(.72, .95, b.b) * smoothstep(.45, .8, a.g);
+      float old = aged(.1); c *= 1. - vec3(.30, .31, .36) * min(1., old * 1.3) * smoothstep(.40, .72, a.g * .6 + f.g * .4);
+      c = rained(mix(c, c * mix(vec3(.50, .47, .40), vec3(.42, .45, .34), old * smoothstep(-.2, .8, -n.z)), (1. - smoothstep(0., .3 + (.9 + 1.4 * old) * f.g, h)) * (.55 + .35 * old) * (.6 + .5 * g.r)), q, old);
     #elif WEAR == 2
       vec3 a = texture2D(wearNoise, p.xz / 19.).rgb, f = texture2D(wearNoise, p.xz / 3.1).rgb;
       c *= .90 + .34 * mix(a.r, f.b, .45);
@@ -99,8 +99,8 @@ THREE.ShaderChunk.emissivemap_fragment += `
     roughnessFactor *= .86 + .22 * here;
     #if WEAR == 6
     if (far < 70. && abs(n.y) < .3) { // a plasterer's hand: a few millimetres in and out over a metre
-      vec2 slope = vec2(texture2D(wearNoise, (q + vec2(.1, 0.)) / 6.).g, texture2D(wearNoise, (q + vec2(0., .1)) / 6.).g) - here;
-      normal = normalize(normal - (viewMatrix * vec4(T * slope.x + vec3(0., slope.y, 0.), 0.)).xyz * (.45 + .35 * aged(.1)) * smoothstep(70., 30., far));
+      float low = texture2D(wearNoise, q / 2.6).g; vec2 slope = vec2(texture2D(wearNoise, (q + vec2(.05, 0.)) / 2.6).g, texture2D(wearNoise, (q + vec2(0., .05)) / 2.6).g) - low;
+      normal = normalize(normal - (viewMatrix * vec4(T * slope.x + vec3(0., slope.y, 0.), 0.)).xyz * (.16 + .2 * aged(.1)) * smoothstep(70., 30., far));
     }
     #endif
     #endif
