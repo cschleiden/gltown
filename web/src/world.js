@@ -85,8 +85,8 @@ export class World {
   #drop(key, t) { this.tiles.delete(key); this.group.remove(t.group); t.dispose(); this.backdrop.show(key, true); this.trees.userData.settle(key); daylight(null, [t.x0, t.z0, t.x1, t.z1], null, this.renderer); this.#changed(); }
   #changed() { this.version = (this.version ?? 0) + 1; this.fading = [...this.tiles.values()].flatMap((t) => t.fading); this.thinAt = null; }
 
-  // Small things far away are not drawn. A group with userData.look(p) picks for itself what to draw from here.
-  thin(p) { for (const o of this.group.children) o.userData.look?.(p); for (const o of this.fading ?? []) o.visible = o.boundingSphere.center.distanceTo(p) - o.boundingSphere.radius < o.userData.far; }
+  // Small things far away are not drawn. A group with userData.look(p), or a tile with look(p), picks for itself what to draw from here.
+  thin(p) { for (const o of this.group.children) o.userData.look?.(p); for (const t of this.tiles.values()) t.look?.(p); for (const o of this.fading ?? []) o.visible = o.boundingSphere.center.distanceTo(p) - o.boundingSphere.radius < o.userData.far; }
 
   // Where things stand: the ground, or the carriageway, which lies lower (streets.js sets dip). Without its tile, a place only has a rough height.
   height(x, z) { const t = this.tileAt(x, z); return t ? t.height(x, z) : this.lie(x, z); }
