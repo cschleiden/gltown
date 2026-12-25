@@ -10,7 +10,8 @@ const depthTools = `uniform highp sampler2D depth; uniform mat4 inv; uniform vec
   vec3 at(vec2 uv){ vec4 p = inv * vec4(vec3(uv, texture2D(depth, uv).r) * 2. - 1., 1.); return p.xyz / p.w; }`;
 
 export function finish(renderer, scene, camera, signs) { // signs: drawn last, over the finished picture
-  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }); target.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+  const LEAN = { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type }; // half the bytes of half floats; no sign and no alpha, and light needs neither
+  const target = new THREE.WebGLRenderTarget(1, 1, { ...LEAN, samples: 4 }); target.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
   const shade = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }), size = new THREE.Vector2();
   const shared = { depth: { value: target.depthTexture }, inv: { value: camera.projectionMatrixInverse }, range: { value: new THREE.Vector2(camera.near, camera.far) }, texel: { value: new THREE.Vector2() } };
   const shading = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...shared, spread: { value: 1 } }, vertexShader, fragmentShader: `varying vec2 vUv; uniform vec2 texel; uniform float spread; ${depthTools}
@@ -39,7 +40,7 @@ export function finish(renderer, scene, camera, signs) { // signs: drawn last, o
     void main(){ float s = 0., n = 0.;
       for (int y = 0; y < 9; y++) for (int x = 0; x < 16; x++) { vec2 q = (vec2(x, y) + .5) / vec2(16., 9.), d = (q - vec2(.5, .42)) * vec2(1.5, 1.9); float w = .25 + exp(-2. * dot(d, d)); s += clamp(texture2D(light, q).a, -7., 1.) * w; n += w; }
       float open_ = clamp((${EYE.rests.toFixed(2)} - s / n) * ${EYE.share}, ${EYE.least.toFixed(2)}, ${EYE.most.toFixed(2)}); gl_FragColor = vec4(mix(texture2D(last_, vec2(.5)).r, open_, much), s / n, 0., 1.); }` });
-  const mixed = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+  const mixed = new THREE.WebGLRenderTarget(1, 1, { ...LEAN, depthBuffer: false });
   const mix = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...shared, glow: { value: glow[1].texture }, picture: { value: target.texture }, shade: { value: shade.texture } }, vertexShader, fragmentShader: `varying vec2 vUv; uniform sampler2D picture, shade, glow; uniform vec2 texel; ${depthTools}
     void main(){
       vec3 c = texture2D(picture, vUv).rgb; float here = away(texture2D(depth, vUv).r), sum = 0., n = .0001;

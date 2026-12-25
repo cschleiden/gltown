@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GROWN, lawn } from './materials/lawn.js';
 import { mesh, SEA } from './pieces.js';
 import { BED, Tracks } from './track.js';
+import { press } from './press.js';
 
 export function soil(world, bank) { // the painted ground; bank: also how it goes down into the water
   const material = new THREE.MeshStandardMaterial({ map: world.picture, roughness: 1, userData: { own: true, painted: true } }), blur = world.blur;
@@ -26,7 +27,7 @@ export function soil(world, bank) { // the painted ground; bank: also how it goe
 
 export function ground(world, anisotropy, cut) { // cut: the triangles that surfaces.py has cut around the carriageways
   ['grass', 'water', 'town', 'parking', 'square', 'path', 'lane', 'walk', 'zone', 'band_', 'kerb', 'setts_', 'guide', 'mended', 'line'].forEach((n, i) => Object.assign(world.mats[n], { polygonOffset: true, polygonOffsetFactor: -.25 * i - .5, polygonOffsetUnits: -4 * i - 6 })); world.mats.street.polygonOffset = false; Object.assign(world.mats.town, { polygonOffsetFactor: -.2, polygonOffsetUnits: -3 }); // which one shows where two lie together; the paving of yards reaches below the railway's ballast and must not shine through it
-  const map = Object.assign(new THREE.Texture(world.image), { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, needsUpdate: true });
+  const map = press(Object.assign(new THREE.Texture(world.image), { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, needsUpdate: true }), { own: true }); if (map.isExternalTexture) { world.image.close(); world.image = {}; } // the picture itself is not needed again
   const wide = world.x1 - world.x0 + 2 * world.rim, blur = (1.5 / wide).toFixed(6), at2 = world.onPicture = (x, z) => [(x - world.x0 + world.rim) / wide, (z - world.z0 + world.rim) / wide]; // the picture shows a little more than the tile
   world.picture = map; world.blur = blur; const material = world.soil = soil(world);
   const { x0, z0, step, cols, rows, cm } = world.t, N = 50, open = new Set(); let last = 0; for (const v of cut) open.add(last += v); // in squares, so that what is behind you is not drawn

@@ -116,7 +116,7 @@ export function trees(world, tiles, mats, most) { // all trees of the city; thos
   const less = layer(PLAIN[1], ({ s, k, tree }) => [[woodwork(s, tree, [5, s.conifer ? 0 : 3, 0]), wood(s), false], [foliage(k, tree, s.conifer ? 2 : 4, s.conifer ? 1.45 : 1.85, false), mats.leaves, true]]);
 
   // The pictures of all kinds on one sheet, taken when the first frame is drawn.
-  const COLS = 6, side = small ? 128 : 256, sheet = new THREE.WebGLRenderTarget(COLS * side, COLS * side, { samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 }); mats.trees.far.map = mats.trees.shadow.map = sheet.texture;
+  const COLS = 6, side = small ? 128 : 256, sheet = new THREE.WebGLRenderTarget(COLS * side, COLS * side, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4, depthBuffer: false }); mats.trees.far.map = mats.trees.shadow.map = sheet.texture;
   kinds.forEach((g, i) => { const all = new THREE.Box3(); for (const o of full[i]) { o.geometry.computeBoundingBox(); all.union(o.geometry.boundingBox); } g.half = Math.max(all.max.x, -all.min.x, all.max.z, -all.min.z) * 1.03; g.top = all.max.y * 1.02; g.foot = .35; }); // what a picture has to hold
   const card = new THREE.PlaneGeometry(2, 1).translate(0, .5, 0), far = new THREE.InstancedMesh(card, mats.trees.far, n), kind = new Float32Array(n * 4); far.customDepthMaterial = mats.trees.shadow;
   const stand = (t, i) => { const g = kinds[t.kind]; m.makeScale(t.size[0] * g.half, t.size[1] * (g.top + g.foot), t.size[0] * g.half).setPosition(t.x, t.y - t.size[1] * g.foot, t.z); far.setMatrixAt(i, m); };
@@ -124,10 +124,11 @@ export function trees(world, tiles, mats, most) { // all trees of the city; thos
   const shown = new THREE.InstancedBufferAttribute(kind, 4).setUsage(THREE.DynamicDrawUsage); card.setAttribute('kind', shown); far.castShadow = true; far.frustumCulled = false; group.add(far);
   let taken = false; far.onBeforeRender = (renderer) => {
     if (taken) return; taken = true; const scene = new THREE.Scene(), was = { target: renderer.getRenderTarget(), color: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), clear: renderer.autoClear, shadow: renderer.shadowMap.autoUpdate };
-    renderer.shadowMap.autoUpdate = false; renderer.autoClear = false; renderer.setClearColor(new THREE.Color().setRGB(.36, .43, .24), 0); renderer.setRenderTarget(sheet); renderer.clear();
+    renderer.shadowMap.autoUpdate = false; renderer.autoClear = false; renderer.setClearColor(new THREE.Color().setRGB(.36, .43, .24), 0); const smooth = new THREE.WebGLRenderTarget(COLS * side, COLS * side, { samples: 4 }); renderer.setRenderTarget(smooth); renderer.clear(); // only needed here
     const eye = new THREE.OrthographicCamera(0, COLS, COLS, 0, .1, 10); eye.position.z = 5; // one unit of this scene is one picture
     kinds.forEach((g, i) => [g.s.white ? mats.trees.birch : mats.trees.bark, mats.trees.leaves].forEach((mat, j) => { const o = new THREE.Mesh(full[i][j].geometry, mat); o.scale.set(.5 / g.half, 1 / (g.top + g.foot), .5 / g.half); o.position.set(i % COLS + .5, Math.floor(i / COLS) + g.foot / (g.top + g.foot), 0); scene.add(o); }));
-    renderer.render(scene, eye);
+    renderer.render(scene, eye); const copy = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { from: { value: smooth.texture } }, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D from; void main() { gl_FragColor = texelFetch(from, ivec2(gl_FragCoord.xy), 0); }' }));
+    copy.frustumCulled = false; renderer.setRenderTarget(sheet); renderer.render(copy, eye); smooth.dispose(); copy.geometry.dispose(); copy.material.dispose();
     renderer.setRenderTarget(was.target); renderer.setClearColor(was.color, was.alpha); renderer.autoClear = was.clear; renderer.shadowMap.autoUpdate = was.shadow;
   };
 

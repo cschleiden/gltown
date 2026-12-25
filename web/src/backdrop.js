@@ -1,12 +1,13 @@
 // The city beyond the tiles that are loaded: its ground from the map, and a plain block with a roof for every house.
 import * as THREE from 'three';
 import { SEA } from './pieces.js';
+import { press } from './press.js';
 
 const WALLS = ['#e9e4d8', '#ddd6c6', '#efece4', '#d8cdb8', '#c9a58c', '#e4dccb'], ROOFS = ['#57504c', '#6a4b40', '#4a4c51', '#74523f'];
 
 export function backdrop(world) {
   const { tile: S, off, coarse, tiles } = world.city, n = S / coarse + 1, group = new THREE.Group(), keys = Object.keys(tiles), W = world.x1 - world.x0, H = world.z1 - world.z0;
-  const map = new THREE.Texture(world.sheet); Object.assign(map, { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy: world.anisotropy, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, needsUpdate: true });
+  const map = press(Object.assign(new THREE.Texture(world.sheet), { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy: world.anisotropy, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, needsUpdate: true }));
   const lands = keys.map((k) => { // slightly lower than the real ground, with a skirt that hides the step to it
     const [i, j] = k.split('_').map(Number), x0 = i * S, z0 = j * S + off, pos = [], uv = [], index = [], at = (a, b) => [Math.min(n - 1, Math.max(0, a - 1)), Math.min(n - 1, Math.max(0, b - 1))], m = n + 2;
     for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) { const [p, q] = at(a, b), rim = !a || !b || a === m - 1 || b === m - 1, x = x0 + p * coarse, z = z0 + q * coarse; pos.push(x, tiles[k].dm[q * n + p] / 10 - SEA - (rim ? 6 : .15), z); uv.push((x - world.x0) / W, (z - world.z0) / H); if (a < m - 1 && b < m - 1) { const v = b * m + a; index.push(v, v + m, v + 1, v + 1, v + m, v + m + 1); } }

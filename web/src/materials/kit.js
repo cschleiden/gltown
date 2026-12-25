@@ -1,6 +1,7 @@
 // Tools for painting surfaces: canvases, noise, and materials made from pictures. Shared by every file in this folder.
 import * as THREE from 'three';
 import { fit, shared } from '../thrift.js';
+import { press } from '../press.js';
 
 let seed = 1; export const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, between = (a, b) => a + rnd() * (b - a);
 export const sheet = (w, h, fill) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = fill; g.fillRect(0, 0, w, h); return g; };
@@ -36,9 +37,9 @@ export const noise = () => { const c = sheet(512, 512, '#ffffff'); clouds(c, ['1
 // What a file in this folder gets to make its materials with. Each starts its own row of chance, so that changing one leaves the others as they were.
 export function maker(anisotropy, scans, start = 1) {
   seed = start;
-  const picture = (name, repeat = 1) => { const t = shared(scans[name]); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat); t.anisotropy = anisotropy; t.needsUpdate = true; if (!name.endsWith('-n')) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const picture = (name, repeat = 1, wrap = THREE.RepeatWrapping) => { const t = shared(scans[name]), normal = name.endsWith('-n'); t.flipY = false; t.wrapS = t.wrapT = wrap; t.repeat.set(repeat, repeat); t.anisotropy = anisotropy; t.needsUpdate = true; if (!normal) t.colorSpace = THREE.SRGBColorSpace; return press(t, { normal, alpha: name === 'leaves' }); };
   const scan = (name, repeat, deep = 1) => ({ map: picture(name, repeat), normalMap: picture(`${name}-n`, repeat), normalScale: new THREE.Vector2(deep, deep) });
-  const make = (set, repeat = [1, 1]) => Object.fromEntries(Object.entries(set).map(([k, g]) => { const t = new THREE.CanvasTexture(fit(g.canvas)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); t.anisotropy = anisotropy; if (k === 'map') t.colorSpace = THREE.SRGBColorSpace; return [k, t]; }));
+  const make = (set, repeat = [1, 1], alpha = false) => Object.fromEntries(Object.entries(set).map(([k, g]) => { const t = new THREE.CanvasTexture(fit(g.canvas)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); t.anisotropy = anisotropy; if (k === 'map') t.colorSpace = THREE.SRGBColorSpace; return [k, press(t, { normal: k === 'normalMap', alpha })]; })); // alpha: parts of it are clear
   const std = (set, o = {}) => new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...set, ...o });
   const flat = (level) => ({ polygonOffset: true, polygonOffsetFactor: -level, polygonOffsetUnits: -level * 4, side: THREE.DoubleSide }); // a level of flat surfaces: the higher one wins
   return { picture, scan, make, std, flat, tint: { vertexColors: true } };

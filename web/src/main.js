@@ -10,6 +10,7 @@ import './film.js';
 import { mirror } from './reflections.js';
 import { Driving } from './driving.js';
 import { thrift } from './thrift.js';
+import { setup } from './press.js';
 import { Passenger } from './passenger.js';
 import { Traffic } from './traffic.js';
 import { Birds } from './birds.js';
@@ -28,6 +29,7 @@ async function start() {
   let ratio = Math.min(devicePixelRatio, touch ? 1.5 : 2);
   if (touch) renderer.capabilities.maxTextureSize = 2560; // larger pictures are made smaller
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = LIGHT;
+  setup(renderer, new URLSearchParams(location.search).get('pack'));
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .15, 9000), heaven = sky(renderer, scene, data.sky, touch);
   scene.environmentIntensity = .88;
   const signs = new THREE.Scene(), picture = touch ? null : finish(renderer, scene, camera, signs), reflect = touch ? null : mirror(renderer, scene), paint = () => { world.lawn.move(camera, me.x, me.z); reflect?.(ride.car ? ride : me); if (picture) { const train = world.trains.at; if (ride.car || !train) picture.follow(ride.car && ride.object, ride.half); else picture.follow(train.box, train.half); picture.draw(); } else renderer.render(scene, camera); };

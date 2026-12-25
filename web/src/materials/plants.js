@@ -10,8 +10,7 @@ export const fuller = (by) => `#include <map_fragment>\n { vec2 q = vMapUv * vec
 export const CUT = { alphaToCoverage: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
 export function plants(anisotropy, scans) {
   const { scan, make, std, picture } = maker(anisotropy, scans, 3), cut = CUT, time = { value: 0 }, tick = () => { time.value = performance.now() / 1000; };
-  const leaves = std({ map: picture('leaves') }, { ...cut, alphaTest: .4, vertexColors: true, roughness: .8, envMapIntensity: 1.2 });
-  leaves.map.wrapS = leaves.map.wrapT = THREE.ClampToEdgeWrapping;
+  const leaves = std({ map: picture('leaves', 1, THREE.ClampToEdgeWrapping) }, { ...cut, alphaTest: .4, vertexColors: true, roughness: .8, envMapIntensity: 1.2 });
   leaves.onBeforeCompile = (s) => {
     s.uniforms.time = time; s.uniforms.sunward = { value: new THREE.Vector3(-105, 100, 80).normalize() };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float time;').replace('#include <begin_vertex>', `#include <begin_vertex>
