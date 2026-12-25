@@ -103,7 +103,7 @@ export class Traffic {
       if (d < -.6 || d > look + 15) continue;
       if (k.kind === 'light') { const lit = lights(k.signal.street, k.signal.start, now); if (lit === GO || lit === YELLOW && d < v * v / 2 / 3.2) continue; if (d > brake - 1) least(halt(d, v, .8), 'light', k.s); }
       else if (k.kind === 'walk') { if (d > v * v / 2 / 3 - .3 && this.walkers.some((b) => this.#crosses(b, k))) least(halt(d, v, .7), 'walk', k.s); }
-      else if (k.kind === 'stop') { if (!m.bus || k.done) continue; if (d < 40) c.blink = -1; if (d > brake) least(halt(d, v, .5), 'stop', k.s); if (d < 1.6 && v < .2) { c.at = k; c.waits = 9 + Math.random() * 5; } }
+      else if (k.kind === 'stop') { if (!m.bus || k.done) continue; if (d < 40) c.blink = -1; if (d > brake) least(halt(d, v, .5), 'stop', k.s); if (!c.at && d < 1.6 && v < .2) { c.at = k; c.waits = 9 + Math.random() * 5; } }
       else if (k.kind === 'rail') { if (d > brake - 1 && this.#shut(k, now)) least(halt(d, v, .8), 'rail', k.s); }
     }
     if (c.at) { a = -3; why = 'stop'; c.blink = 0; if (c.waits <= 0) { c.at.done = true; c.at = null; } } if (c.leaves > 0) c.blink = 1;
