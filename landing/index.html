@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GL Town · Bergisch Gladbach</title>
+<meta name="description" content="Bald kannst du Bergisch Gladbach zu Fuß oder mit dem Auto im Browser erkunden.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23ff784f'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}body{margin:0;color:#163332;background:#ffdaae;font-family:Arial,sans-serif}
+main{position:relative;isolation:isolate;min-height:max(100svh,570px);overflow:hidden;background:linear-gradient(#abcfd0,#ffecd0 47%,#ffb585 74%)}
+header,footer{display:flex;align-items:center;justify-content:space-between;font:600 clamp(10px,1vw,13px) monospace;letter-spacing:.11em;text-transform:uppercase;position:absolute;inset:5vh 5vw auto}
+footer{inset:auto 5vw 5vh;color:#ffebcd}
+a{color:inherit;text-underline-offset:5px;text-decoration-thickness:1px}a:hover{color:white}
+b{display:flex;align-items:center;gap:9px}b:before{content:'';background:#ed603a;width:9px;height:9px;border-radius:50%}
+section{text-align:center;padding:clamp(100px,17svh,240px) 20px 0}
+h1{font-size:min(18vw,21svh);letter-spacing:-.085em;line-height:1;margin:0 0 20px;padding-right:.08em}
+p{font-size:clamp(17px,1.65vw,26px);line-height:1.45;margin:auto;max-width:38ch;text-wrap:balance}
+svg{position:absolute;width:100%;height:50%;bottom:0;z-index:-1}
+@media(max-width:600px){header,footer{letter-spacing:.04em}section{padding-top:19svh}h1{font-size:21vw}p{max-width:27ch}}
+@media(max-height:650px){section{padding-top:82px}h1{font-size:min(16vw,99px)}p{font-size:16px}}
+</style>
+<main>
+<header><span>Bergisch Gladbach</span><b>In Entwicklung</b></header>
+<section><h1>GL Town</h1><p>Bald kannst du Bergisch Gladbach im Browser erkunden. Zu Fuß oder mit dem Auto.</p></section>
+<svg viewBox="0 0 1440 500" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<defs>
+<g id="tree"><path d="M-3 0v-24h6V0"/><ellipse cy="-39" rx="18" ry="29"/></g>
+<g id="grove"><use href="#tree"/><use href="#tree" transform="translate(22 3) scale(.8)"/><use href="#tree" transform="translate(46 5) scale(1.3)"/></g>
+<g id="house"><path d="M0 0v-36l18-18h46l15 18V0"/><path fill="#ffffff" opacity=".16" d="M0 0v-36l18-18 17 18V0"/><path fill="#ffcd91" d="M8-27h6v10H8zm13 0h6v10h-6zm36 0h6v10h-6z"/></g>
+<g id="spire"><path d="M-16 0v-76h-3l11-19q-9-13 3-21l5-44 5 44q12 8 3 21l11 19h-3V0"/><path fill="#ffd9a8" d="M-3-69h6v12h-6z"/></g>
+</defs>
+<circle fill="#ff8055" cx="720" cy="191" r="103"/>
+<path fill="#a5a998" d="M0 83Q140 62 330 155T750 181Q970 95 1080 128T1440 59V500H0"/>
+<path fill="#76948a" d="M0 70Q200 132 352 199T815 208Q1090 111 1440 141V500H0"/>
+<g fill="#486f69">
+<path d="M0 165Q310 128 600 257T1100 191Q1290 148 1440 160V500H0"/>
+<path d="M793 230V166h212v64M783 166l23-26h182l27 26"/>
+<use href="#spire" transform="translate(809 215) scale(.82)"/><use href="#spire" transform="translate(988 215) scale(.82)"/><use href="#spire" transform="translate(897 207) scale(1.04)"/>
+<path stroke="#ffdaaa" stroke-dasharray="5 9" stroke-width="10" d="M833 179h129M833 198h129"/>
+<use href="#grove" x="735" y="238"/><use href="#grove" x="1008" y="212"/>
+</g>
+<path fill="#345a55" d="M0 280Q300 190 489 265T840 240Q1140 111 1440 230V500H0"/>
+<g fill="#254945">
+<use href="#house" x="425" y="309"/><use href="#house" x="514" y="301"/><use href="#house" x="605" y="323"/>
+<use href="#house" x="762" y="304"/><use href="#house" x="850" y="286"/><use href="#house" x="938" y="302"/>
+<path d="M0 160Q380 275 640 308T1090 270Q1280 183 1440 124V500H0"/>
+<use href="#grove" x="333" y="279"/><use href="#grove" x="686" y="326"/><use href="#grove" x="1050" y="295"/>
+</g>
+<g fill="#163332">
+<path d="M0 170Q260 185 507 335T1020 318Q1280 233 1440 202V500H0"/>
+<use href="#grove" transform="translate(215 272) scale(2.4)"/><use href="#grove" transform="translate(412 345) scale(1.8)"/><use href="#grove" transform="translate(950 387) scale(1.3)"/><use href="#grove" transform="translate(1135 323) scale(2.4)"/>
+</g>
+<path d="M550 101q8-2 14 5 4-9 13-9m-64 23q7-2 11 4 5-7 11-7m34-43q6-1 9 3 3-6 10-6" fill="none" stroke="#264641" stroke-width="3"/>
+</svg>
+<footer><span>GLTOWN.DE</span><a href="https://github.com/cschleiden/gltown">GitHub ↗</a></footer>
+</main>
+</html>
