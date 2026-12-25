@@ -12,6 +12,7 @@ import shapely
 from shapely import LineString, Point
 from . import base
 from .base import area, dump, layer, name_of
+from .buildings import hands
 from .garages import drives
 from .ground import houses, lots, rules, squares, town
 from .gardens import fringe
@@ -311,13 +312,14 @@ for l in inner:
             if q := Way(*p, v.dx, v.dz, 0).spot(1, 1.5, off=0, r=.2, slide=(0, .3, -3, -3.3)): put("bin", *q, a, .25); tell("bins")
         if p := v.spot(-side, 5, off=.7, r=.5): put("tub", *p, 0, .55); tell("flower tubs")
 
-# Boxes for power and telephone, at the back of the sidewalk.
+# Boxes for power and telephone, at the back of the sidewalk, but not in front of a landmark.
+sights = shapely.union_all([g for name, g in hands])
 for l, w, cls, oneway, link, name in streets:
     if cls not in CLASS: continue
     throw(*l.coords[0]); t = rnd.uniform(15, 90)
     while t < l.length - 8:
         v = along(l, t, w); side = rnd.choice((1, -1)); a = turned(v.dz * side, -v.dx * side)
-        if p := v.spot(side, 0, off=SIDEWALK - .24, r=.2, wall=-.03, slide=(0, 2, -2, 4)):
+        if (p := v.spot(side, 0, off=SIDEWALK - .24, r=.2, wall=-.03, slide=(0, 2, -2, 4))) and not sights.dwithin(Point(*p), 9):
             put("cabinet" if rnd.random() < .55 else "switchbox", *p, a, .65); tell("power boxes")
             if rnd.random() < .3 and (q := Way(*p, v.dx, v.dz, 0).spot(1, 1.25, off=0, r=.2, wall=-.03, slide=(0,))): put("switchbox", *q, a, .4); tell("power boxes")
         t += rnd.uniform(90, 170)
