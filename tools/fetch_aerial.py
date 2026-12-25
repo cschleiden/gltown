@@ -100,7 +100,7 @@ sums = defaultdict(list)
 for f, t in zip(faces, turned):
     flat = int(f["n"][2] > .985); sun = max(0, t); shaded = f["y"] < .33 * usual * (sky.mean() + sun) / level.mean() or sun < .05  # in the shade of a neighbour, or turned away
     c = f["c"] * level / (sky * (.5 + f["n"][2] / 2) + (0 if shaded else sun)) * gain
-    for key in {f["id"], f["parent"]}: sums[key, flat].append((np.append(c, lum(c)), f["area"] * (.02 if shaded else .1 + sun)))
+    for key in dict.fromkeys((f["id"], f["parent"])): sums[key, flat].append((np.append(c, lum(c)), f["area"] * (.02 if shaded else .1 + sun)))
 def middle(v):
     c = np.array([a for a, _ in v]); g = np.array([b for _, b in v]); o = np.argsort(c[:, 3]); g = np.cumsum(g[o]); near = np.abs(np.searchsorted(g / g[-1], [.35, .65])); k = o[near[0]:near[1] + 1]; return c[k, :3].mean(0)
 roofs = defaultdict(lambda: [0, 0])
