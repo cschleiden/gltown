@@ -17,19 +17,20 @@ export function layout({ f, front, door, period, bays, cw, tall, ground, earth, 
   const free = [], holes = [], facing = f.n[0] * front.s.n[0] + f.n[2] * front.s.n[2], mid = (i) => f.s0 + (i + .5) * cw, floor = (k) => ground + k * tall;
   const small = (i, k, x = 0) => holes.push({ cell: k * 100 + i, c: mid(i) + x, h: .32, a: floor(k) + 1.35, b: floor(k) + Math.min(2.1, tall - .35) });
   const glazed = (i, k) => holes.push({ cell: k * 100 + i, c: mid(i), h: Math.min(cw / 2 - .3, period > 3 ? 1.2 : .95), a: floor(k) + (k ? .13 : 0), b: floor(k) + Math.min(HIGH, tall - .3), patio: true, high: k > 0 });
+  const long = Math.abs(facing) < .7 && (bays > 4 || bays > 2 && f.w > front.s.w * 1.15); // where a house stands with its narrow end to the street, its long walls are no mere sides
   if (f === front.s) {
     if (door && storeys > 1 && (storeys > 2 || period > 2 && rnd(1) < .4)) for (let k = 1; k < storeys; k++) { // the stairs are behind the door: their windows sit between the floors
       const a = Math.max(floor(k - .5) + .85, ground + 2.75), b = Math.min(floor(k - .5) + 2.1, floor(k + .5) + .5, f.eave - .3); free.push(k * 100 + door.way); if (b - a > .6) holes.push({ cell: k * 100 + door.way, c: mid(door.way), h: period < 3 ? .42 : .55, a, b, stairs: true });
     }
     if (door && period > 2 && storeys < 3 && bays > 2 && rnd(2) < .6) small(door.way + (door.way + 1 < bays && (rnd(3) < .5 || !door.way) ? 1 : -1), 0); // the guests' toilet beside the door
-  } else if (facing < -.7) {
+  } else if (facing < -.7 || long && !street()) {
     const wide = cw > 2.1 && !shop && rnd(1) < (period > 2 ? .85 : .4) ? Math.max(1, Math.floor(bays / 4)) : 0; // doors to the garden
     for (let n = 0; n < wide; n++) { const i = Math.min(bays - 1, Math.floor((n + .25 + rnd(2 + n) * .6) * bays / wide)); if (earth[i] > ground - 1.1 && earth[i] < ground + .05) glazed(i, 0); }
     if (hung) for (const { way } of hung.places) for (let k = 1; k < storeys; k++) glazed(way, k);
     if (bays > 3 && rnd(6) < .6) { const i = rnd(7) < .5 ? 0 : bays - 1; if (!hung?.places.some((p) => p.way === i)) for (let k = 0; k < storeys; k++) if (!holes.some((o) => o.cell === k * 100 + i)) small(i, k); } // a column of bathrooms
   } else if (facing < .7) {
     if (hung) for (const { way } of hung.places) for (let k = 1; k < storeys; k++) glazed(way, k);
-    if (bays > 1 && street()) return { free, holes }; // a corner house shows its windows to both streets
+    if (bays > 1 && (long || street())) return { free, holes }; // a corner house shows its windows to both streets
     const kept = Math.floor(rnd(1) * bays);
     for (let i = 0; i < bays; i++) { if (hung?.places.some((p) => p.way === i) || (bays > 1 && i === kept)) continue; const luck = rnd(2 + i); for (let k = 0; k < storeys; k++) if (bays > 2 && luck < .3) free.push(k * 100 + i); else if (luck < (bays > 1 ? .75 : .55)) small(i, k); } // few windows, many of them small
   }
