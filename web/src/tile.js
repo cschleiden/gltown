@@ -22,6 +22,10 @@ export class Hash { // things found by where they are
         if (l) l.push(item); else this.m.set(k, [item]);
       }
   }
+  drop(x0, z0, x1, z1, item) { // the same numbers as when it was added
+    for (let cx = Math.floor(Math.min(x0, x1) / CELL); cx <= Math.floor(Math.max(x0, x1) / CELL); cx++)
+      for (let cz = Math.floor(Math.min(z0, z1) / CELL); cz <= Math.floor(Math.max(z0, z1) / CELL); cz++) { const l = this.m.get(key(cx, cz)), i = l?.indexOf(item) ?? -1; if (i >= 0) l.splice(i, 1); }
+  }
   near(x, z, r, visit) {
     const seen = new Set();
     for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++)

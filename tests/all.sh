@@ -5,5 +5,6 @@ export CHROME=${CHROME:-$(ls -d /opt/pw-browsers/chromium-*/*/chrome | head -1)}
 curl -sf -o /dev/null "$url" || { (cd ../web && exec python3 -m http.server "$port" >/dev/null 2>&1) & server=$!; sleep 1; }
 run() { name=$1; shift; timeout 110 node "$@" >"$out/$name.log" 2>&1 || echo "$name FAILED"; }
 run walk walk.mjs "$url" & a=$!; run ground ground.mjs "$url" & b=$!; run people people.mjs "$url" "$out" & c=$!; wait $a $b $c
+run drive drive.mjs & e=$!; run driving driving.mjs "$url" "$out" & f=$!; wait $e $f
 run return return.mjs "$url" "$out" & d=$!; run desktop shots.mjs "$url" "$out" & a=$!; run phone shots.mjs "$url" "$out" touch & b=$!; wait $a $b $d
 tail -n 30 "$out"/*.log | cut -c1-900; [ -z "$server" ] || kill "$server"

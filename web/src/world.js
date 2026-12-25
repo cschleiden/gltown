@@ -49,7 +49,7 @@ export class World {
   // Tiles
   keyAt(x, z) { return `${Math.floor(x / this.city.tile)}_${Math.floor((z - this.city.off) / this.city.tile)}`; }
   tileAt(x, z) { return this.tiles.get(this.keyAt(x, z)); }
-  #all(what) { return { near: (x, z, r, visit) => { for (const t of this.tiles.values()) if (x + r > t.x0 - 60 && x - r < t.x1 + 60 && z + r > t.z0 - 60 && z - r < t.z1 + 60) t[what].near(x, z, r, visit); } }; } // houses reach over the edge of their tile
+  #all(what) { return { near: (x, z, r, visit) => { for (const t of this.tiles.values()) if (x + r > t.x0 - 60 && x - r < t.x1 + 60 && z + r > t.z0 - 60 && z - r < t.z1 + 60) t[what].near(x, z, r, visit); this.cars[what].near(x, z, r, visit); } }; } // houses reach over the edge of their tile
   #distance(key, x, z) { const [i, j] = key.split('_').map(Number), s = this.city.tile, a = i * s, b = j * s + this.city.off; return Math.hypot(Math.max(a - x, 0, x - a - s), Math.max(b - z, 0, z - b - s)); }
   #wanted(x, z, reach) { return Object.keys(this.city.tiles).map((k) => [this.#distance(k, x, z), k]).filter(([d]) => d < reach).sort((a, b) => a[0] - b[0]).map(([, k]) => k); }
 
@@ -162,6 +162,6 @@ export class World {
   spot(x, z) {
     let r = null; for (let reach = 30; !r && reach < 8000; reach *= 2) r = this.street(x, z, reach, (s) => s.kind !== 3 && s.w >= 3.5);
     if (!r) return { x: 0, z: 0, heading: 0 };
-    return { x: r.x, z: r.z, heading: Math.atan2(r.s.bx - r.s.ax, r.s.bz - r.s.az), name: r.s.name };
+    return { x: r.x, z: r.z, heading: Math.atan2(r.s.bx - r.s.ax, r.s.bz - r.s.az), name: r.s.name, w: r.s.w };
   }
 }

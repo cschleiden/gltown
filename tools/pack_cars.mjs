@@ -1,6 +1,7 @@
 // Makes the parked cars: of each model only what can be seen from outside, in three levels of detail, all in one file.
 // usage: CHROME=... node pack_cars.mjs MODULES SOURCES OUT [id,id]   MODULES: a folder after `npm i three meshoptimizer playwright`; SOURCES: from fetch_cars.sh
 // Each corner has a colour and a finish (see FINISH in web/src/cars.js), so that a car needs no pictures and all cars are drawn at once.
+// Then run find_wheels.mjs, or the cars cannot be driven.
 import { createServer } from 'node:http'; import { readFileSync, writeFileSync } from 'node:fs'; import { createRequire } from 'node:module'; import { join, resolve } from 'node:path'; import { gzipSync } from 'node:zlib';
 const [modules, sources, out, only] = process.argv.slice(2), { chromium } = createRequire(resolve(modules, 'x.js'))('playwright');
 const list = JSON.parse(readFileSync(new URL('cars.json', import.meta.url))).models.filter((m) => !only || only.split(',').includes(m.id));
