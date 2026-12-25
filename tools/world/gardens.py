@@ -21,8 +21,8 @@ from .buildings import parts_of_houses
 from .garages import drives
 from .greens import cell_green
 from .ground import GREEN, houses, lots, squares, town, use, wet
-from .roads import clear_of, ways
 from . import sites
+from .roads import clear_of, ways
 from .surfaces import SIDEWALK
 
 HEDGE, BARS, LATTICE, PICKETS, SCREEN, WALL = range(6)  # what stands on the line, as in web/src/gardens.js

@@ -52,7 +52,7 @@ for r in layer("water"):
     else: fill(d, r["g"], "#6f9aa8", PX); fill(md, r["g"], 255, 1, None, X0, Z0)
 for g in solids: fill(d, g, "#b9b3a6", PX); fill(md, g.buffer(1.5), 255, 1, None, X0, Z0)
 for l, w, _ in road_shapes: md.line([(x - X0, z - Z0) for x, z in l.coords], fill=255, width=math.ceil(w + 2))
-fill(md, shapely.union_all([drives, clear_of, slabs, asphalt, sand, basins.buffer(1)]), 255, 1, None, X0, Z0)  # no trees on driveways, bridges and around pools
+fill(md, shapely.union_all([drives, slabs, asphalt, sand, basins.buffer(1)]), 255, 1, None, X0, Z0); fill(md, clear_of, 255, 1, None, X0, Z0)  # no trees on driveways, around pools and on bridges
 for l in tracks: md.line([(x - X0, z - Z0) for x, z in l.coords], fill=255, width=6)
 GREEN = {"grass", "meadow", "park", "pitch", "cemetery", "garden", "orchard", "grave_yard", "recreation_ground", "allotments", "water_park"}
 lots = [r["g"] for r in layer("infra") if r["class"] in ("parking", "parking_space") and "Polygon" in r["g"].geom_type]
