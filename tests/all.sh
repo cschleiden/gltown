@@ -8,5 +8,5 @@ run walk walk.mjs "$url" & a=$!; run ground ground.mjs "$url" & b=$!; run people
 run drive drive.mjs & e=$!; run train train.mjs "$url" "$out" & T=$!; run ride ride.mjs "$url" "$out" & R=$!; run signals signals.mjs "$url" "$out" & S=$!; run driving driving.mjs "$url" "$out" & f=$!; run road road.mjs "$url" & g=$!; wait $e $f $T $R $g $S
 run traffic1 traffic.mjs "$url" "$out" 45 gohrsmuehle,odenthaler & t=$!; run traffic2 traffic.mjs "$url" "$out" 45 paffrather,home,bensberger & u=$!; wait $t $u
 run map map.mjs "$url" "$out" & m=$!; run mapphone map.mjs "$url" "$out" touch & n=$!; wait $m $n
-run levels levels.mjs "$url" & e=$!; run return return.mjs "$url" "$out" & d=$!; run desktop shots.mjs "$url" "$out" & a=$!; run phone shots.mjs "$url" "$out" touch & b=$!; wait $a $b $d $e
+run grass grass.mjs "$url" 16 & k=$!; run levels levels.mjs "$url" & e=$!; run return return.mjs "$url" "$out" & d=$!; run desktop shots.mjs "$url" "$out" & a=$!; run phone shots.mjs "$url" "$out" touch & b=$!; wait $a $b $d $e $k
 tail -n 30 "$out"/*.log | cut -c1-900; [ -z "$server" ] || kill "$server"

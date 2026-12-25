@@ -19,8 +19,10 @@ export const GROWN = `
     vec3 a = texture2D(lawnNoise, at / 41.).rgb, b = texture2D(lawnNoise, at.yx / 9.7).rgb; float lum = dot(c, vec3(.2, .7, .1));
     c = mix(vec3(lum), c, .74) * vec3(.90, .92, .74) * (.84 + .42 * a.g); c = mix(c, c * vec3(1.28, 1.08, .86), smoothstep(.5, .85, a.r) * .6); c = mix(c, c * vec3(.72, .86, .74), smoothstep(.56, .72, b.g)); return c * (.86 + .28 * b.b);
   }
+  // Grass stands in tufts, a hand to a step wide: 0 a hollow between them, 1 the middle of one. Lighter up there, and the blades are longer.
+  float tufts(vec2 p) { return smoothstep(.27, .73, texture2D(lawnNoise, p.yx / 1.37).b * .6 + texture2D(lawnNoise, p / .83).g * .4); }
   vec3 turfAt(vec2 at) { // two layers at odds with each other, mixed by patches, so that no tile shows
-    float m = smoothstep(.42, .58, texture2D(lawnNoise, at / 5.3).r); return mix(texture2D(turf, at / 1.6).rgb, texture2D(turf, vec2(at.y * .8 - at.x * .6, at.x * .8 + at.y * .6) / 1.83 + .37).rgb, m) * 2.; }`;
+    float m = smoothstep(.42, .58, texture2D(lawnNoise, at / 5.3).r); return mix(texture2D(turf, at / 1.6).rgb, texture2D(turf, vec2(at.y * .8 - at.x * .6, at.x * .8 + at.y * .6) / 1.83 + .37).rgb, m) * mix(1.25, 2.45, tufts(at)) * (planAt.z > 0. ? mix(.8, 1., smoothstep(8., 34., distance(at, cameraPosition.xz))) : 1.); }`; // darker where blades stand on it and shade it;
 
 // Lets grass and leaves creep over the edge of a flat surface. dirt: how much earth lies along the edge.
 export function overgrown(material, dirt = 1) {
