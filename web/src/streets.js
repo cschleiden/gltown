@@ -2,19 +2,27 @@
 import * as THREE from 'three';
 import { mesh, SEA } from './pieces.js';
 
-export function ground(world, anisotropy, cut) { // cut: the triangles that surfaces.py has cut around the carriageways
-  ['grass', 'water', 'town', 'parking', 'square', 'bed', 'path', 'lane', 'walk', 'zone', 'band_', 'kerb', 'line', 'steel'].forEach((n, i) => Object.assign(world.mats[n], { polygonOffset: true, polygonOffsetFactor: -.25 * i - .5, polygonOffsetUnits: -4 * i - 6 })); world.mats.street.polygonOffset = false; // which one shows where two lie together
-  const map = Object.assign(new THREE.Texture(world.image), { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, needsUpdate: true });
-  const wide = world.x1 - world.x0 + 2 * world.rim, blur = (1.5 / wide).toFixed(6), at2 = world.onPicture = (x, z) => [(x - world.x0 + world.rim) / wide, (z - world.z0 + world.rim) / wide]; // the picture shows a little more than the tile
-  const material = world.soil = new THREE.MeshStandardMaterial({ map, roughness: 1, userData: { own: true } }), noise = world.mats.noise;
+export function soil(world, bank) { // the painted ground; bank: also how it goes down into the water
+  const material = new THREE.MeshStandardMaterial({ map: world.picture, roughness: 1, userData: { own: true } }), blur = world.blur, noise = world.mats.noise;
   material.onBeforeCompile = (p) => { // the picture is coarse close up: ragged edges and fine grain hide it
     p.uniforms.grain = { value: noise }; p.uniforms.lawn = { value: world.mats.grass.map }; p.uniforms.stones = { value: world.mats.town.map }; p.uniforms.grit = { value: world.mats.gravel.map };
     p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 at;').replace('#include <begin_vertex>', '#include <begin_vertex>\nat = position.xz;');
     p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 at; uniform sampler2D grain, lawn, stones, grit;').replace('#include <map_fragment>', `vec3 g1 = texture2D(grain, at / 5.).rgb, g2 = texture2D(grain, at / 61.).rgb, g3 = texture2D(grain, at / 17.).rgb; vec2 off = (texture2D(grain, at / 2.3).rg - texture2D(grain, at.yx / 3.1).rg) * ${blur};
       vec3 c = texture2D(map, vMapUv + off).rgb; float green = smoothstep(.38, .62, smoothstep(1., 1.3, c.g / c.r) + (g1.g - .8) * .5 + (texture2D(grain, at / 1.1).r - .85) * .5), soil = (1. - green) * smoothstep(1.7, 2.6, c.r / c.b); // green in the picture is lawn, brown is the floor of a wood, the rest is paved
       vec3 blades = mix(texture2D(lawn, at / 3.7).rgb, texture2D(lawn, at.yx / 9.1 + .3).rgb, .35) * 4.6 * vec3(.98, .72, 1.9) * mix(vec3(1.), vec3(1.16, 1.04, .8), smoothstep(.5, .9, g3.r)), paved = texture2D(stones, at / 1.9).rgb * 3., litter = texture2D(grit, at / 1.3).rgb * 1.5 * (.55 + .6 * g3.g) * mix(vec3(1.), vec3(.55, .85, .5), smoothstep(.55, .8, g1.r));
-      diffuseColor.rgb *= c * (blades * green + litter * soil + paved * (1. - green - soil)) * (.72 + .36 * g2);`);
+      diffuseColor.rgb *= c * (blades * green + litter * soil + paved * (1. - green - soil)) * (.72 + .36 * g2);${bank ? `
+      float wet = smoothstep(-.2, -.03, vDeep.x + (g1.r - .8) * .25), mud = smoothstep(-.32, -.1, vDeep.x + (texture2D(grain, at / 1.7).g - .85) * .6); vec3 earth = texture2D(grit, at / 1.1).rgb * vec3(.42, .33, .22); // the bank: turf, then bare earth, dark where the water wets it
+      diffuseColor.rgb = mix(mix(diffuseColor.rgb, earth, mud), vec3(.42, .41, .385) * (.7 + .4 * g2) * (.8 + .25 * g1.r), smoothstep(.3, .7, vDeep.y)) * mix(1., .5, wet); // vDeep.y: a tank of concrete` : ''}`);
+    if (bank) { p.vertexShader = p.vertexShader.replace('varying vec2 at;', 'varying vec2 at; attribute vec2 deep; varying vec2 vDeep;').replace('at = position.xz;', 'at = position.xz; vDeep = deep;'); p.fragmentShader = p.fragmentShader.replace('varying vec2 at;', 'varying vec2 at; varying vec2 vDeep;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(1., .42, smoothstep(-.2, -.03, vDeep.x));'); }
   };
+  material.customProgramCacheKey = () => `soil${bank ? 1 : 0}${blur}`; return material;
+}
+
+export function ground(world, anisotropy, cut) { // cut: the triangles that surfaces.py has cut around the carriageways
+  ['grass', 'water', 'town', 'parking', 'square', 'bed', 'path', 'lane', 'walk', 'zone', 'band_', 'kerb', 'line', 'steel'].forEach((n, i) => Object.assign(world.mats[n], { polygonOffset: true, polygonOffsetFactor: -.25 * i - .5, polygonOffsetUnits: -4 * i - 6 })); world.mats.street.polygonOffset = false; // which one shows where two lie together
+  const map = Object.assign(new THREE.Texture(world.image), { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, needsUpdate: true });
+  const wide = world.x1 - world.x0 + 2 * world.rim, blur = (1.5 / wide).toFixed(6), at2 = world.onPicture = (x, z) => [(x - world.x0 + world.rim) / wide, (z - world.z0 + world.rim) / wide]; // the picture shows a little more than the tile
+  world.picture = map; world.blur = blur; const material = world.soil = soil(world);
   const { x0, z0, step, cols, rows, cm } = world.t, N = 50, open = new Set(); let last = 0; for (const v of cut) open.add(last += v); // in squares, so that what is behind you is not drawn
   const at = (i, j) => cm[Math.min(rows - 1, Math.max(0, j)) * cols + Math.min(cols - 1, Math.max(0, i))] / 100;
   for (let J = 1; J < rows - 2; J += N) for (let I = 1; I < cols - 2; I += N) { // the outermost points only tell how the slope goes on
@@ -31,7 +39,7 @@ export function ground(world, anisotropy, cut) { // cut: the triangles that surf
 
 // How high each surface lies over the ground, how large its picture is, and how far it is drawn. No two of them overlap (tools/world/surfaces.py).
 const TOP = .1, ROAD = -.02, LOW = .012; // sidewalks, carriageways, dropped kerbs
-const SURFACE = { street: [ROAD, 8], drop: [TOP, 3.2, 'walk'], ramp: [TOP, 7, 'parking'], beside: [TOP, 7, 'parking'], stair: [.14, 1.6, 'walk'], bed: [.08, 4], band_: [TOP, 1.6], zone: [TOP, 2], square: [TOP, 2.6], walk: [TOP, 3.2], lane: [TOP, 8], drive: [TOP, 2.4, 'town'], path: [TOP, 5], parking: [TOP, 7], water: [.05, 1], grass: [.04, 0], town: [TOP, 2], earth: [0, 0], line: [TOP, 1] };
+const SURFACE = { street: [ROAD, 8], drop: [TOP, 3.2, 'walk'], ramp: [TOP, 7, 'parking'], beside: [TOP, 7, 'parking'], stair: [.14, 1.6, 'walk'], bed: [.08, 4], band_: [TOP, 1.6], zone: [TOP, 2], square: [TOP, 2.6], walk: [TOP, 3.2], lane: [TOP, 8], drive: [TOP, 2.4, 'town'], path: [TOP, 5], parking: [TOP, 7], grass: [.04, 0], town: [TOP, 2], earth: [0, 0], line: [TOP, 1] };
 const BLOCK = 750;
 
 export function* pieces({ n, d }) { // small polygons: corners, then triangles as numbers of corners

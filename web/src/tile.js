@@ -11,6 +11,7 @@ import { gardens } from './gardens.js';
 import { gather } from './gather.js';
 import { kombibad } from './kombibad.js';
 import { pools } from './pools.js';
+import { water } from './water.js';
 import { shops } from './shops.js';
 import { rails as railway } from './rails.js';
 import { joints } from './levels.js';
@@ -48,7 +49,7 @@ export class Tile {
     this.t = unstep(data.terrain); this.open = joints(data.joints);
     const own = city.city.tiles[name], put = (o) => this.group.add(o);
     this.steps = [ // each takes some milliseconds, so that walking on is smooth while a tile is built
-      () => ground(this, city.anisotropy, data.areas.cut), () => areas(this, data.areas), () => rails(this, own.rails.map((q) => q.map((v) => v / 10))), () => city.levels.add(this, data.levels), () => put(buildings(this, data.buildings, this.mats)),
+      () => ground(this, city.anisotropy, data.areas.cut), () => areas(this, data.areas), () => put(water(this, data.water)), () => rails(this, own.rails.map((q) => q.map((v) => v / 10))), () => city.levels.add(this, data.levels), () => put(buildings(this, data.buildings, this.mats)),
       ...Array.from({ length: Math.ceil(data.houses.length / 120) }, (_, k) => () => put(houses(this, data.houses, this.mats, { ...photographed(data.facades), ...LOOKS }, data.roofs, k * 120, k * 120 + 120))),
       () => put(shops(this, data.shops, this.mats)), () => { put(landmarks(this, this.mats)); put(garages(this, data.garages)); }, () => put(railway(this, data.rail, city.trains)), () => { put(pools(this, data.sites.pools)); for (const s of data.sites.sites) put(SITES[s.look](this, s)); }, () => { const f = furniture(this, data.props, this.mats, data.furniture, city.small); put(f); this.look = f.userData.look; city.cars.add(this, data.props.cars); },
       ...gardens(this, data.gardens, this.mats, city.greenery),
@@ -65,7 +66,7 @@ export class Tile {
   street(...a) { return this.city.street(...a); }
   has(x, z) { return x >= this.x0 && x < this.x1 && z >= this.z0 && z < this.z1; }
 
-  height(x, z, y) { return this.has(x, z) || !this.city.tileAt(x, z) ? this.raised(x, z, y, this.lie(x, z) + (this.dip?.(x, z) ?? 0)) : this.city.height(x, z, y); }
+  height(x, z, y) { return this.has(x, z) || !this.city.tileAt(x, z) ? this.raised(x, z, y, this.bed?.(x, z)?.y ?? this.lie(x, z) + (this.dip?.(x, z) ?? 0)) : this.city.height(x, z, y); }
   raised(x, z, y = 1e9, best) { // the highest floor that somebody at height y stands on or can step up to
     this.decks.near(x, z, .01, (q) => { for (const [a, b, c] of [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]) { const D = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]), u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / D, v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / D; if (u > -1e-3 && v > -1e-3 && u + v < 1.001) { const h = u * a[1] + v * b[1] + (1 - u - v) * c[1] - .1; if (h > best && h < y + .6) best = h; } } }); return best;
   }

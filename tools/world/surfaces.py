@@ -54,7 +54,9 @@ class Pieces:
     """Small polygons as short numbers: corners in centimetres, each as the step from the one before."""
     def __init__(self): self.xz, self.n, self.triangles = [], [], 0
     def add(self, poly):
-        poly = shapely.remove_repeated_points(poly, .006); rings = [np.asarray(q.coords)[:-1] for q in (poly.exterior, *poly.interiors)]; v = np.concatenate(rings)
+        try: poly = shapely.remove_repeated_points(poly, .006)
+        except shapely.errors.GEOSException: return  # a splinter that has no width left
+        rings = [np.asarray(q.coords)[:-1] for q in (poly.exterior, *poly.interiors)]; v = np.concatenate(rings)
         if len(v) < 3 or len(rings[0]) < 3: return
         self.xz.append(np.round(v * 100).astype(int)); e = np.roll(v, -1, 0) - v; f = np.roll(e, -1, 0); turn = e[:, 0] * f[:, 1] - e[:, 1] * f[:, 0]
         if len(rings) == 1 and ((turn > -1e-9).all() or (turn < 1e-9).all()): self.n.append(len(v)); self.triangles += len(v) - 2; return  # convex: a fan does

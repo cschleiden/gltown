@@ -13,6 +13,7 @@ Work happens in the repository (see the end); `/mnt/project-files/bgl-game/` is 
     python tools/fetch_canopy.py DATA/canopy.tif   # tree heights
     python tools/pack_lod2.py DATA/lod2.json.gz TILES/*.gml.gz   # NRW LoD2 buildings; the NRW server only answers from Germany
     python tools/fetch_census.py DATA/census-age.json
+    python tools/measure_roads.py DATA DATA/aerial/*.bin   # how wide the streets are, from the aerial photos and the map; again after adding an area
     mkdir -p web/data; python -W ignore tools/build_world.py DATA web/data   # a minute or two for all tiles; again after a change to world/, facades/ or textures/
     python -W ignore tools/build_world.py DATA web/data -5_0 -5_1   # only these tiles, or name an area; a few seconds
 
@@ -54,6 +55,7 @@ Nothing is placed by hand: `tools/world/levels.py` finds them for the whole city
 - `facades/*.json` holds the fronts of single houses, by address (how to write one: `facades/README.md`; sources go into `web/fronts/SOURCES.txt`). After a change run `build_world.py`; `web/src/photographed.js` draws it.
 - Highrises: `facades/towers.json` gives a tower a layout and its middle, `web/src/towers.js` holds the layouts: balcony stacks, windows, parapets, solar panels.
 - Places modelled as a whole: `sites/NAME.json` holds paving, plant beds, hedges, and where things stand, in metres in a frame of its own, and which surveyed buildings (`replaces`) are drawn by hand instead. `tools/world/sites.py` lays the flat parts into the ground and plants the beds; the module that `look` names (`web/src/kombibad.js`) draws the rest and is listed in `SITES` in `tile.js`.
+- Ponds and streams: `tools/world/water.py` settles for the whole city how high the water stands (from the ground survey; streams only go down), lifts low shores (`EDITS`), cuts the ground open over the water and its banks and fills the hole with a bed. `web/src/water.js` draws it: the water shows its bed where it is shallow and mirrors what the frame before showed there. `tile.bed(x, z)` gives the bed and the top of the water. Basins and ditches that fall dry are land.
 - Swimming pools: every `swimming_pool` of the map gets clear water and a stone rim (`web/src/pools.js`); one that a site names in `lanes` also gets lane lines.
 - Shops: `build_world.py` reads the Overture places (`theme=places/type=place`) and gives each shop a stretch of wall that faces a street. `web/src/shops.js` draws sign, window and room by kind.
 - Cars: `tools/cars.json` lists the models, how often each is seen and who made it. `tools/fetch_cars.sh SOURCES` gets them, `tools/pack_cars.mjs` packs them into `web/cars/`, `world/props.py` decides which stands where (run `build_world.py` after a change to the list).

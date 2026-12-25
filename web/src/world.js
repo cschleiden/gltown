@@ -93,6 +93,7 @@ export class World {
 
   // Where things stand: the ground, or the carriageway, which lies lower (streets.js sets dip). Without its tile, a place only has a rough height.
   // y: how high up something is, to tell whether it is on a bridge or below it; Infinity for the topmost. Without y it is the ground, or the platform of a station.
+  surface(x, z, y) { return Math.max(this.height(x, z, y), this.tileAt(x, z)?.bed?.(x, z)?.top ?? -1e9); } // of the water, where there is some
   height(x, z, y) { const l = this.levels.height(x, z, y); if (l !== null) return l; const t = this.tileAt(x, z); return t ? t.height(x, z, y) : this.lie(x, z); }
   lie(x, z) {
     const t = this.tileAt(x, z); if (t) return t.lie(x, z);

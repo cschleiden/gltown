@@ -3,6 +3,7 @@
 Which stretch is a bridge or a tunnel is in the map. How high it lies is not. The heights of a deck come from the building survey, which holds bridges as solids of
 their own (function 53001); a bridge that it lacks, and the floor of a tunnel, runs straight from one end to the other, where the ground, from which the survey has
 taken the bridges away, is at the height of the street. A `Level` is what hangs together: its lines with their heights, and its shape seen from above."""
+import json
 import math
 import numpy as np
 import shapely
@@ -221,8 +222,8 @@ def lift(sort, own, ways, survey, ground, blocked, over):
 
 # For the whole city at once, before its tiles go their own ways (build_world.py calls it): a bridge can reach over the edge of a tile.
 LEVELS, GROUND, SURVEYED, EDITS = [], [], [], {}  # levels; the ways that stay on the ground; outlines of the surveyed bridges; points of the ground's grid that change: (column, row) -> (height, how much of it)
-WIDTH = dict(motorway=11, trunk=9, primary=8.5, secondary=7.5, tertiary=7, residential=5.5, unclassified=5.5, living_street=5,
-             service=3.6, pedestrian=5, track=2.6, cycleway=2, footway=1.8, path=1.4, steps=2, bridleway=1.6, unknown=3)
+WIDTH = dict(motorway=11, trunk=9, primary=9, secondary=8, tertiary=7, residential=6.2, unclassified=6.2, living_street=5.5,
+             service=4.2, pedestrian=5, track=2.6, cycleway=2, footway=1.8, path=1.4, steps=2, bridleway=1.6, unknown=3)
 DRIVE = {"primary", "secondary", "tertiary", "residential", "unclassified", "living_street", "service", "pedestrian", "track"}
 def oneway(r): return any(a["access_type"] == "denied" and not a["between"] and (w := a["when"] or {}).get("heading") == "backward" and not w.get("mode") for a in r["access_restrictions"] or [])
 
@@ -230,12 +231,13 @@ def oneway(r): return any(a["access_type"] == "denied" and not a["between"] and 
 def prepare():
     from . import base
     from .relief import bare
+    wide = json.loads(p.read_text()) if (p := base.SRC / "road-widths.json").exists() else {}  # what the map or the aerial photos say (tools/measure_roads.py)
     segments = []; whole = lambda flags, what: any(what in (f["values"] or []) and not f["between"] for f in flags or [])
     for r in base.LAYERS["segments"][0]:
         for line in parts(r["g"]):
             if r["subtype"] == "road" and r["class"] in WIDTH:
                 look = 2 if r["class"] in ("pedestrian", "living_street") else 3 if r["class"] == "steps" else 0 if r["class"] in DRIVE else 1; walk = r["class"] in ("primary", "secondary", "tertiary", "residential", "unclassified")
-                segments.append((Way(line, 3 if r["subclass"] == "driveway" else WIDTH[r["class"]], look, walk, base.name_of(r) or "", r["class"], (oneway(r), whole(r["road_flags"], "is_link"))), r["road_flags"]))
+                segments.append((Way(line, 3 if r["subclass"] == "driveway" else wide.get(r["id"], WIDTH[r["class"]]), look, walk, base.name_of(r) or "", r["class"], (oneway(r), whole(r["road_flags"], "is_link"))), r["road_flags"]))
             elif r["subtype"] == "rail" and not whole(r["rail_flags"], "is_abandoned"): segments.append((Way(line, 3, "rail", False, "", "rail", (r["id"],)), r["rail_flags"]))
     buildings, at, _ = base.SURVEY; survey = Survey([b for b in buildings if (b[1] or "").startswith("53001")]); SURVEYED[:] = survey.solids
     def through_a_house(line):

@@ -1,5 +1,6 @@
 // What happens to the picture after the city is drawn: soft shade in corners and under things, a blend with the frames before, then the look of a photograph.
 import * as THREE from 'three';
+import { before } from './water.js';
 
 const vertexShader = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const depthTools = `uniform highp sampler2D depth; uniform mat4 inv; uniform vec2 range;
@@ -56,7 +57,7 @@ export function finish(renderer, scene, camera, signs) { // signs: drawn last, o
       float k = keep * mix(1., .87, clamp(length((uv - vUv) / dot_) / 6., 0., 1.)) * step(0., uv.x) * step(uv.x, 1.) * step(0., uv.y) * step(uv.y, 1.) * step(0., h.w);
       m1 /= 9.; vec3 far = sqrt(max(m2 / 9. - m1 * m1, 0.)) * 1.35 + .002, p = old(clamp(uv, dot_, 1. - dot_));
       vec3 d = p - m1, e = abs(d / far); float over = max(e.x, max(e.y, e.z)); if (over > 1.) p = m1 + d / over;
-      gl_FragColor = vec4(hard(mix(c, p, k)), 1.);
+      gl_FragColor = vec4(hard(mix(c, p, k)), away(texture2D(depth, vUv).r)); // and how far away it is, for what water mirrors (water.js)
     }` });
   const last = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { dot_: then.dot_, glow: { value: glow[1].texture }, picture: { value: null } }, vertexShader, fragmentShader: `varying vec2 vUv; uniform sampler2D picture, glow; uniform vec2 dot_;
     void main(){
@@ -82,12 +83,12 @@ export function finish(renderer, scene, camera, signs) { // signs: drawn last, o
       if (wasAt.distanceTo(camera.position) > 12) fresh = true; wasAt.copy(camera.position); camera.updateMatrixWorld(); // after a leap there is nothing to blend with
       const [hx, hy] = HAIR[count % HAIR.length], m = camera.projectionMatrix.elements, real = camera.projectionMatrix.clone(), pass = (material, to) => { quad.material = material; renderer.setRenderTarget(to); renderer.render(stage, eye); };
       m[8] += hx * 2 / size.x; m[9] += hy * 2 / size.y; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); then.off.value.set(-hx / size.x, -hy / size.y);
-      renderer.setRenderTarget(target); renderer.render(scene, camera); const shadows = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; const { calls, triangles } = renderer.info.render;
+      before.was.value = past[count % 2].texture; before.seen.value = fresh ? 0 : 1; renderer.setRenderTarget(target); renderer.render(scene, camera); before.seen.value = 0; const shadows = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; const { calls, triangles } = renderer.info.render;
       pass(shading, shade); pass(mix, mixed);
       for (const i of [0, 1]) { from.value = i ? glow[0].texture : target.texture; first.value = 1 - i; step.value.set(i ? 0 : 1.6 / glow[0].width, i ? 1.6 / glow[0].height : 0); pass(blur, glow[i]); }
       then.was.value = past[count % 2].texture; then.toWorld.value.copy(camera.matrixWorld); then.keep.value = fresh ? 0 : .9; pass(blend, past[1 - count % 2]);
       last.uniforms.picture.value = past[1 - count % 2].texture; pass(last, null);
-      camera.projectionMatrix.copy(real); camera.projectionMatrixInverse.copy(real).invert(); renderer.autoClear = false; renderer.render(signs, camera); renderer.autoClear = true; then.wasFrom.value.multiplyMatrices(real, camera.matrixWorldInverse); count++; fresh = false;
+      camera.projectionMatrix.copy(real); camera.projectionMatrixInverse.copy(real).invert(); renderer.autoClear = false; renderer.render(signs, camera); renderer.autoClear = true; before.wasFrom.value.copy(then.wasFrom.value.multiplyMatrices(real, camera.matrixWorldInverse)); count++; fresh = false;
       renderer.shadowMap.autoUpdate = shadows; Object.assign(renderer.info.render, { calls, triangles });
     },
   };

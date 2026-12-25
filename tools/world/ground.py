@@ -16,6 +16,7 @@ from .garages import drives
 from .greens import grass_tone, lush, stone_tone
 from .sites import asphalt, basins, sand, slabs
 from .surfaces import cut
+from .water import PARTS
 
 PX, RIM = 1.5, 10  # pixels per metre, and metres around the tile that the picture shows as well
 BX, BZ = X0 - MARGIN - RIM, Z0 - MARGIN - RIM  # drawn with some more around it, since shade reaches across the edge and light.py wants the neighbours
@@ -44,11 +45,11 @@ for r in layer("land"):
 for r in layer("infra"):
     if r["class"] == "parking" and r["g"].geom_type == "Polygon": fill(d, r["g"], "#8e8e8c", PX)
 for r in layer("water"):
-    if r["class"] == "sea": continue
+    if r["class"] in ("sea", "basin", "ditch") or r["is_intermittent"]: continue  # what falls dry is land
     if "Line" in r["g"].geom_type:
         for l in getattr(r["g"], "geoms", [r["g"]]):
             c = [((x - BX) * PX, (z - BZ) * PX) for x, z in l.coords]
-            d.line(c, fill="#6f9aa8", width=4)
+            d.line(c, fill="#6f9aa8", width=4)  # on the map; the game draws its water itself
     else: fill(d, r["g"], "#6f9aa8", PX); fill(md, r["g"], 255, 1, None, X0, Z0)
 for g in solids: fill(d, g, "#b9b3a6", PX); fill(md, g.buffer(1.5), 255, 1, None, X0, Z0)
 for l, w, _ in road_shapes: md.line([(x - X0, z - Z0) for x, z in l.coords], fill=255, width=math.ceil(w + 2))
@@ -57,8 +58,8 @@ for l in tracks: md.line([(x - X0, z - Z0) for x, z in l.coords], fill=255, widt
 GREEN = {"grass", "meadow", "park", "pitch", "cemetery", "garden", "orchard", "grave_yard", "recreation_ground", "allotments", "water_park"}
 lots = [r["g"] for r in layer("infra") if r["class"] in ("parking", "parking_space") and "Polygon" in r["g"].geom_type]
 squares = [r["g"] for r in use if r["class"] in ("pedestrian", "plaza")]
-wet = [r["g"] for r in layer("water") if r["class"] not in ("sea", "swimming_pool") and "Polygon" in r["g"].geom_type]
-wet += [r["g"].buffer(1.3, cap_style="flat") for r in layer("water") if r["class"] == "stream" and "Line" in r["g"].geom_type and not r["is_intermittent"] and (r.get("level") or 0) >= 0]
+wet = [g for g in PARTS if g.intersects(wide)]  # ponds and streams with their banks (water.py)
+fill(md, shapely.union_all(wet), 255, 1, None, X0, Z0)
 houses = shapely.union_all(solids)
 town = shapely.unary_union([r["g"] for r in layer("segments") if r["class"] == "pedestrian"]).buffer(30).intersection(wide)  # paved from wall to wall, courtyards too
 town = shapely.union_all([town, *[g.buffer(3) for g in squares if g.intersects(town)]]).buffer(4).buffer(-4)
@@ -66,7 +67,7 @@ green = [r["g"].difference(basins) for r in use if r["class"] in GREEN]; walls =
 infra = [(r["g"], r["class"], dict(r["source_tags"] or [])) for r in layer("infra") if r["class"] in ("crossing", "traffic_signals", "parking", "parking_space") and r["g"].intersects(wide)]
 bays = [(g, t) for g, c, t in infra if c == "parking" and t.get("parking") == "street_side" and g.geom_type == "Polygon"]
 paint, across, rules = markings(streets, [i for i in infra if i[0].geom_type == "Point"], bays, [(g, t) for g, c, t in infra if c == "parking_space"])
-flats = cut([w for w in ways if w[2] != 3 or not w[0].intersects(slabs)], dict(slabs=slabs.difference(basins), sand=sand, bays=shapely.union_all([g for g, _ in bays]).difference(houses), paint=paint, across=across, town=town.difference(shapely.union_all([walls, *green])), grass=shapely.union_all(green).difference(houses).simplify(.25), parking=shapely.union_all([*lots, asphalt]).difference(houses), square=shapely.union_all(squares).difference(houses), water=shapely.union_all(wet).difference(houses)), walls, houses, tracks, drives, shapely.union_all([v.stub for v in levels]), shapely.union_all([v.hole for v in levels]))
+flats = cut([w for w in ways if w[2] != 3 or not w[0].intersects(slabs)], dict(slabs=slabs.difference(basins), sand=sand, bays=shapely.union_all([g for g, _ in bays]).difference(houses), paint=paint, across=across, town=town.difference(shapely.union_all([walls, *green])), grass=shapely.union_all(green).difference(houses).simplify(.25), parking=shapely.union_all([*lots, asphalt]).difference(houses), square=shapely.union_all(squares).difference(houses), water=shapely.union_all(wet)), walls, houses, tracks, drives, shapely.union_all([v.stub for v in levels]), shapely.union_all([*[v.hole for v in levels], *wet]))
 dump("areas.json", flats)
 # The painted picture takes its lawns and private paving from the aerial photos. In the game, green in it becomes grass, brown earth and grey paving.
 forest = Image.new("L", size, 0); fd = ImageDraw.Draw(forest); kept = Image.new("L", size, 0); kd = ImageDraw.Draw(kept)
@@ -76,15 +77,17 @@ for r in use:
     if r["class"] in GREEN: fill(kd, r["g"], 255, PX)  # a park is lawn also where the photo shows shade
     elif r["class"] in ("track", "playground"): fill(kd, r["g"], 128, PX)
 for g in wet: fill(kd, g, 128, PX)
+banks = Image.new("L", size, 0); bd = ImageDraw.Draw(banks)
+for g in wet: fill(bd, g.buffer(1), 255, PX)  # islands too
 large = lambda a: np.stack([np.asarray(Image.fromarray(a[..., k].astype(np.float32)).resize(size, Image.BICUBIC)) for k in range(a.shape[-1])], -1)
 picture = lambda c: np.where(c <= .0031308, c * 12.92, 1.055 * np.clip(c, 1e-6, 1) ** (1 / 2.4) - .055) * 255
 soften = lambda i: np.asarray(i.filter(ImageFilter.GaussianBlur(1.1))).astype(np.float32)[..., None] / 255
 kept = np.asarray(kept); grown = np.clip((large(lush[..., None]) - .5) * 3 + .5, 0, 1); grown = np.where(kept[..., None] == 255, 1, grown); lawn, paved = picture(large(grass_tone)), picture(large(stone_tone))
-new = lawn * grown + paved * (1 - grown); floor = np.array([98, 84, 60], np.float32); f = soften(forest); new = new * (1 - f) + floor * f; new = np.where(kept[..., None] == 128, np.asarray(img), new); img = Image.fromarray(new.clip(0, 255).astype(np.uint8))
+new = lawn * grown + paved * (1 - grown); floor = np.array([98, 84, 60], np.float32); f = soften(forest); new = new * (1 - f) + floor * f; new = np.where(kept[..., None] == 128, np.asarray(img), new); img = Image.fromarray(new.clip(0, 255).astype(np.uint8)); dry = Image.fromarray(np.where(np.asarray(banks)[..., None] > 0, lawn, new).clip(0, 255).astype(np.uint8))  # dry: without the water, for the banks
 shade = Image.new("L", size, 0); sd = ImageDraw.Draw(shade)
 for g in solids: fill(sd, g, 255, PX, 0)
 soft = np.asarray(shade.filter(ImageFilter.GaussianBlur(3.2))).astype(np.float32)[..., None] / 255  # daylight missing close to walls
-img = Image.fromarray((np.asarray(img) * (1 - .3 * soft)).astype(np.uint8))
-crop = lambda m: img.crop((round(m * PX), round(m * PX), size[0] - round(m * PX), size[1] - round(m * PX))); picture = crop(MARGIN + RIM)
-webp = io.BytesIO(); crop(MARGIN).save(webp, "WEBP", quality=82, method=4); print("ground picture", webp.tell() // 1024, "KB")
+img, dry = (Image.fromarray((np.asarray(i) * (1 - .3 * soft)).astype(np.uint8)) for i in (img, dry))
+crop = lambda m, i: i.crop((round(m * PX), round(m * PX), size[0] - round(m * PX), size[1] - round(m * PX))); picture = crop(MARGIN + RIM, img)
+webp = io.BytesIO(); crop(MARGIN, dry).save(webp, "WEBP", quality=82, method=4); print("ground picture", webp.tell() // 1024, "KB")
 dump("ground.json", dict(rim=RIM, webp=base64.b64encode(webp.getvalue()).decode()))
