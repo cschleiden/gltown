@@ -43,9 +43,7 @@ THREE.ShaderChunk.lights_physical_pars_fragment += `
       float moss = smoothstep(.52, .78, mix(a.g, f.r, .5)) * (.25 + .75 * smoothstep(-.1, .5, -n.z)); c = mix(c, vec3(.085, .10, .045), moss * .32);
     #elif WEAR == 3
       vec3 a = texture2D(wearNoise, p.xz / 47.).rgb, f = texture2D(wearNoise, p.xz / 7.3 + .21).rgb;
-      c *= .82 + .36 * a.r; c *= 1. - .22 * smoothstep(.60, .63, mix(a.g, f.r, .12)); // mended
-      float line = abs(texture2D(wearNoise, p.xz / 29. + (f.rg - .5) * .02).g - .5), w = fwidth(line) + .0022; c *= 1. - .5 * (1. - smoothstep(w * .4, w, line)) * smoothstep(.45, .6, a.b) * clamp(.004 / w, 0., 1.);
-      c *= 1. - .35 * smoothstep(.74, .9, f.g);
+      c *= .86 + .28 * a.r; c *= 1. - .3 * smoothstep(.74, .9, f.g); // patches and cracks have edges of their own (tools/world/repairs.py), here only what is spilt and worn
     #elif WEAR == 4
       vec3 a = texture2D(wearNoise, p.xz / 31.).rgb, f = texture2D(wearNoise, p.xz / 5.3 + .4).rgb;
       c *= .86 + .28 * mix(a.r, f.r, .35); c = mix(c, c * vec3(.66, .64, .58), smoothstep(.62, .85, f.g) * .55);

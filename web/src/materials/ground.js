@@ -5,6 +5,8 @@ import { overgrown } from './lawn.js';
 
 const kerbs = () => { const c = sheet(1024, 128, '#b3b1ab'); for (let i = 0; i < 4; i++) { c.fillStyle = `rgba(${i % 2 ? '255,255,250' : '90,88,84'},${between(.03, .12)})`; c.fillRect(i * 256, 0, 256, 128); } clouds(c, ['96,92,84', '214,212,206'], 40, 10, 60, .16); speckle(c, 34, 2); for (let i = 0; i < 4; i++) { c.fillStyle = 'rgba(52,50,47,.8)'; c.fillRect(i * 256, 0, 5, 128); } return { map: c }; }; // four stones, a metre each
 
+const knobs = () => { const c = sheet(256, 256, '#dedcd4'); speckle(c, 16, 2); for (let i = 0; i < 2; i++) { c.fillStyle = 'rgba(70,68,62,.55)'; c.fillRect(i * 128, 0, 3, 256); c.fillRect(0, i * 128, 256, 3); } for (let y = 0; y < 10; y++) for (let x = 0; x < 10; x++) { const X = x * 25.6 + 13, Y = y * 25.6 + 13; c.fillStyle = 'rgba(80,78,72,.5)'; c.beginPath(); c.arc(X + 1.5, Y + 2, 8, 0, 7); c.fill(); c.fillStyle = '#f0eee7'; c.beginPath(); c.arc(X, Y, 7, 0, 7); c.fill(); } return { map: c }; }; // white slabs that a stick can feel, four of 30 cm
+
 export function ground(anisotropy, scans) {
   const { picture, scan, std, flat, make } = maker(anisotropy, scans, 2);
   return {
@@ -22,6 +24,9 @@ export function ground(anisotropy, scans) {
     street: std(scan('asphalt', 2), { color: '#a2a3a6', ...flat(8) }),
     lane: overgrown(std(scan('asphalt', 2), { color: '#aeadad', ...flat(6) })),
     gutter: std(scan('setts', 1), { color: '#a3aeba', ...flat(1) }),
+    mended: std(scan('asphalt', 1.4), { color: '#a2a3a6', vertexColors: true, ...flat(9) }), // patches, trenches and tar; streets.js gives the shade
+    setts_: std(scan('setts', 1), { color: new THREE.Color('#a9b9cc').multiplyScalar(1.7), ...flat(6) }),
+    guide: std(make(knobs()), flat(7)),
     kerb: std(make(kerbs()), flat(9)),
     line: std({}, { color: '#efeee8', ...flat(10) }),
     concrete: std(scan('plaster', 1), { color: '#c9c7c1' }), railing: std({}, { color: '#59636a', roughness: .5, metalness: .4 }),
