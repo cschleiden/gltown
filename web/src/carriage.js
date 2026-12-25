@@ -1,7 +1,7 @@
 // The inside of an S-Bahn car, seen only by whoever rides in it: floor, walls with real window openings, seats, poles, doors. Lies along z like the shell in trains.js, with the floor at FLOOR.
 // Layout after the class 423: open from one end of a unit to the other, seats in groups of four, three doors on each side. Colours and small parts are made up.
 import * as THREE from 'three';
-import { Shape } from './rails.js';
+import { Shape } from './shape.js';
 
 const at = (x, y, z) => [x, y, z], SIDE = 1.4, TOP = 3.26, LOW = 1.76, HIGH = 2.86, HEAD = 3.02, WIDE = 1.3;
 const WALL = '#d9dad4', FRAME = '#33393c', FLOORING = '#565c60', SEAT = '#24408f', PALE = '#8f979b', POLE = '#e3b41c';

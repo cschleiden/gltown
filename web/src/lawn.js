@@ -9,7 +9,7 @@ const PATCH = 2, MOST = 3400, REACH = 36, NEAR = 6.5, MIDDLE = 17; // blades com
 const thinned = (d) => Math.min(1, (4.5 / Math.max(d, .1)) ** 1.55); // share of the blades that is left at a distance; those are wider
 
 // How far grass creeps over each surface: 1 as over gravel, 0 not at all.
-const CREEPS = { path: 1, earth: 1, bed: .95, lane: .8, parking: .75, town: .62, grass: 1, walk: 0, zone: 0, band_: 0, square: 0, street: 0, kerb: 0, gutter: 0, pond: 0 };
+const CREEPS = { path: 1, earth: 1, bed: .95, ballast: .9, lane: .8, parking: .75, town: .62, grass: 1, walk: 0, zone: 0, band_: 0, square: 0, street: 0, kerb: 0, gutter: 0, pond: 0 };
 
 const FLAT = 'varying vec3 vAt; varying vec2 vUv; void main() { vAt = position; vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', BARE = FLAT.replaceAll('vUv = uv;', '').replace('varying vec2 vUv; ', '');
 const two = 'layout(location = 0) out vec4 plan; layout(location = 1) out vec4 tone;', shader = (o) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, ...o });

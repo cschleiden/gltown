@@ -15,7 +15,6 @@ export function ground(anisotropy, scans) {
     water: std({}, { color: '#5b7a80', roughness: .08, metalness: .25, ...flat(2) }),
     parking: overgrown(std(scan('asphalt', 1.75), { color: '#b9b8b6', ...flat(3) }), .8),
     square: std(scan('setts', 1), { color: '#f1e9e2', ...flat(4) }),
-    bed: std(scan('gravel', 3), { color: '#7f766b', ...flat(6) }),
     walk: std(scan('slabs', 1.78), flat(5)),
     path: overgrown(std(scan('trail', 2.8), { color: '#bdbab4', ...flat(6) }), .6),
     zone: std(scan('pavers', 1), { color: '#b9bab8', ...flat(7) }),
@@ -30,6 +29,5 @@ export function ground(anisotropy, scans) {
     kerb: std(make(kerbs()), flat(9)),
     line: std({}, { color: '#efeee8', ...flat(10) }),
     concrete: std(scan('plaster', 1), { color: '#c9c7c1' }), railing: std({}, { color: '#59636a', roughness: .5, metalness: .4 }),
-    steel: std({}, { color: '#77716b', roughness: .4, metalness: .7, ...flat(10) }),
   };
 }
