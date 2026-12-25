@@ -1,6 +1,7 @@
 // Walls, roofs, doors and windows, and the surfaces of the landmarks.
 import * as THREE from 'three';
 import { rnd, between, sheet, grey, speckle, clouds, facade, maker } from './kit.js';
+import { thrift } from '../thrift.js';
 import { SUN_AT } from '../pieces.js';
 import { NEAR, glazing } from '../windows.js';
 
@@ -75,6 +76,7 @@ const openings = () => { // 4 by 4 pictures of 256, numbered from the top left; 
 // They stand back in the wall. The shader works out where each line of sight meets the pane, the sides of the opening and the sun's shadow in it.
 const SUN = SUN_AT.clone().normalize();
 const paintShutters = ({ map: c, bumpMap }) => { for (let row = 0; row < 2; row++) for (let i = 0; i < 4; i++) { const half = [59, 59, 75, 59][(i + row) % 4], x = i * 256 + 128, y = row * 256 + 60; c.fillStyle = '#f6f4ee'; const glass = c.getImageData(x - half, y + 2, half * 2, 132); c.fillRect(x - half - 12, y - 16, half * 2 + 24, 168); c.putImageData(glass, x - half, y + 2); bumpMap.fillStyle = '#c4c4c4'; bumpMap.fillRect(x - half - 12, y - 16, half * 2 + 24, 16); if (half < 60) for (const s of [x - half - 50, x + half + 12]) { c.fillStyle = '#2c5b4d'; c.fillRect(s, y, 38, 138); c.fillStyle = '#1f463b'; for (let k = 8; k < 132; k += 8) c.fillRect(s + 5, y + k, 28, 3); } } }; // white frames and green shutters, the way of the Bergisches Land
+const FINE = () => (thrift.on ? '1.' : '.71'); // as crisp() in finish.js
 const recessed = (m, { cols = 4, rows, metre = 'vec2(1024. / 10.8, 256. / 3.)', need, raise = 0, half, top, bottom, back, skin, relief, across, mean, plainOnly, bandless, sill = true }) => { // sizes in pixels of the drawing, whose cells are 256 square; back: depth in metres
   m.defines = { ...m.defines, PANES: '' };
   m.customProgramCacheKey = () => [cols, rows, metre, need, raise, half, top, bottom, back, across, mean, !!relief, plainOnly, bandless, sill].join('|'); // three tells programs apart by the text of the function below, which is the same for all
@@ -87,7 +89,7 @@ const recessed = (m, { cols = 4, rows, metre = 'vec2(1024. / 10.8, 256. / 3.)', 
           const vec2 sheet = vec2(${cols * 256}., ${rows * 256}.); vec2 grid = vec2(fract(vMapUv.x) * ${cols}., (1. - fract(vMapUv.y)) * ${rows}.), cellAt = floor(grid), size = vCell.x > 0. ? abs(vCell) : 256. / ${metre};
           float small = min(1., min(size.x / ${need[0].toFixed(2)}, size.y / ${need[1].toFixed(2)})), lift = ${raise ? `clamp(${raise.toFixed(2)} + (size.y - 2.8) * .35, 0., .55) * step(.999, small)` : '0.'}; vec2 metre = ${metre} / small;
           px = fract(grid); px = vec2(128. + (px.x - .5) * size.x * metre.x, 256. - ((1. - px.y) * size.y - lift) * metre.y); beyond = px.x < 1.5 || px.x > 254.5 || px.y < 1.5 || px.y > 254.5; px = clamp(px, .5, 255.5);${bandless ? ` if (vMapUv.y < .5) px.y = min(px.y, ${bandless}.);` : ''}
-          spot = whole = vec2(cellAt.x * 256. + px.x, sheet.y - cellAt.y * 256. - px.y) / sheet; vec2 stretch = size * metre / 256.; gx = dFdx(vMapUv) * stretch; gy = dFdy(vMapUv) * stretch;
+          spot = whole = vec2(cellAt.x * 256. + px.x, sheet.y - cellAt.y * 256. - px.y) / sheet; vec2 stretch = size * metre / 256. * ${FINE()}; gx = dFdx(vMapUv) * stretch; gy = dFdy(vMapUv) * stretch;
           wide = ${half}; vec4 hole = vec4(128. - wide, ${top}., 128. + wide, ${bottom}.);
           vec3 N = normalize(wallN), T = normalize(vec3(N.z, 0., -N.x)), ray = wallP - cameraPosition; float away = length(ray); if (vCell.y < 0. && away < built && px.x > hole.x && px.x < hole.z && px.y > hole.y && px.y < hole.w) discard; // here stands one built from parts (windows.js)
           float deep = ${back} * smoothstep(110., 60., away);
@@ -108,7 +110,7 @@ const recessed = (m, { cols = 4, rows, metre = 'vec2(1024. / 10.8, 256. / 3.)', 
         drips = exp(min(0., ${bottom}. - px.y) / 40.) * step(${bottom}. + 4., px.y) * smoothstep(wide + 18., wide + 2., abs(px.x - 128.)) * mix(.45, 1., smoothstep(.55, .95, abs(px.x - 128.) / wide)); // where rain runs off the sill, most at its ends`)
       .replace('#include <color_fragment>', `diffuseColor.rgb *= mix(vColor.rgb, vec3(.93), max(pane, ${plainOnly ? `1. - float(${plainOnly})` : '0.'}));${sill ? '' : ` if (pane + reveal < .5 && !(${plainOnly ?? 'true'})) diffuseColor.rgb *= dot(vColor.rgb, vec3(.3, .6, .1)) > .5 ? vec3(.64, .61, .59) : vec3(1.2, 1.28, 1.5); // stone or white (dressed in houses.js)`}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * textureGrad(roughnessMap, spot, gx, gy).g; if (reveal > .5) roughnessFactor = .9;')
-      .replace('#include <normal_fragment_maps>', '{ float h = textureGrad(bumpMap, whole, gx, gy).x; if (!beyond) normal = perturbNormalArb(-vViewPosition, normal, bumpScale * vec2(textureGrad(bumpMap, whole + gx, gx, gy).x - h, textureGrad(bumpMap, whole + gy, gx, gy).x - h), faceDirection); }' + (relief ? `
+      .replace('#include <normal_fragment_maps>', '{ float h = textureGrad(bumpMap, whole, gx, gy).x; if (!beyond) normal = perturbNormalArb(-vViewPosition, normal, bumpScale / ' + FINE() + ' * vec2(textureGrad(bumpMap, whole + gx, gx, gy).x - h, textureGrad(bumpMap, whole + gy, gx, gy).x - h), faceDirection); }' + (relief ? `
         if (pane + reveal < .5 && dot(wallN, wallN) > .25 && ${plainOnly ?? 'true'}) { vec3 N = normalize(wallN), T = normalize(vec3(N.z, 0., -N.x)), r = vec3(texture2D(relief, vec2(dot(wallP, T), wallP.y) / ${across}).xy * 2. - 1., 0.); r.z = sqrt(max(0., 1. - dot(r.xy, r.xy))); normal = normalize((viewMatrix * vec4(1.5 * (T * r.x + vec3(0., r.y, 0.)) + N * r.z, 0.)).xyz); }` : ''));
   };
   return m;

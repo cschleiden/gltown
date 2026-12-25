@@ -28,7 +28,7 @@ export class Traffic {
     this.walls = { near: (x, z, r, visit) => this.#walls(x, z, r, visit) };
   }
   // router: the streets of the map, which come after the first picture
-  async start(router) { const looks = await this.world.cars.movers(this.most); if (!looks) return; this.looks = looks; this.buses = new Buses(this.small ? 1 : 3, this.world.anisotropy); this.riders = new Riders(this.small ? 1 : 3); this.group.add(looks.group, this.buses.group, this.riders.group); this.lanes = new Lanes(this.world, router); }
+  async start(router) { const looks = await this.world.cars.movers(this.most); if (!looks) return; this.looks = looks; const list = await fetch('./data/buses.json').then((r) => r.json()).then((d) => d.lines, () => []), lanes = new Lanes(this.world, router); this.lines = lanes.lines(router.ways, list); this.buses = new Buses(this.small ? 2 : 6, this.world.anisotropy, lanes.signs); this.riders = new Riders(this.small ? 1 : 3); this.group.add(looks.group, this.buses.group, this.riders.group); this.lanes = lanes; }
 
   // Once a frame. eye: the player or their car; people: everybody on foot; view: { x, z, yaw } of the camera.
   step(dt, eye, me, ride, people, view) {
@@ -51,27 +51,31 @@ export class Traffic {
   #around(eye) { // the streets within reach
     if (this.from && Math.hypot(this.from.x - eye.x, this.from.z - eye.z) < 30) return; this.from = { x: eye.x, z: eye.z }; const R = this.reach; this.near = []; let sum = 0;
     for (const r of this.lanes.runs) { const { q } = r.way; let yes = false; for (let i = 0; i < q.length && !yes; i += 2) yes = Math.hypot(q[i] - eye.x, q[i + 1] - eye.z) < R; if (yes && !r.way.deep) this.near.push([sum += r.way.long * DENSE[r.way.kind] / (r.way.both ? 2 : 1), r]); }
-    this.wanted = Math.min(this.most, Math.round(sum / 100)); this.routes = this.near.map(([, r]) => r).filter((r) => this.lanes.serves(r) && r.way.wide > 5.4 && !r.way.slim); // where buses go
+    this.wanted = Math.min(this.most, Math.round(sum / 100)); this.routes = this.lines.map((l) => ({ line: l, at: l.runs.flatMap((r, i) => { const q = r.way.q, k = (q.length >> 2) * 2, d = Math.hypot(q[k] - eye.x, q[k + 1] - eye.z); return d < R ? [[i, d]] : []; }) })).filter((o) => o.at.length); this.names = new Set(this.routes.map((o) => o.line.name)).size; // the bus lines that pass here
   }
   #come(eye, view) { // new ones
     const first = this.age < 2.5 || this.fresh > 0; this.fresh = Math.max(0, (this.fresh ?? 0) - 1); for (let k = 0; k < (first ? 60 : 6) && this.list.length < this.wanted; k++) {
-      const bus = this.routes.length && this.list.filter((c) => c.shape.bus).length < Math.min(this.small ? 1 : 3, Math.ceil(this.routes.length / 3) + 1), pick = Math.random() * this.near.at(-1)[0], plan = bus && this.lanes.towards(this.routes[Math.floor(Math.random() * this.routes.length)], first ? Math.random() * 120 : 130), bike = !bus && this.list.filter((c) => c.shape.bike).length < Math.min(this.riders.slots.length, Math.ceil(this.wanted / 7)) && Math.random() < .3, run = bus ? plan.shift() : this.near.find(([s]) => s >= pick)[1], w = run.way, s = 4 + Math.random() * (w.long - 8); if (w.long < 14) continue;
-      if (w.slim && [...w.users.values()].some((a) => a !== run.ahead)) continue; if (bus && w.long < 24) continue; const shape = bus ? this.buses.shape : bike ? this.riders.shape : this.looks.pick(), path = new Path(this.lanes, run, Math.max(0, s - shape.long / 2 - 1), bus, bike); if (!path.tail.free) continue; path.plan = plan || []; for (let n = 0; n < 8 && path.long < 90 && !path.end; n++) this.#on(path); if (path.long < shape.long + 4) continue;
+      const bus = this.routes.length && this.list.filter((c) => c.shape.bus).length < Math.min(this.buses.most, Math.ceil(this.names / 3)) && this.#line(first), pick = Math.random() * this.near.at(-1)[0], plan = bus && bus.runs, bike = !bus && this.list.filter((c) => c.shape.bike).length < Math.min(this.riders.slots.length, Math.ceil(this.wanted / 7)) && Math.random() < .3, run = bus ? plan.shift() : this.near.find(([s]) => s >= pick)[1], w = run.way, s = 4 + Math.random() * (w.long - 8); if (w.long < 14) continue;
+      if (w.slim && [...w.users.values()].some((a) => a !== run.ahead)) continue; if (bus && w.long < 24) continue; const shape = bus ? this.buses.shape : bike ? this.riders.shape : this.looks.pick(), path = new Path(this.lanes, run, Math.max(0, s - shape.long / 2 - 1), bus && bus.line, bike); if (!path.tail.free) continue; path.plan = plan || []; for (let n = 0; n < 8 && path.long < 90 && !path.end; n++) this.#on(path); if (path.long < shape.long + 4) continue;
       const c = new Car(shape, path, shape.long / 2 + 1), d = Math.hypot(c.x - eye.x, c.z - eye.z); if (d > this.reach || d < 12 || !first && d < 120 && (d < 45 || this.#seen(c.x, c.z, view))) continue; if (!this.world.tileAt(c.x, c.z) || Math.abs(this.world.height(c.x, c.z) - this.world.height(c.x, c.z, Infinity)) > 1) continue; // not where one street lies over another
       if (path.marks.some((m) => m.kind === 'junction' && m.s < c.front + 1) || this.bodies.some((b) => Math.hypot(b.x - c.x, b.z - c.z) < b.half + c.half + 6)) continue;
       if (w.slim && !bike) w.users.set(c, run.ahead); c.v = path.at(c.s, P).v * .7; c.i = this.#drawer(shape).take(shape, c); this.list.push(c); this.bodies.push(this.#body(c));
     }
   }
+  #line(first) { // a bus line that passes here, more often one that runs often, and where on its way the bus begins
+    let x = Math.random() * this.routes.reduce((s, o) => s + o.line.trips, 0); const { line, at } = this.routes.find((o) => (x -= o.line.trips) < 0) ?? this.routes[0]; let k = Math.floor(Math.random() * at.length); if (!first && Math.random() < .8) { k = at.reduce((b, o, i) => (o[1] < at[b][1] ? i : b), 0); while (k && at[k - 1][0] === at[k][0] - 1 && at[k][1] < 130) k--; } // so that it comes by
+    return { line, runs: line.runs.slice(at[k][0]) };
+  }
   #halt(c, dt) { // a bus at its stop: doors open, people get on and off (people.js), doors close, and it sets off
-    c.leaves = Math.max(0, (c.leaves ?? 0) - dt); if (c.at) { c.waits -= dt; if (c.waits <= 0) c.leaves = 3.5; } c.doors = clamp((c.doors ?? 0) + (c.at && c.waits > 2 ? dt : -dt) / 1.3, 0, 1);
+    if (c.path.fresh && c.s > c.path.fresh - 40) { c.path.fresh = 0; this.buses.label(c.i, c.path.bus.sign); } c.leaves = Math.max(0, (c.leaves ?? 0) - dt); if (c.at) { c.waits -= dt; if (c.waits <= 0) c.leaves = 3.5; } c.doors = clamp((c.doors ?? 0) + (c.at && c.waits > 2 ? dt : -dt) / 1.3, 0, 1);
   }
   get halts() { return this.list.filter((c) => c.at && c.doors > .9).map((c) => ({ bus: c, stop: c.at.stop, x: c.x + c.dx * DOOR - c.dz * (c.shape.wide + .15), z: c.z + c.dz * DOOR + c.dx * (c.shape.wide + .15) })); } // buses with open doors, and the place before the front door
   scatter() { this.from = null; this.fresh = 8; for (const c of this.list) this.#leave(c); this.list = []; } // after a leap to another place
 
   #on(path) { // chooses where to go next
-    const { tail } = path, w = tail.way, all = (this.lanes.next[tail.to] ?? []).filter((r) => r.way !== w && this.world.tileAt(r.x, r.z) && !(r.exit && this.eye && Math.hypot(r.x - this.eye.x, r.z - this.eye.z) < 130)); if (!all.length) { path.add(null); return; } while (path.plan?.length) { const r = path.plan.shift(); if (all.includes(r)) { path.add(r); return; } path.plan = []; }
+    const { tail } = path, w = tail.way; if (path.bus) { if (!path.plan?.length) { const on = this.lanes.link(tail.run, this.lines); if (on) { path.plan = on.runs; path.bus = on.line; path.stops = on.line.at; path.fresh = path.long; } } const r = path.plan?.shift(); if (r && !this.world.tileAt(r.way.q[0], r.way.q[1])) path.plan = [], path.add(null); else path.add(r ?? null); return; } const all = (this.lanes.next[tail.to] ?? []).filter((r) => r.way !== w && this.world.tileAt(r.x, r.z) && !(r.exit && this.eye && Math.hypot(r.x - this.eye.x, r.z - this.eye.z) < 130)); if (!all.length) { path.add(null); return; }
     const end = tail.p[Math.max(0, tail.p.length - 2)], bend = (r) => { const { q } = r.way, i = r.ahead ? 0 : q.length - 2, j = r.ahead ? 2 : q.length - 4; return Math.abs(wrap(Math.atan2(q[j] - q[i], q[j + 1] - q[i + 1]) - Math.atan2(end.dx, end.dz))); };
-    const like = all.map((r) => { const b = bend(r); if (path.bus) return (b > 1.9 ? .001 : b < .5 ? 2 : 1) * (this.lanes.serves(r) ? 6 : 1) * (r.way.slim || r.way.wide < 5.4 ? .001 : 1); return (b > 2.4 ? .001 : b < .5 ? 3 : 1) * [3, 2, r.way.slim ? .25 : .6][r.way.kind] * (r.way.slim && [...r.way.users.values()].some((a) => a !== r.ahead) ? .1 : 1); }); let x = Math.random() * like.reduce((a, b) => a + b, 0), k = like.findIndex((l) => (x -= l) <= 0); if (k < 0) k = 0; path.add(all[k]); if (!path.tail.free) path.tail.speed = 3;
+    const like = all.map((r) => { const b = bend(r); return (b > 1.95 ? .001 : b < .5 ? 3 : 1) * [3, 2, r.way.slim ? .25 : .6][r.way.kind] * (r.way.slim && [...r.way.users.values()].some((a) => a !== r.ahead) ? .1 : 1); }); let x = Math.random() * like.reduce((a, b) => a + b, 0), k = like.findIndex((l) => (x -= l) <= 0); if (k < 0) k = 0; path.add(all[k]); if (!path.tail.free) path.tail.speed = 3;
   }
 
   // Everything a car could run into: { x, z, dx, dz, half, wide, v }.
@@ -103,10 +107,10 @@ export class Traffic {
       if (d < -.6 || d > look + 15) continue;
       if (k.kind === 'light') { const lit = lights(k.signal.street, k.signal.start, now); if (lit === GO || lit === YELLOW && d < v * v / 2 / 3.2) continue; if (d > brake - 1) least(halt(d, v, .8), 'light', k.s); }
       else if (k.kind === 'walk') { if (d > v * v / 2 / 3 - .3 && this.walkers.some((b) => this.#crosses(b, k))) least(halt(d, v, .7), 'walk', k.s); }
-      else if (k.kind === 'stop') { if (!m.bus || k.done) continue; if (d < 40) c.blink = -1; if (d > brake) least(halt(d, v, .5), 'stop', k.s); if (!c.at && d < 1.6 && v < .2) { c.at = k; c.waits = 9 + Math.random() * 5; } }
+      else if (k.kind === 'stop') { if (!m.bus || k.done || k.s < c.served + 30) continue; if (d < 40) c.blink = -1; if (d > brake) least(halt(d, v, .5), 'stop', k.s); if (!c.at && d < 1.6 && v < .2) { c.at = k; c.waits = 9 + Math.random() * 5; } }
       else if (k.kind === 'rail') { if (d > brake - 1 && this.#shut(k, now)) least(halt(d, v, .8), 'rail', k.s); }
     }
-    if (c.at) { a = -3; why = 'stop'; c.blink = 0; if (c.waits <= 0) { c.at.done = true; c.at = null; } } if (c.leaves > 0) c.blink = 1;
+    if (c.at) { a = -3; why = 'stop'; c.blink = 0; if (c.waits <= 0) { c.at.done = true; c.at = null; c.served = c.s; } } if (c.leaves > 0) c.blink = 1;
     path.spans = path.spans.filter((k) => { if (k.until > c.s - c.half) return true; k.way.users.delete(c); return false; }); // through a narrow street: free for the others
     if (why === 'you' && c.stood > 5 && !m.bike) { c.stood = 0; this.honks.push({ x: c.x, z: c.z, bus: m.bus }); if (this.honks.length > 4) this.honks.shift(); }
     c.why = why; return clamp(a, -HARD - 1, PULL);
