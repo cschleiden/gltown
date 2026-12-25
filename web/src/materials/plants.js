@@ -1,14 +1,38 @@
-// Leaves and bark.
+// Leaves and bark, and trees far away that are only a picture.
 import * as THREE from 'three';
-import { rnd, maker } from './kit.js';
+import { rnd, maker, sheet, between } from './kit.js';
 
-const leaves = () => { const c = document.createElement('canvas').getContext('2d'); c.canvas.width = c.canvas.height = 512; for (let i = 0; i < 1700; i++) { const a = rnd() * 6.2832, r = Math.sqrt(rnd()) * (168 + 38 * Math.sin(a * 5) + 30 * Math.sin(a * 8 + 1)), x = 256 + Math.cos(a) * r, y = 256 + Math.sin(a) * r, l = 120 + rnd() * 110; c.save(); c.translate(x, y); c.rotate(rnd() * 7); c.fillStyle = `rgb(${l * .93},${l},${l * .72})`; c.beginPath(); c.ellipse(0, 0, 11, 5.5, 0, 0, 7); c.fill(); c.restore(); } return { map: c }; };
-const edgeless = (m) => { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n  if (abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition))) < .16) discard;'); }; return m; }; // a leaf card seen from its edge would be a dark streak
+const birch = () => { const g = sheet(256, 512, '#dcd8cc'); for (let i = 0; i < 150; i++) { const w = between(8, 60), x = rnd() * 256, y = rnd() * 512; g.fillStyle = `rgba(52,46,40,${between(.25, .85)})`; for (const d of [-256, 0, 256]) { g.beginPath(); g.ellipse(x + d, y, w / 2, between(1, 3.2), 0, 0, 7); g.fill(); } } for (let i = 0; i < 9; i++) { const x = rnd() * 256, y = between(20, 490), w = between(14, 34); g.fillStyle = 'rgba(38,34,30,.9)'; for (const d of [-256, 0, 256]) { g.beginPath(); g.moveTo(x + d - w, y + w * .5); g.lineTo(x + d, y - w * .5); g.lineTo(x + d + w, y + w * .5); g.lineTo(x + d, y + w * .1); g.fill(); } } return { map: g }; };
+const both = '#include <normal_fragment_begin>', oneWay = 'float faceDirection = 1.; vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;'; // leaves are lit by where they sit in the crown, whichever side one sees
+const fuller = (by) => `#include <map_fragment>\n { vec2 q = vMapUv * vec2(textureSize(map, 0)); float far = .5 * log2(max(1., max(dot(dFdx(q), dFdx(q)), dot(dFdy(q), dFdy(q))))); diffuseColor.a *= 1. + far * ${by}; }`; // small pictures of twigs are all blur: keep them as dense as large ones
 
+// cut (below): soft edges without sorting; the picture's own alpha stays as it was, or the page would shine through on a phone.
 export function plants(anisotropy, scans) {
-  const { scan, make, std } = maker(anisotropy, scans, 3);
-  return {
-    leaves: edgeless(std(make(leaves()), { alphaTest: .45, vertexColors: true, side: THREE.DoubleSide })),
-    bark: std(scan('bark', 1)),
+  const { scan, make, std, picture } = maker(anisotropy, scans, 3), cut = { alphaToCoverage: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }, time = { value: 0 }, tick = () => { time.value = performance.now() / 1000; };
+  const leaves = std({ map: picture('leaves') }, { ...cut, alphaTest: .4, vertexColors: true, roughness: .8, envMapIntensity: 1.2 });
+  leaves.map.wrapS = leaves.map.wrapT = THREE.ClampToEdgeWrapping;
+  leaves.onBeforeCompile = (s) => {
+    s.uniforms.time = time; s.uniforms.sunward = { value: new THREE.Vector3(-105, 100, 80).normalize() };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float time;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      { vec3 at = instanceMatrix[3].xyz + position * 1.7; float gust = .6 + .4 * sin(time * .37 + instanceMatrix[3].x * .05); transformed += gust * (.012 * position.y * vec3(sin(time * .9 + instanceMatrix[3].x), 0., cos(time * .7 + instanceMatrix[3].z)) * .35 + .035 * vec3(sin(time * 2.3 + at.x + at.y), sin(time * 2.9 + at.z), cos(time * 2.1 + at.y + at.z))); }`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 sunward;').replace(both, oneWay).replace('#include <map_fragment>', fuller('.28'))
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  { float through = pow(max(0., dot(normalize(-vViewPosition), normalize((viewMatrix * vec4(sunward, 0.)).xyz))), 3.); totalEmissiveRadiance += diffuseColor.rgb * vec3(1.1, 1.15, .45) * (through * .7 + .045); }'); // the sun behind the leaves
   };
+  // Far away: a picture of the tree that turns to the viewer. `kind` is the picture's corner in the sheet, its width there (less than 0: mirrored), and whether it is drawn.
+  const side = `vec3 across = normalize(vec3(viewMatrix[0][0], 0., viewMatrix[2][0])), toward = vec3(across.z, 0., -across.x); toward *= sign(dot(toward, vec3(viewMatrix[0][2], 0., viewMatrix[2][2])) + 1e-6);`;
+  const turned = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 kind;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\n  vMapUv = kind.xy + abs(kind.z) * vec2(kind.z < 0. ? 1. - uv.x : uv.x, uv.y);')
+      .replace('#include <begin_vertex>', `${side} vec3 transformed = kind.w * vec3(across.x * position.x, position.y, across.z * position.x);`);
+  };
+  const far = std({}, { ...cut, alphaTest: .42, roughness: .9, envMapIntensity: 1.2 }), shadow = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: .42, side: THREE.DoubleSide });
+  shadow.onBeforeCompile = turned;
+  far.onBeforeCompile = (s) => {
+    turned(s); s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `vec3 objectNormal; { ${side} objectNormal = normalize(across * position.x * .8 + vec3(0., (position.y - .35) * 1.5, 0.) + toward * .55) * vec3(length(instanceMatrix[0]), length(instanceMatrix[1]), length(instanceMatrix[2])); }`);
+    s.fragmentShader = s.fragmentShader.replace(both, oneWay).replace('#include <map_fragment>', fuller('.08').replace('<map_fragment>\n', '<map_fragment>\n  diffuseColor.rgb = sampledDiffuseColor.rgb * sampledDiffuseColor.rgb * diffuse * vColor.rgb * .84;')).replace('#include <color_fragment>', '');
+  };
+  const portrait = new THREE.MeshBasicMaterial({ map: leaves.map, vertexColors: true, alphaTest: .4, side: THREE.DoubleSide, toneMapped: false, fog: false }), root = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  gl_FragColor.rgb = sqrt(gl_FragColor.rgb);').replace('#include <colorspace_fragment>', ''); }; // stored as a root: 8 bits are enough then
+  const bark = std(scan('bark', 1), { vertexColors: true }), white = std(make(birch()), { vertexColors: true }), of = (m) => { const p = portrait.clone(); p.map = m.map; p.alphaTest = 0; p.onBeforeCompile = root; return p; };
+  portrait.onBeforeCompile = root;
+  return { leaves, bark, birch: white, trees: { far, shadow, tick, leaves: portrait, bark: of(bark), birch: of(white) } };
 }
