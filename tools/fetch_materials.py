@@ -21,16 +21,20 @@ def fetch(name, kind):
     request = urllib.request.Request(url, headers={"User-Agent": "city-walk/1.0"})
     return Image.open(io.BytesIO(urllib.request.urlopen(request, timeout=60).read())).convert("RGB")
 
+CUT = {"slates": 3 / 29}  # share of the picture taken off the top: there is a ridge in it, which would come back every few metres
+
+def cut(ours, p): return p.crop((0, round(p.height * CUT.get(ours, 0)), p.width, p.height))
+
 def make(item):
     ours, (name, size, hue, mean) = item
-    c = np.asarray(fetch(name, "diff").resize((size, size), Image.LANCZOS), float)
+    c = np.asarray(cut(ours, fetch(name, "diff")).resize((size, size), Image.LANCZOS), float)
     even = gaussian_filter(c, (size / 7, size / 7, 0), mode="wrap")
     c = c / np.maximum(even, 1) * even.mean((0, 1))
     grey = c @ [.2126, .7152, .0722]
     c = grey[..., None] + (c - grey[..., None]) * hue
     c = np.clip(c * mean / grey.mean(), 0, 255).astype("uint8")
     Image.fromarray(c).save(out / f"{ours}.webp", quality=78)
-    fetch(name, "nor_gl").resize((size, size), Image.LANCZOS).save(out / f"{ours}-n.webp", quality=82)
+    cut(ours, fetch(name, "nor_gl")).resize((size, size), Image.LANCZOS).save(out / f"{ours}-n.webp", quality=82)
     return ours
 
 if __name__ == "__main__":
