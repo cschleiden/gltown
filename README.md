@@ -65,6 +65,8 @@ Nothing is placed by hand: `tools/world/levels.py` finds them for the whole city
 
 - `tools/fetch_materials.py` downloads the scanned surfaces (Poly Haven, CC0) into `web/textures/`.
 - `facades/*.json` holds the fronts of single houses, by address (how to write one: `facades/README.md`; sources go into `web/fronts/SOURCES.txt`). After a change run `build_world.py`; `web/src/photographed.js` draws it.
+- The Altes Rathaus: `web/src/rathaus.js` builds it whole, after photos, in a frame of its own (x along the front, z towards the square, metres); `materials/townhall.js` paints its ornaments, leaded panes and flower boxes. The survey still gives roofs and hidden walls. `tools(base, put)` in it (walls with real openings, grilles, glazing, flower boxes) and the surfaces `rubble`, `roughcast` and `ashlar` serve other old houses too.
+- `tests/look.mjs URL OUTDIR VIEWS` takes pictures of a building in its own frame, to hold beside a photo taken from the same place.
 - Highrises: `facades/towers.json` gives a tower a layout and its middle, `web/src/towers.js` holds the layouts: balcony stacks, windows, parapets, solar panels.
 - Places modelled as a whole: `sites/NAME.json` holds paving, plant beds, hedges, and where things stand, in metres in a frame of its own, and which surveyed buildings (`replaces`) are drawn by hand instead. `tools/world/sites.py` lays the flat parts into the ground and plants the beds; the module that `look` names (`web/src/kombibad.js`) draws the rest and is listed in `SITES` in `tile.js`.
 - Ponds and streams: `tools/world/water.py` settles for the whole city how high the water stands (from the ground survey; streams only go down), lifts low shores (`EDITS`), cuts the ground open over the water and its banks and fills the hole with a bed. `web/src/water.js` draws it: the water shows its bed where it is shallow and mirrors what the frame before showed there. `tile.bed(x, z)` gives the bed and the top of the water. Basins and ditches that fall dry are land.
@@ -124,7 +126,7 @@ Each piece changes its own files only:
 
 | Piece (branch) | Files |
 |---|---|
-| `buildings` | `web/src/houses.js`, `layout.js`, `extras.js` (dormers, chimneys, balconies), `windows.js`, `buildings.js`, `shops.js`, `landmarks.js`, `materials/buildings.js`, `tools/world/buildings.py`, `shops.py` |
+| `buildings` | `web/src/houses.js`, `layout.js`, `extras.js` (dormers, chimneys, balconies), `windows.js`, `buildings.js`, `shops.js`, `landmarks.js`, `rathaus.js`, `shapes.js`, `materials/townhall.js`, `materials/buildings.js`, `tools/world/buildings.py`, `shops.py` |
 | `cars` | `web/src/cars.js`, `web/cars/`, `tools/pack_cars.*`, `tools/world/props.py` |
 | `driving` | `web/src/vehicle.js`, `driving.js`, `tools/find_wheels.mjs`, `tests/drive.mjs`, `driving.mjs` |
 | `sbahn` | `web/src/rails.js`, `track.js`, `shape.js`, `trains.js`, `carriage.js`, `passenger.js`, `materials/rail.js`, `tools/world/railway.py`, `rails.py`, `tools/lines.json` |
