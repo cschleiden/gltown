@@ -20,8 +20,10 @@ const noise = (() => { // three layers of soft noise, the same on both sides of 
 
 THREE.ShaderLib.physical.uniforms.wearNoise = { value: noise };
 THREE.ShaderChunk.lights_physical_pars_fragment += `
-  #if defined(WEAR) && defined(USE_FOG)
+  #ifdef USE_FOG
   uniform sampler2D wearNoise;
+  #endif
+  #if defined(WEAR) && defined(USE_FOG)
   vec3 worn(vec3 c, vec3 p, vec3 n) {
     #if WEAR == 1
       vec2 q = vec2(dot(p, normalize(vec3(n.z, 0., -n.x) + 1e-5)), p.y); float h = p.y - texture2D(dayLie, (p.xz / 5. + .5) / 640.).r;

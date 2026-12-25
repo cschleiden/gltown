@@ -1,6 +1,7 @@
 // The sky, the sun in it, the shadows it throws, and the haze in the air. The sky is a photograph (tools/pack_sky.py prints the numbers here).
 import * as THREE from 'three';
 import { SUN_AT } from './pieces.js';
+import './materials/weather.js'; // its noise shapes the clouds' shadows
 
 const PHOTO = { top: 4, below: 4, sunAt: .60046 }, BRIGHT = 1.25; // BRIGHT: how the photo's light is scaled to the city's
 const HAZE = new THREE.Color(.50, .60, .70), GLOW = new THREE.Color(.95, .84, .66);
@@ -22,6 +23,9 @@ Object.assign(THREE.ShaderChunk, {
   if (from < 0) throw new Error('three has changed its light code'); // the vendored version has it
   THREE.ShaderChunk.lights_fragment_begin = all.slice(0, from) + `#if (NUM_DIR_LIGHTS > 0) && defined(RE_Direct)
     getDirectionalLightInfo(directionalLights[0], directLight);
+    #if defined(STANDARD) && defined(USE_FOG)
+    directLight.color *= underClouds(cameraPosition + vFar);
+    #endif
     #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
     if (directLight.visible && receiveShadow) {
       DirectionalLightShadow w = directionalLightShadows[0]; float lit = getShadow(directionalShadowMap[0], w.shadowMapSize, w.shadowIntensity, w.shadowBias, w.shadowRadius, vDirectionalShadowCoord[0]);
@@ -35,6 +39,18 @@ Object.assign(THREE.ShaderChunk, {
     RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
   #endif` + all.slice(to);
 }
+
+// Clouds drift over the city and take most of the sun from what lies under them.
+const drift = new Float32Array([.4, .48]), WIND = [.0062, .0024]; // where the clouds are now, and metres a second as shares of their 1,000 m pattern
+THREE.ShaderLib.physical.uniforms.drift = { value: drift };
+THREE.ShaderChunk.lights_physical_pars_fragment += `
+  #ifdef USE_FOG
+  uniform vec2 drift;
+  float underClouds(vec3 p) {
+    vec2 q = (p.xz - ${vec(SUN)}.xz / ${SUN.y.toFixed(4)} * p.y) / 1000. - drift; float c = texture2D(wearNoise, q).r * .8 + texture2D(wearNoise, q * 3.7 - drift).g * .2;
+    return 1. - .72 * smoothstep(.54, .68, c);
+  }
+  #endif`;
 
 export function sky(renderer, scene, photo, few) {
   const map = new THREE.Texture(photo); Object.assign(map, { flipY: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, generateMipmaps: false, needsUpdate: true });
@@ -63,7 +79,8 @@ export function sky(renderer, scene, photo, few) {
   const SPAN = 85, size = few ? 1024 : 4096, near = light(size, SPAN, 420, .06), wide = few ? null : light(4096, 620, 2400, .5), last = new THREE.Vector3(1e9, 0, 0);
   if (wide) { wide.shadow.autoUpdate = false; wide.shadow.bias = -.0006; }
   return {
-    move(p, me, yaw) {
+    move(p, me, yaw, dt) {
+      WIND.forEach((w, i) => { drift[i] += w * dt; });
       dome.position.copy(p);
       const g = SPAN * 2 / size * 16, x = Math.round((me.x + Math.sin(yaw) * 45) / g) * g, z = Math.round((me.z + Math.cos(yaw) * 45) / g) * g, y = Math.round(me.y); near.target.position.set(x, y, z); near.position.copy(near.target.position).add(SUN_AT); // the shadows lie mostly ahead
       if (wide && Math.hypot(me.x - last.x, me.z - last.z) > 80) { last.set(me.x, y, me.z); wide.target.position.copy(last); wide.position.copy(last).addScaledVector(SUN, 1200); wide.shadow.needsUpdate = true; }
