@@ -1,9 +1,9 @@
 // Turns Microsoft Rocketbox avatars and animations (MIT) into small files for the game.
-// usage: CHROME=... node pack_people.mjs URL OUT   where URL serves i.html (import map for three), three/ and repo/ (a checkout of Microsoft-Rocketbox)
+// usage: CHROME=... node pack_people.mjs URL OUT [NAME ...]   (only these avatars when named) where URL serves i.html (import map for three), three/ and repo/ (a checkout of Microsoft-Rocketbox)
 import { writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
-const [url, out] = process.argv.slice(2), A = 'Assets/Avatars/', M = 'Assets/Animations/all_animations_max_motextr_';
-const people = ['Adults/Male_Adult_04', 'Adults/Female_Adult_01', 'Adults/Female_Adult_03', 'Adults/Female_Adult_06', 'Adults/Female_Adult_09', 'Adults/Female_Adult_12', 'Adults/Male_Adult_01', 'Adults/Male_Adult_08', 'Adults/Male_Adult_11', 'Adults/Male_Adult_15', 'Professions/Business_Male_03'];
+const [url, out, ...only] = process.argv.slice(2), A = 'Assets/Avatars/', M = 'Assets/Animations/all_animations_max_motextr_';
+const people = ['Adults/Male_Adult_20', 'Adults/Male_Adult_04', 'Adults/Female_Adult_01', 'Adults/Female_Adult_03', 'Adults/Female_Adult_06', 'Adults/Female_Adult_09', 'Adults/Female_Adult_12', 'Adults/Male_Adult_01', 'Adults/Male_Adult_08', 'Adults/Male_Adult_11', 'Adults/Male_Adult_15', 'Professions/Business_Male_03'];
 const moves = { walk: 'xy/$_walk_neutral_01', run: 'xy/$_run_neutral_01', idle: 'static/$_idle_breathe_01' };
 const b = await chromium.launch({ executablePath: process.env.CHROME }), p = await b.newPage(); p.on('pageerror', (e) => console.log(e.message)); await p.goto(url);
 const { files, facts } = await p.evaluate(async ({ people, moves, A, M }) => {
@@ -36,6 +36,6 @@ const { files, facts } = await p.evaluate(async ({ people, moves, A, M }) => {
     files[`${sex}_${k}.bin`] = pack({ seconds: r(clip.duration), frames: n, metres: r(went / 100), bones: names }, { place, turn: Q }); facts.push([sex, k, clip.duration, n, went, names.length, [v[0], v[1], v[2]], [v[e], v[e + 1], v[e + 2]]]);
   }
   return { files, facts };
-}, { people, moves, A, M });
+}, { people: only.length ? people.filter((p) => only.includes(p.split('/')[1])) : people, moves, A, M });
 for (const [n, s] of Object.entries(files)) writeFileSync(`${out}/${n}`, Buffer.from(s, 'base64'));
 for (const f of facts) console.log(JSON.stringify(f)); await b.close();

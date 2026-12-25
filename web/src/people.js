@@ -1,7 +1,7 @@
 // People: Microsoft Rocketbox avatars (MIT) with their own walk, run and rest, for the walker and for passers-by.
 import * as THREE from 'three';
 
-const NAMES = ['Male_Adult_04', 'Female_Adult_01', 'Female_Adult_09', 'Male_Adult_08', 'Female_Adult_06', 'Male_Adult_11', 'Female_Adult_12', 'Business_Male_03', 'Female_Adult_03', 'Male_Adult_15', 'Male_Adult_01'];
+const NAMES = ['Male_Adult_20', 'Male_Adult_04', 'Female_Adult_01', 'Female_Adult_09', 'Male_Adult_08', 'Female_Adult_06', 'Male_Adult_11', 'Female_Adult_12', 'Business_Male_03', 'Female_Adult_03', 'Male_Adult_15', 'Male_Adult_01'];
 const KINDS = { Int8Array, Uint8Array, Int16Array, Uint16Array, Float32Array };
 const fetched = async (f) => { const r = await fetch(`./people/${f}`); if (!r.ok) throw new Error(f); return r; };
 async function read(name) {
