@@ -6,6 +6,7 @@ import { Input } from './input.js';
 import { CityMap } from './map.js';
 import { sky } from './sky.js';
 import { finish } from './finish.js';
+import { mirror } from './reflections.js';
 
 const $ = (id) => document.getElementById(id), STEP = 1 / 120, clamp = THREE.MathUtils.clamp;
 const touch = matchMedia('(pointer: coarse)').matches; document.body.classList.toggle('touch', touch);
@@ -18,7 +19,7 @@ async function start() {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .86;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .15, 9000), heaven = sky(renderer, scene, data.sky, touch);
   scene.environmentIntensity = .88;
-  const signs = new THREE.Scene(), picture = touch ? null : finish(renderer, scene, camera, signs), paint = () => (picture ? picture.draw() : renderer.render(scene, camera));
+  const signs = new THREE.Scene(), picture = touch ? null : finish(renderer, scene, camera, signs), reflect = touch ? null : mirror(renderer, scene), paint = () => { reflect?.(me); if (picture) picture.draw(); else renderer.render(scene, camera); };
   const world = new World(data, { small: touch, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) }); scene.add(world.group);
   const me = new Walker(world), map = new CityMap(world, $('mini'), $('big')), input = new Input($('view'), $('stick'), document.querySelectorAll('[data-do]')); const crowd = new Crowd(world, world.roads, touch); scene.add(me.object, crowd.group); me.dress('Male_Adult_20');
   for (const p of world.places) { // signs over the landmarks
