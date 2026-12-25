@@ -6,7 +6,8 @@ export function gather(group) {
   const sets = new Map(); group.updateMatrixWorld(true); const still = new THREE.Matrix4();
   group.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.isBatchedMesh || Array.isArray(o.material) || o.material.transparent || o.customDepthMaterial || o.children.length || o.userData.far || !o.matrixWorld.equals(still)) return;
-    const a = o.geometry.attributes, k = [o.material.uuid, o.castShadow, o.receiveShadow, o.renderOrder, !!o.geometry.index, ...Object.keys(a).sort().map((n) => n + a[n].itemSize + a[n].array.constructor.name + a[n].normalized)].join();
+    const a = o.geometry.attributes; if (o.material.defines?.AGES !== undefined && !a.old) o.geometry.setAttribute('old', new THREE.Float32BufferAttribute(new Float32Array(a.position.count * 2), 2)); // so that a garage or a wall is drawn along with the houses
+    const k = [o.material.uuid, o.castShadow, o.receiveShadow, o.renderOrder, !!o.geometry.index, ...Object.keys(a).sort().map((n) => n + a[n].itemSize + a[n].array.constructor.name + a[n].normalized)].join();
     (sets.get(k) ?? sets.set(k, []).get(k)).push(o);
   });
   for (const l of sets.values()) {

@@ -23,7 +23,7 @@ export function finish(renderer, scene, camera, signs) { // signs: drawn last, o
         vec3 v = at(q) - p; float w = length(v);
         dark += max(0., dot(n, v) / (w + .02) - .06 - far * .0006) * smoothstep(reach * 1.3, reach * .3, w);
       }
-      gl_FragColor = vec4(vec3(mix(clamp(1. - dark / 14. * 2.3, 0., 1.), 1., smoothstep(200., 380., far))), 1.);
+      gl_FragColor = vec4(vec3(mix(clamp(1. - dark / 14. * 2.9, 0., 1.), 1., smoothstep(200., 380., far))), 1.);
     }` });
   // Glow: what is brighter than white, blurred at a quarter of the size, once along and once across.
   const glow = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })), step = { value: new THREE.Vector2() }, from = { value: null }, first = { value: 1 };
