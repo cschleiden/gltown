@@ -1,5 +1,7 @@
 """Parked cars, hedges, lamps, benches, signals and stops."""
+import json
 import math
+from pathlib import Path
 import numpy as np
 import random
 import shapely
@@ -8,14 +10,14 @@ from .base import area, dump, inside, layer
 from .ground import houses, town
 from .roads import road_shapes
 
-rnd = random.Random(3); hedges = []; cars, lamps, benches, signals, stops = [], [], [], [], []
+rnd = random.Random(3); hedges = []; cars, lamps, benches, signals, stops = [], [], [], [], []; bays = []  # how long each parking place is
 shapely.prepare(houses)
 for r in layer("infra"):
     g, c = r["g"], r["class"]
     if not area.contains(g): continue
     if c == "parking_space" and g.geom_type == "Polygon" and rnd.random() < .55:
         q = list(g.minimum_rotated_rectangle.exterior.coords); a, b = sorted(((q[i], q[i + 1]) for i in (0, 1)), key=lambda e: -math.dist(*e))
-        if 1.9 < math.dist(*b) < 4 and math.dist(*a) < 8: cars.append((g.centroid.x, g.centroid.y, math.atan2(a[1][0] - a[0][0], a[1][1] - a[0][1]) + (math.pi if rnd.random() < .5 else 0)))
+        if 1.9 < math.dist(*b) < 4 and math.dist(*a) < 8: cars.append((g.centroid.x, g.centroid.y, math.atan2(a[1][0] - a[0][0], a[1][1] - a[0][1]) + (math.pi if rnd.random() < .5 else 0))); bays.append(math.dist(*a) + .3)
     elif c == "bench": benches.append((g.x, g.y))
     elif c == "traffic_signals": signals.append((g.x, g.y))
     elif c == "bus_stop": stops.append((g.x, g.y))
@@ -42,7 +44,15 @@ for n, (l, w, c) in enumerate(road_shapes):
         for t in np.arange(12, l.length - 12, 6.4):
             if rnd.random() < .24:
                 x, z, a = beside(t, w / 2 - 1.05)
-                if clear(x, z, 1.3, True): cars.append((x, z, a))
+                if clear(x, z, 1.3, True): cars.append((x, z, a)); bays.append(9)
+# Which car stands where: as often as its make is on the road, and no van where it would stick out or touch the next car.
+MODELS = json.loads((Path(__file__).parents[2] / "web/cars/cars.json").read_text())["models"]; pick = random.Random(11)
+room = [min([bay] + [2 * math.dist(c[:2], o[:2]) - 5.2 for j, o in enumerate(cars) if j != i and abs(math.cos(c[2] - math.atan2(o[0] - c[0], o[1] - c[1]))) > .8 and math.dist(c[:2], o[:2]) < 12]) for i, (c, bay) in enumerate(zip(cars, bays))]
+def standing(c, free):
+    fit = [k for k, m in enumerate(MODELS) if m["size"][2] <= max(free, 4.5)]; k = pick.choices(fit, [MODELS[i]["share"] for i in fit])[0]; w, h, l = MODELS[k]["size"]
+    return (*c, k, l, w, h)
+parked = [standing(c, r) for c, r in zip(cars, room)]
 hedges = [h for h in hedges if not town.contains(shapely.Point(h[:2]))]; globes = [l[:2] for l in lamps if town.contains(shapely.Point(l[:2]))]; lamps = [l for l in lamps if not town.contains(shapely.Point(l[:2]))]
+print("cars by model", {m["id"]: sum(c[3] == i for c in parked) for i, m in enumerate(MODELS)})
 print("hedges", len(hedges), "cars", len(cars), "lamps", len(lamps), "benches", len(benches), "signals", len(signals), "bus stops", len(stops))
-dump("props.json", {k: [round(v * 100) for p in l for v in p] for k, l in dict(hedges=hedges, cars=cars, lamps=lamps, benches=benches, signals=signals, stops=stops, globes=globes).items()})
+dump("props.json", {k: [round(v * 100) for p in l for v in p] for k, l in dict(hedges=hedges, cars=parked, lamps=lamps, benches=benches, signals=signals, stops=stops, globes=globes).items()})

@@ -8,14 +8,14 @@ import shapely.affinity
 from PIL import Image
 from PIL import ImageDraw
 from PIL import ImageFilter
-from .base import X0, X1, Z0, Z1, dump, layer, wide
+from .base import MARGIN, X0, X1, Z0, Z1, dump, layer, wide
 from .roads import road_shapes, tracks, ways
 from .buildings import solids
 from .surfaces import cut
 
 PX, RIM = 1.5, 10  # pixels per metre, and metres around the tile that the picture shows as well
-BX, BZ = X0 - 2 * RIM, Z0 - 2 * RIM  # drawn with some more around it, since shade reaches across the edge
-size = (round((X1 - X0 + 4 * RIM) * PX), round((Z1 - Z0 + 4 * RIM) * PX))
+BX, BZ = X0 - MARGIN - RIM, Z0 - MARGIN - RIM  # drawn with some more around it, since shade reaches across the edge and light.py wants the neighbours
+size = (round((X1 - X0 + 2 * (MARGIN + RIM)) * PX), round((Z1 - Z0 + 2 * (MARGIN + RIM)) * PX))
 img = Image.new("RGB", size, "#8f9c63"); d = ImageDraw.Draw(img)
 mask = Image.new("L", (X1 - X0, Z1 - Z0), 0); md = ImageDraw.Draw(mask)
 def fill(dr, g, color, s, back=None, x0=BX, z0=BZ):
@@ -64,6 +64,6 @@ shade = Image.new("L", size, 0); sd = ImageDraw.Draw(shade)
 for g in solids: fill(sd, g, 255, PX, 0)
 soft = np.asarray(shade.filter(ImageFilter.GaussianBlur(3.2))).astype(np.float32)[..., None] / 255  # daylight missing close to walls
 img = Image.fromarray((np.asarray(img) * (1 - .42 * soft)).astype(np.uint8))
-cut_at = round(RIM * PX); picture = img.crop((2 * cut_at, 2 * cut_at, size[0] - 2 * cut_at, size[1] - 2 * cut_at))
-webp = io.BytesIO(); img.crop((cut_at, cut_at, size[0] - cut_at, size[1] - cut_at)).save(webp, "WEBP", quality=82, method=4); print("ground picture", webp.tell() // 1024, "KB")
+crop = lambda m: img.crop((round(m * PX), round(m * PX), size[0] - round(m * PX), size[1] - round(m * PX))); picture = crop(MARGIN + RIM)
+webp = io.BytesIO(); crop(MARGIN).save(webp, "WEBP", quality=82, method=4); print("ground picture", webp.tell() // 1024, "KB")
 dump("ground.json", dict(rim=RIM, webp=base64.b64encode(webp.getvalue()).decode()))

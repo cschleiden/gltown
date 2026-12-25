@@ -2,8 +2,8 @@
 export class CityMap {
   constructor(world, mini, big) {
     this.world = world; this.mini = mini; this.big = big;
-    const W = world.x1 - world.x0, H = world.z1 - world.z0, s = this.s = 2048 / W, c = this.sheet = document.createElement('canvas'), g = c.getContext('2d');
-    c.width = 2048; c.height = Math.round(H * s); g.drawImage(world.picture, 0, 0, c.width, c.height); g.lineCap = g.lineJoin = 'round';
+    const W = world.x1 - world.x0, H = world.z1 - world.z0, s = this.s = (world.small ? 2048 : 4096) / W, c = this.sheet = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = Math.round(W * s); c.height = Math.round(H * s); g.drawImage(world.sheet, 0, 0, c.width, c.height); g.lineCap = g.lineJoin = 'round';
     for (const pass of [0, 1]) for (const [q, w, kind] of world.roads) {
       if (kind === 1 || kind === 3) continue; g.beginPath(); for (let i = 0; i < q.length; i += 2) g.lineTo((q[i] / 10 - world.x0) * s, (q[i + 1] / 10 - world.z0) * s);
       g.strokeStyle = pass ? (w > 6.5 ? '#f6d46b' : kind === 2 ? '#f0dcc4' : '#fff') : '#9a9488'; g.lineWidth = (w > 6.5 ? 9 : w > 4 ? 6 : 3) * s + (pass ? 0 : 1.6); g.stroke();

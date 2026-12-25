@@ -1,99 +1,107 @@
-// Loads the prepared city files and turns them into meshes, plus the questions the game asks of the city:
+// The city: what is known of all of it from the start (city.json), the tiles of 500 m that are loaded around the player, and the questions the game asks:
 // how high is the ground here, which street is this, what would I bump into.
 import * as THREE from 'three';
 import { paint, SURFACES } from './textures.js';
-import { buildings } from './buildings.js';
+import { backdrop } from './backdrop.js';
 import { trees } from './trees.js';
-import { cars } from './cars.js';
-import { furniture } from './furniture.js';
-import { houses } from './houses.js';
-import { LOOKS, landmarks } from './landmarks.js';
-import { photographed } from './photographed.js';
-import { shops } from './shops.js';
-import { ground, roads, areas } from './streets.js';
+import { fleet } from './cars.js';
+import { Tile, Hash } from './tile.js';
+import { daylight } from './daylight.js';
 import { mesh, SEA } from './pieces.js';
 export { SEA };
 
-const CELL = 24;
-const key = (cx, cz) => cx * 4096 + cz;
-
-class Hash { // things found by where they are
-  constructor() { this.m = new Map(); }
-  add(x0, z0, x1, z1, item) {
-    for (let cx = Math.floor(Math.min(x0, x1) / CELL); cx <= Math.floor(Math.max(x0, x1) / CELL); cx++)
-      for (let cz = Math.floor(Math.min(z0, z1) / CELL); cz <= Math.floor(Math.max(z0, z1) / CELL); cz++) {
-        const k = key(cx, cz), l = this.m.get(k);
-        if (l) l.push(item); else this.m.set(k, [item]);
-      }
-  }
-  near(x, z, r, visit) {
-    const seen = new Set();
-    for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++)
-      for (let cz = Math.floor((z - r) / CELL); cz <= Math.floor((z + r) / CELL); cz++)
-        for (const i of this.m.get(key(cx, cz)) ?? []) if (!seen.has(i)) { seen.add(i); visit(i); }
-  }
-}
-
-async function load(url, onBytes) {
+async function load(url, onBytes = () => {}) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   const parts = [], reader = r.body.getReader();
   for (let c; !(c = await reader.read()).done;) { parts.push(c.value); onBytes(c.value.length); }
   return new Blob(parts);
 }
+const bytesOf = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+const unpack = async (blob) => new Response(new Blob([bytesOf(JSON.parse(await blob.text()))]).stream().pipeThrough(new DecompressionStream('gzip'))).json(); // zipped inside a json file, since shared pages do not serve .bin files
+const picture = (blob, how) => createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...how }), UP = { imageOrientation: 'flipY' };
 
 export async function loadCity(progress) {
   const total = Number(await (await fetch('./data/size.json')).text()); let got = 0; // written by tools/build_world.py
   const bytes = (n) => { got += n; progress(Math.min(1, got / total)); };
-  const json = async (n) => JSON.parse(await (await load(`./data/${n}.json`, bytes)).text());
-  const unpacked = async (n) => new Response(new Blob([Uint8Array.from(atob(await json(n)), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).json(); // zipped inside a json file, since shared pages do not serve .bin files
-  const picture = async (name, url) => [name, await createImageBitmap(await load(url, bytes), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' })];
-  const [terrain, horizon, buildings, roads, trees, places, areas, props, houses, facades, shops, roofs, ground, sky, ...scans] = await Promise.all([
-    json('terrain'), json('horizon'), json('buildings'), json('roads'), json('trees'), json('places'), unpacked('areas'), json('props'), json('houses'), json('facades'), json('shops'), json('roofs'),
-    load('./data/ground.webp', bytes), picture('sky', './sky/sky.webp'), picture('leaves', './trees/leaves.webp'), ...SURFACES.flatMap((n) => [n, `${n}-n`]).map((n) => picture(n, `./textures/${n}.webp`))]);
-  const { cols, cm } = terrain; for (let i = 0; i < cm.length; i++) if (i % cols) cm[i] += cm[i - 1]; // stored as steps along each row
-  const image = await createImageBitmap(ground);
-  return { terrain, horizon, buildings, roads, trees, places, areas, props, houses, facades, shops, roofs, image, sky: sky[1], scans: Object.fromEntries(scans) };
+  const scan = async (name, url) => [name, await picture(await load(url, bytes), UP)];
+  const [city, sheet, sky, ...scans] = await Promise.all([load('./data/city.json', bytes).then(unpack), load('./data/city.webp', bytes).then((b) => picture(b)), scan('sky', './sky/sky.webp'), scan('leaves', './trees/leaves.webp'), ...SURFACES.flatMap((n) => [n, `${n}-n`]).map((n) => scan(n, `./textures/${n}.webp`))]);
+  return { city, sheet, sky: sky[1], scans: Object.fromEntries(scans), bytes };
 }
 
-
 export class World {
-  constructor(data, { small, anisotropy }) {
-    this.group = new THREE.Group();
-    this.t = data.terrain; this.image = data.image; this.roads = data.roads.roads;
-    this.places = data.places.places; [this.x0, this.z0, this.x1, this.z1] = data.places.bounds;
-    this.walls = new Hash(); this.streets = new Hash(); this.trunks = new Hash(); this.solids = new Hash(); this.mats = paint(anisotropy, data.scans);
-    ground(this, anisotropy, data.areas.cut); this.#horizon(data.horizon);
-    areas(this, data.areas); roads(this, data.roads);
-    this.group.add(buildings(this, data.buildings, this.mats), houses(this, data.houses, this.mats, { ...photographed(data.facades), ...LOOKS }, data.roofs), shops(this, data.shops, this.mats), landmarks(this, this.mats), trees(this, data.trees, this.mats, small ? 5000 : 16000), cars(this, data.props.cars, small), furniture(this, data.props, this.mats));
-    this.fading = []; this.group.traverse((o) => { if (o.userData.far < 9000) this.fading.push(o); });
+  #fetching = new Map(); #work = []; #settled = []; #at = { x: 0, z: 0 }; #bytes;
+  constructor({ city, sheet, scans, bytes }, { small, anisotropy, renderer }) {
+    this.group = new THREE.Group(); this.city = city; this.sheet = sheet; this.small = small; this.anisotropy = anisotropy; this.renderer = renderer; this.running = false; // whether pictures are being drawn all the time
+    this.drawn = false; this.#bytes = bytes;
+    this.mats = paint(anisotropy, scans); this.shared = new Set(Object.values(this.mats)); this.places = city.places; [this.x0, this.z0, this.x1, this.z1] = city.bounds;
+    this.tiles = new Map(); this.streets = new Hash(); this.trunks = new Hash(); this.names = new Map(); this.roads = [];
+    this.REACH = small ? 300 : 520; // tiles nearer than this are built, and dropped again a little further away
+    for (const t of Object.values(city.tiles)) for (const r of t.roads) {
+      this.roads.push(r); const [q, w, kind, name] = r;
+      for (let i = 0; i + 3 < q.length; i += 2) { const s = { ax: q[i] / 10, az: q[i + 1] / 10, bx: q[i + 2] / 10, bz: q[i + 3] / 10, w, kind, name }; this.streets.add(s.ax, s.az, s.bx, s.bz, s); if (name) (this.names.get(name) ?? this.names.set(name, []).get(name)).push(s); }
+    }
+    this.#horizon(city.horizon); this.trunk = (x, z, r) => this.trunks.add(x, z, x, z, { x, z, r }); this.backdrop = backdrop(this); this.trees = trees(this, city.tiles, this.mats, small ? 10000 : 60000); this.cars = fleet(small); this.group.add(this.backdrop.group, this.trees, this.cars.group);
+    this.walls = this.#all('walls'); this.solids = this.#all('solids');
   }
 
-  wall(a, b, top) { this.walls.add(a[0], a[1], b[0], b[1], { ax: a[0], az: a[1], bx: b[0], bz: b[1], top }); }
-  solid(rings) { const xs = rings[0].map((p) => p[0]), zs = rings[0].map((p) => p[1]); this.solids.add(Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), rings); }
-  trunk(x, z, r) { this.trunks.add(x, z, x, z, { x, z, r }); }
+  // Tiles
+  keyAt(x, z) { return `${Math.floor(x / this.city.tile)}_${Math.floor((z - this.city.off) / this.city.tile)}`; }
+  tileAt(x, z) { return this.tiles.get(this.keyAt(x, z)); }
+  #all(what) { return { near: (x, z, r, visit) => { for (const t of this.tiles.values()) if (x + r > t.x0 - 60 && x - r < t.x1 + 60 && z + r > t.z0 - 60 && z - r < t.z1 + 60) t[what].near(x, z, r, visit); } }; } // houses reach over the edge of their tile
+  #distance(key, x, z) { const [i, j] = key.split('_').map(Number), s = this.city.tile, a = i * s, b = j * s + this.city.off; return Math.hypot(Math.max(a - x, 0, x - a - s), Math.max(b - z, 0, z - b - s)); }
+  #wanted(x, z, reach) { return Object.keys(this.city.tiles).map((k) => [this.#distance(k, x, z), k]).filter(([d]) => d < reach).sort((a, b) => a[0] - b[0]).map(([, k]) => k); }
+
+  // Call it with the player's place a few times a second: it fetches what is near and drops what is far.
+  roam(x, z) {
+    this.#at = { x, z };
+    for (const k of this.#wanted(x, z, this.REACH)) if (!this.tiles.has(k) && !this.#fetching.has(k) && this.#fetching.size < 4) this.#fetch(k);
+    for (const [k, t] of this.tiles) if (this.#distance(k, x, z) > this.REACH + 150) { this.#drop(k, t); break; }
+  }
+  // Resolves when everything within reach is built. Without a drawing loop it does the building itself.
+  async arrive(x, z, reach = 60) {
+    this.#at = { x, z }; const keys = this.#wanted(x, z, reach); for (const k of keys) if (!this.tiles.has(k) && !this.#fetching.has(k)) this.#fetch(k);
+    while (keys.some((k) => !this.tiles.has(k))) { if (this.failed) throw this.failed; if (!this.running) while (this.#work.length) this.build(1e3); await new Promise((r) => setTimeout(r, 4)); }
+  }
+  #fetch(key) {
+    const job = load(`./data/tiles/${key}.json`, this.drawn ? undefined : this.#bytes).then(unpack).then(async (d) => {
+      const [ground, day] = await Promise.all([picture(new Blob([bytesOf(d.ground.webp)])), picture(new Blob([bytesOf(d.light)]))]); this.#work.push(new Tile(this, key, d, ground, day)); this.failed = null; this.tries = 0;
+    }).catch((e) => { this.#fetching.delete(key); if ((this.tries = (this.tries ?? 0) + 1) > 6) this.failed = e; }); // the next roam() tries again
+    this.#fetching.set(key, job);
+  }
+  // Builds what has arrived, one step after the other, for about so many milliseconds.
+  build(ms) {
+    const end = performance.now() + ms;
+    while (this.#work.length && performance.now() < end) {
+      const [d, t] = this.#work.map((t) => [this.#distance(t.key, this.#at.x, this.#at.z), t]).reduce((a, b) => (b[0] < a[0] ? b : a)); // the nearest first
+      if (d > this.REACH + 150) { this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); t.dispose(); continue; } // you have moved on
+      if (!t.step()) continue;
+      this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); this.tiles.set(t.key, t); this.group.add(t.group);
+      daylight(t.day, [t.x0, t.z0, t.x1, t.z1], (x, z) => t.lie(x, z), this.drawn ? this.renderer : null);
+      this.backdrop.show(t.key, false); this.trees.userData.settle(t.key); this.#changed();
+    }
+  }
+  #drop(key, t) { this.tiles.delete(key); this.group.remove(t.group); t.dispose(); this.backdrop.show(key, true); this.trees.userData.settle(key); daylight(null, [t.x0, t.z0, t.x1, t.z1], null, this.renderer); this.#changed(); }
+  #changed() { this.version = (this.version ?? 0) + 1; this.fading = [...this.tiles.values()].flatMap((t) => t.fading); this.thinAt = null; }
 
   // Small things far away are not drawn. A group with userData.look(p) picks for itself what to draw from here.
-  thin(p) { for (const o of this.group.children) o.userData.look?.(p); for (const o of this.fading) o.visible = o.boundingSphere.center.distanceTo(p) - o.boundingSphere.radius < o.userData.far; }
+  thin(p) { for (const o of this.group.children) o.userData.look?.(p); for (const o of this.fading ?? []) o.visible = o.boundingSphere.center.distanceTo(p) - o.boundingSphere.radius < o.userData.far; }
 
-  // Where things stand: the ground, or the carriageway, which lies lower (streets.js sets dip).
-  height(x, z) { return this.lie(x, z) + (this.dip?.(x, z) ?? 0); }
-
-  // Same triangles as the drawn ground, so nothing floats or sinks.
+  // Where things stand: the ground, or the carriageway, which lies lower (streets.js sets dip). Without its tile, a place only has a rough height.
+  height(x, z) { const t = this.tileAt(x, z); return t ? t.height(x, z) : this.lie(x, z); }
   lie(x, z) {
-    const { x0, z0, step, cols, rows, cm } = this.t;
-    const u = Math.min(cols - 1.001, Math.max(0, (x - x0) / step)), v = Math.min(rows - 1.001, Math.max(0, (z - z0) / step));
-    const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * cols + i;
-    const p = cm[k], q = cm[k + 1], r = cm[k + cols], s = cm[k + cols + 1];
-    return (a + b <= 1 ? p + a * (q - p) + b * (r - p) : s + (1 - a) * (r - s) + (1 - b) * (q - s)) / 100 - SEA;
+    const t = this.tileAt(x, z); if (t) return t.lie(x, z);
+    const { tile, off, coarse, tiles } = this.city, X = Math.min(this.x1 - .01, Math.max(this.x0, x)), Z = Math.min(this.z1 - .01, Math.max(this.z0, z)), i = Math.floor(X / tile), j = Math.floor((Z - off) / tile), c = tiles[`${i}_${j}`]; if (!c) return 0;
+    const n = tile / coarse + 1, u = (X - i * tile) / coarse, v = (Z - off - j * tile) / coarse, a = Math.min(n - 2, Math.floor(u)), b = Math.min(n - 2, Math.floor(v)), f = u - a, g = v - b, k = b * n + a, h = c.dm;
+    return ((h[k] * (1 - f) + h[k + 1] * f) * (1 - g) + (h[k + n] * (1 - f) + h[k + n + 1] * f) * g) / 10 - SEA;
   }
 
   #horizon({ x0, z0, step, cols, rows, m }) {
-    const pos = [], col = [], index = [], c = new THREE.Color();
+    const pos = [], col = [], index = [], c = new THREE.Color(), ours = (x, z) => this.city.tiles[this.keyAt(x, z)];
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-      const x = x0 + i * step, z = z0 + j * step, h = m[j * cols + i];
-      const inside = x > this.x0 - 10 && x < this.x1 + 10 && z > this.z0 - 10 && z < this.z1 + 10;
-      pos.push(x, h - SEA - (inside ? 40 : 3), z);
+      const x = x0 + i * step, z = z0 + j * step, h = m[j * cols + i], e = step * .9;
+      const inside = ours(x, z) || ours(x - e, z) || ours(x + e, z) || ours(x, z - e) || ours(x, z + e), deep = ours(x, z) && ours(x - e, z) && ours(x + e, z) && ours(x, z - e) && ours(x, z + e);
+      pos.push(x, h - SEA - (deep ? 40 : inside ? 6 : 3), z);
       c.set(h > 130 ? (i * 7 + j * 13) % 3 ? '#5f7c43' : '#6d8a4c' : (i * 5 + j * 3) % 4 ? '#93a36c' : '#a59f80'); col.push(c.r, c.g, c.b);
       if (i < cols - 1 && j < rows - 1) { const k = j * cols + i; index.push(k, k + cols, k + 1, k + 1, k + cols, k + cols + 1); }
     }
@@ -121,12 +129,14 @@ export class World {
       const ox = p.x - w.ax - dx * t, oz = p.z - w.az - dz * t, d = Math.hypot(ox, oz);
       if (d < r && d > 1e-6) out(ox / d, oz / d, r - d);
     });
-    this.trunks.near(p.x, p.z, r + 1, (t) => { const ox = p.x - t.x, oz = p.z - t.z, d = Math.hypot(ox, oz); if (d < r + t.r && d > 1e-6) out(ox / d, oz / d, r + t.r - d); });
+    const round = (t) => { const ox = p.x - t.x, oz = p.z - t.z, d = Math.hypot(ox, oz); if (d < r + t.r && d > 1e-6) out(ox / d, oz / d, r + t.r - d); };
+    this.trunks.near(p.x, p.z, r + 1, round); this.tileAt(p.x, p.z)?.trunks.near(p.x, p.z, r + 1, round);
     if (hit) { const l = Math.hypot(hit.nx, hit.nz) || 1; hit.nx /= l; hit.nz /= l; }
     return hit;
   }
 
-  inside(x, z) { // is this point within a building or a parked car
+  inside(x, z) { // is this point within a building or a parked car, or where there is no city (yet)
+    if (!this.tileAt(x, z)) return true;
     let yes = false;
     this.solids.near(x, z, .01, (rings) => {
       if (yes) return; let odd = false;
@@ -149,7 +159,7 @@ export class World {
 
   // A free spot on the nearest street, looking along it.
   spot(x, z) {
-    let r = null; for (let reach = 30; !r && reach < 800; reach *= 2) r = this.street(x, z, reach, (s) => s.kind !== 3 && s.w >= 3.5);
+    let r = null; for (let reach = 30; !r && reach < 8000; reach *= 2) r = this.street(x, z, reach, (s) => s.kind !== 3 && s.w >= 3.5);
     if (!r) return { x: 0, z: 0, heading: 0 };
     return { x: r.x, z: r.z, heading: Math.atan2(r.s.bx - r.s.ax, r.s.bz - r.s.az), name: r.s.name };
   }

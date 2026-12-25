@@ -144,7 +144,7 @@ def roof_boxes(g):
         i, j, w, h = best[1]; left[j:j + h, i:i + w] = False
         X, Z = x0 + i * s, z0 + j * s; out.append([shapely.affinity.rotate(shapely.Point(p), a, origin=(0, 0), use_radians=True).coords[0] for p in ((X, Z), (X + w * s, Z), (X + w * s, Z + h * s), (X, Z + h * s))])
     return out if left.sum() < .4 * np.count_nonzero(shapely.contains_xy(r, gx, gz)) else []
-buildings, places, solids, stats = [], [], list(survey), dict(measured=0, floors=0, guessed=0, gable=0)
+buildings, around, places, solids, stats = [], [], [], list(survey), dict(measured=0, floors=0, guessed=0, gable=0)
 for r in layer("buildings"):
     here = inside(*r["g"].centroid.coords[0])
     if r["is_underground"] or not wide.contains(r["g"].centroid):
@@ -173,6 +173,7 @@ for r in layer("buildings"):
         b = [pts(ring), round(h, 1), [v for q in gable for v in pts(q)] or 0, use]
         holes = [pts(list(i.coords)[:-1]) for i in g.interiors if shapely.Polygon(i).area > 20]
         if holes: b.append(holes)
+        around.append(b)
         if here: buildings.append(b)
         if kind != "roof": solids.append(g)
     if mark and here:

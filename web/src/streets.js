@@ -1,31 +1,29 @@
-// Everything flat: the ground itself, lawns, paving, water, streets, paths and rails.
+// Everything flat in one tile: the ground itself, lawns, paving, water, streets, paths and rails.
 import * as THREE from 'three';
 import { mesh, SEA } from './pieces.js';
 
 export function ground(world, anisotropy, cut) { // cut: the triangles that surfaces.py has cut around the carriageways
   ['grass', 'water', 'town', 'parking', 'square', 'bed', 'path', 'lane', 'walk', 'zone', 'band_', 'kerb', 'line', 'steel'].forEach((n, i) => Object.assign(world.mats[n], { polygonOffset: true, polygonOffsetFactor: -.25 * i - .5, polygonOffsetUnits: -4 * i - 6 })); world.mats.street.polygonOffset = false; // which one shows where two lie together
-  const c = document.createElement('canvas'); c.width = world.image.width; c.height = world.image.height;
-  c.getContext('2d').drawImage(world.image, 0, 0);
-  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = anisotropy;
-  const material = world.soil = new THREE.MeshStandardMaterial({ map, roughness: 1 }), noise = world.mats.noise;
+  const map = Object.assign(new THREE.Texture(world.image), { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, needsUpdate: true });
+  const wide = world.x1 - world.x0 + 2 * world.rim, blur = (2.4 / wide).toFixed(6), at2 = world.onPicture = (x, z) => [(x - world.x0 + world.rim) / wide, (z - world.z0 + world.rim) / wide]; // the picture shows a little more than the tile
+  const material = world.soil = new THREE.MeshStandardMaterial({ map, roughness: 1, userData: { own: true } }), noise = world.mats.noise;
   material.onBeforeCompile = (p) => { // the picture is coarse close up: ragged edges and fine grain hide it
     p.uniforms.grain = { value: noise }; p.uniforms.lawn = { value: world.mats.grass.map }; p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 at;').replace('#include <begin_vertex>', '#include <begin_vertex>\nat = position.xz;');
-    p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 at; uniform sampler2D grain, lawn;').replace('#include <map_fragment>', `vec3 g1 = texture2D(grain, at / 5.).rgb, g2 = texture2D(grain, at / 61.).rgb; vec2 off = (texture2D(grain, at / 2.3).rg - texture2D(grain, at.yx / 3.1).rg) * vec2(${(2.4 / 3000).toFixed(6)}, ${(2.4 / 2300).toFixed(6)});
+    p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 at; uniform sampler2D grain, lawn;').replace('#include <map_fragment>', `vec3 g1 = texture2D(grain, at / 5.).rgb, g2 = texture2D(grain, at / 61.).rgb; vec2 off = (texture2D(grain, at / 2.3).rg - texture2D(grain, at.yx / 3.1).rg) * ${blur};
       diffuseColor *= texture2D(map, vMapUv + off); float green = smoothstep(1.02, 1.12, diffuseColor.g / diffuseColor.r); vec3 blades = texture2D(lawn, at / 3.7).rgb * 4.6; diffuseColor.rgb *= mix(.62 + .3 * g1, blades * vec3(.98, .72, 1.9) , green * .75) * (.72 + .36 * g2);`);
   };
   const { x0, z0, step, cols, rows, cm } = world.t, N = 50, open = new Set(); let last = 0; for (const v of cut) open.add(last += v); // in squares, so that what is behind you is not drawn
   const at = (i, j) => cm[Math.min(rows - 1, Math.max(0, j)) * cols + Math.min(cols - 1, Math.max(0, i))] / 100;
-  for (let J = 0; J < rows - 1; J += N) for (let I = 0; I < cols - 1; I += N) {
-    const w = Math.min(N, cols - 1 - I), d = Math.min(N, rows - 1 - J), pos = [], nor = [], uv = [], index = [];
+  for (let J = 1; J < rows - 2; J += N) for (let I = 1; I < cols - 2; I += N) { // the outermost points only tell how the slope goes on
+    const w = Math.min(N, cols - 2 - I), d = Math.min(N, rows - 2 - J), pos = [], nor = [], uv = [], index = [];
     for (let j = J; j <= J + d; j++) for (let i = I; i <= I + w; i++) {
       const dx = (at(i - 1, j) - at(i + 1, j)) / 2 / step, dz = (at(i, j - 1) - at(i, j + 1)) / 2 / step, l = Math.hypot(dx, 1, dz);
-      pos.push(x0 + i * step, at(i, j) - SEA, z0 + j * step); nor.push(dx / l, 1 / l, dz / l); uv.push(i / (cols - 1), 1 - j / (rows - 1));
-      if (i < I + w && j < J + d) { const k = (j - J) * (w + 1) + i - I; const t = (j * (cols - 1) + i) * 2; if (!open.has(t)) index.push(k, k + w + 1, k + 1); if (!open.has(t + 1)) index.push(k + 1, k + w + 1, k + w + 2); }
+      pos.push(x0 + i * step, at(i, j) - SEA, z0 + j * step); nor.push(dx / l, 1 / l, dz / l); uv.push(...at2(x0 + i * step, z0 + j * step));
+      if (i < I + w && j < J + d) { const k = (j - J) * (w + 1) + i - I; const t = ((j - 1) * (cols - 3) + i - 1) * 2; if (!open.has(t)) index.push(k, k + w + 1, k + 1); if (!open.has(t + 1)) index.push(k + 1, k + w + 1, k + w + 2); }
     }
     const m = mesh(pos, nor, null, material, index);
     m.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); m.receiveShadow = true; world.group.add(m);
   }
-  world.picture = c;
 }
 
 // How high each surface lies over the ground, how large its picture is, and how far it is drawn. No two of them overlap (tools/world/surfaces.py).
@@ -46,7 +44,7 @@ function* pieces({ n, d }) { // small polygons: corners, then triangles as numbe
 const slope = (world, x, z) => { const a = (world.lie(x - 2.5, z) - world.lie(x + 2.5, z)) / 5, b = (world.lie(x, z - 2.5) - world.lie(x, z + 2.5)) / 5, l = Math.hypot(a, 1, b); return [a / l, 1 / l, b / l]; };
 
 export function areas(world, data) {
-  const { x0, z0, step, cols, rows } = world.t, edge = kerbLine(data.edge), near = edgeFinder(edge), floor = new Map(); // floor: the triangles of what lies lower, by square of 5 m
+  const edge = kerbLine(data.edge), near = edgeFinder(edge), floor = new Map(); // floor: the triangles of what lies lower, by square of 5 m
   world.dip = (x, z) => {
     for (const [a, b, c, la, lb, lc] of floor.get(Math.floor(x / 5) * 4096 + Math.floor(z / 5)) ?? []) {
       const D = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]), u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (z - c[1])) / D, v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (z - c[1])) / D;
@@ -59,7 +57,7 @@ export function areas(world, data) {
     for (const [p, t] of pieces(data[name])) {
       const k = whole ? 0 : Math.floor(p[0][0] / BLOCK) * 4096 + Math.floor(p[0][1] / BLOCK), o = blocks.get(k) ?? blocks.set(k, { p: [], n: [], u: [], i: [] }).get(k), base = o.p.length / 3;
       const up = p.map(([x, z]) => (name === 'drop' ? LOW + (TOP - LOW) * Math.min(1, near(x, z)) : lift));
-      p.forEach(([x, z], c) => { o.p.push(x, world.lie(x, z) + up[c], z); o.n.push(...slope(world, x, z)); o.u.push(...(scale ? [x / scale, z / scale] : [(x - x0) / step / (cols - 1), 1 - (z - z0) / step / (rows - 1)])); });
+      p.forEach(([x, z], c) => { o.p.push(x, world.lie(x, z) + up[c], z); o.n.push(...slope(world, x, z)); o.u.push(...(scale ? [x / scale, z / scale] : world.onPicture(x, z))); });
       for (const c of t) o.i.push(base + c);
       if (name === 'street' || name === 'drop') for (let c = 0; c < t.length; c += 3) {
         const q = [t[c], t[c + 1], t[c + 2]], item = [...q.map((e) => p[e]), ...q.map((e) => up[e])], X = q.map((e) => p[e][0] / 5), Z = q.map((e) => p[e][1] / 5);
@@ -95,9 +93,10 @@ function kerbs(world, edge, flank) { // along the carriageway: a row of setts, t
   const stones = new Map(), rows = new Map(), blank = () => ({ p: [], n: [], u: [], i: [] }), of = (m, x, z) => { const k = Math.floor(x / 160) * 4096 + Math.floor(z / 160); return m.get(k) ?? m.set(k, blank()).get(k); };
   const put = (o, x, y, z, n, u, v) => { o.p.push(x, y, z); o.n.push(...n); o.u.push(u, v); };
   for (const { p, low } of edge) {
-    const c = low.length, side = low.map((_, i) => { const dx = p[i + 1][0] - p[i][0], dz = p[i + 1][1] - p[i][1], l = Math.hypot(dx, dz) || 1; return [dz / l, -dx / l, l]; }); let run = 0, last = null;
+    const c = low.length, open = p[0][0] !== p[c][0] || p[0][1] !== p[c][1], side = low.map((_, i) => { const dx = p[i + 1][0] - p[i][0], dz = p[i + 1][1] - p[i][1], l = Math.hypot(dx, dz) || 1; return [dz / l, -dx / l, l]; }); let run = 0, last = null;
     const row = (i, s, down, o, g) => { // the cross-section at a corner
-      const a = side[(i + c - 1) % c], b = side[i % c], mx = a[0] + b[0], mz = a[1] + b[1], l = Math.hypot(mx, mz) || 1, k = 1 / Math.max(.5, (mx * b[0] + mz * b[1]) / l), nx = mx / l * k, nz = mz / l * k, [x, z] = p[i], y = world.lie(x, z), h = down ? LOW + .003 : TOP + .006, up = slope(world, x, z);
+      const a = side[open ? Math.max(0, i - 1) : (i + c - 1) % c], b = side[open ? Math.min(c - 1, i) : i % c], // an open line ends where the next tile goes on
+        mx = a[0] + b[0], mz = a[1] + b[1], l = Math.hypot(mx, mz) || 1, k = 1 / Math.max(.5, (mx * b[0] + mz * b[1]) / l), nx = mx / l * k, nz = mz / l * k, [x, z] = p[i], y = world.lie(x, z), h = down ? LOW + .003 : TOP + .006, up = slope(world, x, z);
       put(o, x, y - .08, z, [-nx / k, 0, -nz / k], run / 4, 0); put(o, x, y + h, z, [-nx / k, 0, -nz / k], run / 4, .55);
       put(o, x, y + h, z, up, run / 4, .55); put(o, x + nx * .14, y + h + (down ? .012 : 0), z + nz * .14, up, run / 4, 1);
       put(g, x - nx * .3, y + ROAD + .004, z - nz * .3, up, run / 1.1, 0); put(g, x, y + ROAD + .008, z, up, run / 1.1, .3 / 1.1);
@@ -152,15 +151,6 @@ function dashes(world, o, pts) { // the broken line down the middle of a main ro
 
 export function roads(world, { roads: list, rails }) {
   const steel = { p: [], i: [] }, paint = { p: [], i: [] };
-  world.names = new Map();
-  for (const r of list) {
-    const [q, w, kind, name] = r, pts = q.map((v) => v / 10);
-    for (let i = 0; i + 3 < pts.length; i += 2) {
-      const s = { ax: pts[i], az: pts[i + 1], bx: pts[i + 2], bz: pts[i + 3], w, kind, name };
-      world.streets.add(s.ax, s.az, s.bx, s.bz, s);
-      if (name) { const l = world.names.get(name) ?? []; l.push(s); world.names.set(name, l); }
-    }
-  }
   for (const [q, w, kind] of list) if (kind === 0 && w > 6.5) dashes(world, paint, q.map((v) => v / 10));
   for (const q of rails) {
     const pts = q.map((v) => v / 10);
@@ -170,6 +160,7 @@ export function roads(world, { roads: list, rails }) {
     }
   }
   for (const [o, name, scale] of [[steel, 'steel', 1], [paint, 'line', 1]]) {
+    if (!o.i.length) continue;
     const n = [], u = []; for (let i = 0; i < o.p.length; i += 3) { n.push(0, 1, 0); u.push(o.p[i] / scale, o.p[i + 2] / scale); }
     const m = mesh(o.p, n, null, world.mats[name], o.i); m.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); m.receiveShadow = true; world.group.add(m);
   }

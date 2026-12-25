@@ -29,9 +29,10 @@ export const bins = (size = 250) => { // triangles sorted by material and patch 
   };
 };
 
-export function houses(world, list, mats, looks, seen = {}) { // seen: roof colours known from the air
+export function houses(world, list, mats, looks, seen = {}, from = 0, to = Infinity) { // seen: roof colours known from the air; from, to: which of the list
   const bin = bins(), A = new THREE.Color(), B = new THREE.Color(), C = new THREE.Color(), white = new THREE.Color('#fff');
-  list.forEach(([use, ox, oz, oy, spots, walls, roofs, floors, toned, mark], id) => {
+  list.slice(from, to).forEach(([use, ox, oz, oy, spots, walls, roofs, floors, toned, mark], n) => {
+    const id = from + n;
     const tone = toned % 1000, age = AGES[Math.floor(toned / 1000)] ?? AGES[3];
     const rnd = (k) => { const s = Math.sin(tone * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); }, pick = (l, k) => l[Math.floor(rnd(k) * l.length)];
     const P = []; for (let i = 0; i < spots.length; i += 3) P.push([(ox + spots[i]) / 10, (oy + spots[i + 2]) / 10 - SEA, (oz + spots[i + 1]) / 10]); // x, height, z
@@ -94,6 +95,7 @@ export function houses(world, list, mats, looks, seen = {}) { // seen: roof colo
     if ((use === 0 || use === 3) && !look && top - ground > 4.5) extras({ bin, hx, hz, period: Math.floor(toned / 1000), rnd, skin: wall, wall: A, roof: { name: slate ? 'slates' : 'tiles', colour: C }, roofs: slopes, sides, door, ground, storeys: Math.max(0, ...sides.map((s) => s.storeys)) });
     if (look?.details) look.details({ bin, sides, hx, hz, base, ground, white, world });
   });
-  if (looks) mats.boards = new THREE.MeshStandardMaterial({ map: Object.assign(new THREE.CanvasTexture(signboard().canvas), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }), roughness: .7, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+  if (looks) mats.boards ??= new THREE.MeshStandardMaterial({ map: Object.assign(new THREE.CanvasTexture(signboard().canvas), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }), roughness: .7, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, userData: { shared: true } });
+  if (looks && list.some((h) => h[9])) mats.boards.map.needsUpdate = true; // new names may have been painted on the sheet
   return bin.meshes(mats);
 }

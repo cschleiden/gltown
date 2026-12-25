@@ -21,7 +21,7 @@ with rasterio.open(SRC / "canopy.tif") as f:  # tree tops: the highest points of
     window = from_bounds(w, s, e, n, f.transform).round_offsets().round_lengths(); shift = f.window_transform(window)
     top = f.read(1, window=window, boundless=True, fill_value=0).astype(np.float32); top[top > 45] = 0; soft_top = gaussian_filter(top, 1); peak = (maximum_filter(soft_top, 5) == soft_top) & (soft_top > 2.5)
     row, col = np.nonzero(peak); mx, my = rasterio.transform.xy(shift, row, col); e, n = Transformer.from_crs(3857, 25832, always_xy=True).transform(mx, my); cell = f.res[0] * .63  # metres on the ground at 51 degrees north
-tx, tz, th = np.asarray(e) - E0, N0 - np.asarray(n), top[row, col]; order = np.argsort(-th, kind="stable"); found = cKDTree(np.c_[tx, tz]); gone = np.zeros(len(tx), bool); trees = []
+tx, tz, th = np.asarray(e) - E0, N0 - np.asarray(n), top[row, col]; order = np.argsort(-th, kind="stable"); found = cKDTree(np.c_[tx, tz]); gone = np.zeros(len(tx), bool); trees, crowns = [], []
 
 def reach(r, c, h):  # crown radius: how far the canopy goes on before it drops to half the height or rises towards the next tree
     out = []
@@ -40,7 +40,8 @@ for q in order:
     if gone[q]: continue
     for o in found.query_ball_point((tx[q], tz[q]), 2.2 + .16 * th[q]): gone[o] = True
     x, z = tx[q], tz[q]
-    if inside(x, z) and free[int(z - Z0), int(x - X0)]: trees.append((float(x), float(z), float(th[q]), reach(row[q], col[q], soft_top[row[q], col[q]])))
+    if not inside(x, z): crowns.append((x, z, th[q], .25 * th[q])); continue  # a neighbour, only for its shade
+    if free[int(z - Z0), int(x - X0)]: trees.append((float(x), float(z), float(th[q]), reach(row[q], col[q], soft_top[row[q], col[q]])))
 rnd.shuffle(trees)
 taken = shapely.STRtree([shapely.Point(x, z) for x, z, *_ in cars])
 trees = [t for t in trees if not len(taken.query(shapely.Point(t[:2]).buffer(2.6)))]
@@ -86,4 +87,5 @@ for x, z, h, r in trees:
     if len(near): r = min(r, max(.13 * h, near[0] + .4))  # crowns are cut back at houses
     out += [round(x * 10), round(z * 10), round(h * 10), species(x, z, h), round(r * 10)]
 print("trees", len(out) // 5, "by species", np.bincount(out[3::5]).tolist(), "radius to height", round(float(np.median(np.array(out[4::5]) / np.array(out[2::5]))), 2))
+crowns += [(out[i] / 10, out[i + 1] / 10, out[i + 2] / 10, out[i + 4] / 10) for i in range(0, len(out), 5)]
 planted = out  # goes to the city file: x, z, height, species, radius; lengths in decimetres

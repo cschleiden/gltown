@@ -12,7 +12,7 @@ KEEP = base.OUT.parent.parent / "build"  # what each tile tells the whole city, 
 def build(t):
     key = f"{t[0]}_{t[1]}"; log = open(KEEP / f"{key}.log", "w"); sys.stdout = sys.stderr = log; os.dup2(log.fileno(), 1); os.dup2(log.fileno(), 2)
     start = time.time(); base.use_tile(*t)
-    from world import terrain, buildings, roads, ground, shops, props, trees  # noqa: F401, in this order
+    from world import terrain, buildings, roads, ground, shops, props, trees, light  # noqa: F401, in this order
     far.tile()
     (base.OUT / "tiles" / f"{key}.json").write_text(pack(base.near)); (KEEP / f"{key}.json").write_text(json.dumps(base.far)); print("done in", round(time.time() - start), "s")
 
@@ -30,4 +30,6 @@ if __name__ == "__main__":
             if p.exitcode: failed.append(t); print("tile", t, "FAILED, see build/%d_%d.log" % t)
     if failed: sys.exit(1)
     far.city(KEEP, pack); sizes = [p.stat().st_size for p in (base.OUT / "tiles").glob("*.json")]
+    web = base.OUT.parent; start = [base.OUT / "tiles" / f"{i}_{j}.json" for i in (-1, 0) for j in (-1, 0)]  # what is fetched before the first picture, for the loading bar
+    (base.OUT / "size.json").write_text(str(sum(f.stat().st_size for f in [base.OUT / "city.json", base.OUT / "city.webp", *start, *(web / "textures").glob("*.webp"), web / "trees/leaves.webp", web / "sky/sky.webp"] if f.exists())))
     print(len(wanted), "tiles built;", len(sizes), "in all,", sum(sizes) // 1024, "KB, the largest", max(sizes) // 1024, "KB")
