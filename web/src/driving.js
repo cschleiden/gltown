@@ -32,8 +32,8 @@ export class Driving {
       grip: (x, z) => { if (Math.abs(x - road.x) + Math.abs(z - road.z) > .5) { const s = w.street(x, z, 12); Object.assign(road, { x, z, now: s && s.d < 3 ? [1, 0] : [.78, .22] }); } return road.now; }, // off the street it is grass or gravel, as far as the map tells
       hits: (car) => {
         const r = Math.hypot(car.spec.length, car.spec.width) / 2 + 2.5;
-        if (Math.hypot(car.x - cache.x, car.z - cache.z) > 2 || cache.version !== w.version) { Object.assign(cache, { x: car.x, z: car.z, version: w.version, walls: [], rounds: [] }); w.walls.near(car.x, car.z, r, (i) => cache.walls.push(i)); const add = (i) => cache.rounds.push(i); w.trunks.near(car.x, car.z, r, add); w.tileAt(car.x, car.z)?.trunks.near(car.x, car.z, r, add); }
-        const deep = w.levels.under(car); return touches(car, cache.walls.filter((i) => i.top > car.y + .25 && w.meets(i, car.y, 1.5, deep)), deep ? [] : cache.rounds);
+        if (Math.hypot(car.x - cache.x, car.z - cache.z) > 2 || cache.version !== w.version) { Object.assign(cache, { x: car.x, z: car.z, version: w.version, walls: [], rounds: [] }); w.walls.near(car.x, car.z, r, (i) => { if (!i.moving) cache.walls.push(i); }); const add = (i) => cache.rounds.push(i); w.trunks.near(car.x, car.z, r, add); w.tileAt(car.x, car.z)?.trunks.near(car.x, car.z, r, add); }
+        const deep = w.levels.under(car), walls = [...cache.walls]; w.traffic?.walls.near(car.x, car.z, r, (i) => walls.push(i)); return touches(car, walls.filter((i) => i.top > car.y + .25 && w.meets(i, car.y, 1.5, deep)), deep ? [] : cache.rounds);
       },
       free: (x, z) => !w.inside(x, z, this.car?.y),
     };

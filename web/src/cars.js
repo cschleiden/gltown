@@ -11,14 +11,25 @@ const FAR = [16, 55, 420]; // metres up to which each level of detail is used
 
 // What the finish number of a corner means: dull, paint, glass, metal, lamp. x is roughness, y is metalness. 8 is added where the corner rolls with its wheel, 16 where it only steers with it.
 const FINISH = 'const vec2 FINISH[5] = vec2[5](vec2(.72, 0.), vec2(.24, .12), vec2(.05, .25), vec2(.32, .75), vec2(.12, .1));';
-export function skin(stop) { // stop: { value }, how bright the brake lights are, for a car of its own
-  const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: !!stop }); m.customProgramCacheKey = () => `car${!!stop}`;
+export function skin(stop, state) { // stop: { value }, how bright the brake lights are, for a car of its own; state: a picture of numbers for cars that move (see movers)
+  const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: !!stop }); m.customProgramCacheKey = () => `car${!!stop}${!!state}`;
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 look; flat varying int vFinish;')
       .replace('#include <color_vertex>', '#include <color_vertex>\nvFinish = int(look.a + .5) & 7; vec3 own = pow(look.rgb / 255., vec3(2.2)); vColor.rgb = vFinish == 1 ? vColor.rgb * own : own;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nflat varying int vFinish; ${FINISH}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = FINISH[vFinish].x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = FINISH[vFinish].y;');
     if (stop) { s.uniforms.stop = stop; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBack;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBack = step(position.z, -1.);'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float stop; varying float vBack;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vFinish == 4 && vColor.r > vColor.g * 2.2) totalEmissiveRadiance += vec3(3.2, .12, .06) * stop * vBack;'); }
+    if (state) { // wheels that roll and steer, brake lights and blinkers
+      s.uniforms.state = { value: state };
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform highp sampler2D state; varying vec3 vSpot; flat varying vec2 vLamps;')
+        .replace('#include <batching_vertex>', `#include <batching_vertex>
+          int own_ = int(getIndirectIndex(gl_DrawID)); vec4 hub = texelFetch(state, ivec2(0, own_), 0), roll = texelFetch(state, ivec2(1, own_), 0); vSpot = position; vLamps = roll.zw;
+          bool ahead_ = position.z > 0.; vec3 axle = vec3(0., hub.z, ahead_ ? hub.x : hub.y); int mark = int(look.a + .5) >> 3; bool wheel = mark > 0;
+          float cs = cos(roll.x), sn = sin(roll.x), ct = cos(roll.y), st = sin(roll.y); mat3 spin_ = mark == 1 ? mat3(1., 0., 0., 0., cs, sn, 0., -sn, cs) : mat3(1.); if (ahead_) { spin_ = mat3(ct, 0., -st, 0., 1., 0., st, 0., ct) * spin_; axle.x = sign(position.x) * (hub.w + .1); }`)
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nif (wheel) objectNormal = spin_ * objectNormal;').replace('#include <begin_vertex>', '#include <begin_vertex>\nif (wheel) transformed = spin_ * (position - axle) + axle;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot; flat varying vec2 vLamps;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (vFinish == 4) { if (vSpot.z < -1. && vColor.r > vColor.g * 2.2) totalEmissiveRadiance += vec3(3.2, .12, .06) * vLamps.x; if (vLamps.y * vSpot.x > .45 && abs(vSpot.z) > 1.) totalEmissiveRadiance += vec3(3., 1.1, .05); }`);
+    }
   };
   return m;
 }
@@ -99,6 +110,21 @@ export function fleet(few) {
       return best;
     },
     model: (c) => made.models[c.model],
+
+    // Cars that drive by themselves (traffic.js): the same shapes as the parked ones, drawn as one batch of their own.
+    async movers(most) {
+      await group.userData.ready; if (!made) return null; const { fleet, models, signs } = made, state = new THREE.DataTexture(new Float32Array(8 * most), 2, most, THREE.RGBAFormat, THREE.FloatType), num = state.image.data;
+      const moving = new THREE.BatchedMesh(most, 1, 1, skin(null, state)); Object.assign(moving, { geometry: fleet.geometry, _geometryInfo: fleet._geometryInfo, _geometryCount: fleet._geometryCount, _geometryInitialized: true, sortObjects: false, frustumCulled: false, perObjectFrustumCulled: false, castShadow: true, receiveShadow: true }); // the corners are there already
+      const sign = signs.geometry.clone(), cells = new Float32Array(most * 4), tags = new THREE.InstancedMesh(sign, signs.material, most * 2), own = new THREE.Group(), used = new Map(); sign.setAttribute('cell', new THREE.InstancedBufferAttribute(cells, 2)); tags.frustumCulled = false; tags.receiveShadow = true; for (let i = 0; i < most * 2; i++) tags.setMatrixAt(i, nowhere); own.add(moving, tags); own.visible = false; // without a first car the drawing program would lack the colours
+      const shapes = models.map((m, k) => ({ k, share: m.share, long: m.size[2], wide: m.size[0] * .46, high: m.size[1], front: m.wheels.front, rear: m.wheels.rear, radius: m.wheels.radius, track: m.wheels.track, inside: m.wheels.inside })), sum = shapes.reduce((s, m) => s + m.share, 0);
+      return {
+        group: own, shapes, pick() { let r = Math.random() * sum; return shapes.find((m) => (r -= m.share) < 0) ?? shapes[0]; },
+        take(m) { const i = moving.addInstance(fleet.levels[m.k][2]), c = { own: Math.floor(Math.random() * 9999), model: m.k }; moving.setColorAt(i, looks(c)); used.set(i, m); num.set([m.front, m.rear, m.radius, m.inside], i * 8); for (const e of [0, 1]) cells.set(number(c), (i * 2 + e) * 2); sign.attributes.cell.needsUpdate = true; return i; },
+        free(i) { moving.deleteInstance(i); used.delete(i); for (const e of [0, 1]) tags.setMatrixAt(i * 2 + e, nowhere); },
+        put({ i, spin, steer, brake, blink }, x, y, z, heading, pitch, roll) { o.position.set(x, y, z); o.rotation.set(pitch, heading, roll, 'YXZ'); o.updateMatrix(); moving.setMatrixAt(i, o.matrix); num.set([spin % (Math.PI * 2), steer, brake, blink], i * 8 + 4); const { plates } = models[used.get(i).k]; for (const e of [0, 1]) if (plates[e]) tags.setMatrixAt(i * 2 + e, plate(plates[e], e, local).premultiply(o.matrix)); },
+        step(eye, now) { const lit = now * 1.4 % 1 < .5, near = few ? .5 : 1; for (const [i, m] of used) { if (!lit) num[i * 8 + 7] = 0; moving.getMatrixAt(i, local); const d = Math.hypot(local.elements[12] - eye.x, local.elements[14] - eye.z) / near; moving.setGeometryIdAt(i, fleet.levels[m.k][d < FAR[0] ? 0 : d < FAR[1] ? 1 : 2]); } state.needsUpdate = tags.instanceMatrix.needsUpdate = true; own.visible = used.size > 0; },
+      };
+    },
     take(c) { // out of the parked ones; returns what is needed to draw it by itself
       edit(c, 'drop'); clear(c); drawn(); standing.get(c.tile).delete(c); taken.add(c.name);
       const m = made.models[c.model], sign = new THREE.PlaneGeometry(.52, .112), cells = new Float32Array(8); for (let i = 0; i < 4; i++) cells.set(number(c), i * 2); sign.setAttribute('cell', new THREE.BufferAttribute(cells, 2));

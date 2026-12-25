@@ -11,6 +11,7 @@ export function furniture(world, p, mats, data, few) {
   const slope = (x, z) => new THREE.Vector3(world.height(x - .4, z) - world.height(x + .4, z), .8, world.height(x, z - .4) - world.height(x, z + .4)).normalize();
   const items = rows(data.items, 4).map(([k, x, z, a]) => { const n = data.things[k], flat = FLAT.has(n); x = m(x); z = m(z); a = m(a); return [n, x, top(x, z) + (flat ? .012 : 0), z, a, flat || n.startsWith('bike') ? slope(x, z) : null]; });
   const signals = new Signals(world, data.lamps); items.push(...signals.items); if (signals.mesh) { group.add(signals.mesh); group.userData.signals = signals; }
+  group.userData.stops = items.filter(([n]) => n === 'busstop').map(([, x, , z, a]) => ({ x, z, a }));
   for (const [n, x, y, z, a] of items) {
     const block = THINGS[n][2]; if (!block) continue; if (typeof block === 'number') { world.trunk(x, z, block); continue; }
     const [w, d, h] = block, s = Math.sin(a), k = Math.cos(a), q = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([f, c]) => [x + s * f * d / 2 + k * c * w / 2, z + k * f * d / 2 - s * c * w / 2]); q.forEach((e, i) => world.wall(e, q[(i + 1) % 4], y + h)); world.solid([q]);

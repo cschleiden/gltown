@@ -12,6 +12,7 @@ import { meadow } from './lawn.js';
 import { Trains } from './trains.js';
 import { daylight } from './daylight.js';
 import { Levels } from './levels.js';
+import { half, release } from './thrift.js';
 import { mesh, SEA } from './pieces.js';
 export { SEA };
 
@@ -30,8 +31,8 @@ const picture = (blob, how) => createImageBitmap(blob, { colorSpaceConversion: '
 export async function loadCity(progress) {
   const total = Number(await (await fetch('./data/size.json')).text()); let got = 0; // written by tools/build_world.py
   const bytes = (n) => { got += n; progress(Math.min(1, got / total)); };
-  const scan = async (name, url) => [name, await picture(await load(url, bytes), UP)];
-  const [city, sheet, sky, ...scans] = await Promise.all([load('./data/city.json', bytes).then(unpack), load('./data/city.webp', bytes).then((b) => picture(b)), scan('sky', './sky/sky.webp'), scan('leaves', './trees/leaves.webp'), ...SURFACES.flatMap((n) => (n === 'litter' ? [n] : [n, `${n}-n`])).map((n) => scan(n, `./textures/${n}.webp`))]);
+  const scan = async (name, url) => [name, await load(url, bytes).then(async (b) => picture(b, { ...UP, ...await half(b) }))];
+  const [city, sheet, sky, ...scans] = await Promise.all([load('./data/city.json', bytes).then(unpack), load('./data/city.webp', bytes).then(async (b) => picture(b, await half(b))), scan('sky', './sky/sky.webp'), scan('leaves', './trees/leaves.webp'), ...SURFACES.flatMap((n) => (n === 'litter' ? [n] : [n, `${n}-n`])).map((n) => scan(n, `./textures/${n}.webp`))]);
   return { city, sheet, sky: sky[1], scans: Object.fromEntries(scans), bytes };
 }
 
@@ -54,7 +55,7 @@ export class World {
   // Tiles
   keyAt(x, z) { return `${Math.floor(x / this.city.tile)}_${Math.floor((z - this.city.off) / this.city.tile)}`; }
   tileAt(x, z) { return this.tiles.get(this.keyAt(x, z)); }
-  #all(what) { return { near: (x, z, r, visit) => { for (const t of this.tiles.values()) if (x + r > t.x0 - 60 && x - r < t.x1 + 60 && z + r > t.z0 - 60 && z - r < t.z1 + 60) t[what].near(x, z, r, visit); this.cars[what].near(x, z, r, visit); this.trains[what].near(x, z, r, visit); } }; } // houses reach over the edge of their tile
+  #all(what) { return { near: (x, z, r, visit) => { for (const t of this.tiles.values()) if (x + r > t.x0 - 60 && x - r < t.x1 + 60 && z + r > t.z0 - 60 && z - r < t.z1 + 60) t[what].near(x, z, r, visit); this.cars[what].near(x, z, r, visit); this.trains[what].near(x, z, r, visit); if (what === 'walls') this.traffic?.walls.near(x, z, r, visit); } }; } // houses reach over the edge of their tile
   #distance(key, x, z) { const [i, j] = key.split('_').map(Number), s = this.city.tile, a = i * s, b = j * s + this.city.off; return Math.hypot(Math.max(a - x, 0, x - a - s), Math.max(b - z, 0, z - b - s)); }
   #wanted(x, z, reach) { return Object.keys(this.city.tiles).map((k) => [this.#distance(k, x, z), k]).filter(([d]) => d < reach).sort((a, b) => a[0] - b[0]).map(([, k]) => k); }
 
@@ -82,7 +83,7 @@ export class World {
       const [d, t] = this.#work.map((t) => [this.#distance(t.key, this.#at.x, this.#at.z), t]).reduce((a, b) => (b[0] < a[0] ? b : a)); // the nearest first
       if (d > this.REACH + 150) { this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); t.dispose(); continue; } // you have moved on
       if (!t.step()) continue;
-      this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); this.tiles.set(t.key, t); this.group.add(t.group);
+      this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); this.tiles.set(t.key, t); this.group.add(t.group); release(t.group);
       daylight(t.day, [t.x0, t.z0, t.x1, t.z1], (x, z) => t.lie(x, z), this.drawn ? this.renderer : null);
       this.backdrop.show(t.key, false); this.trees.userData.settle(t.key); this.#changed();
     }
@@ -163,7 +164,7 @@ export class World {
   clear(a, b) {
     let best = 1; const deep = this.levels.under(a), mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, dx = b.x - a.x, dz = b.z - a.z;
     this.walls.near(mx, mz, Math.hypot(dx, dz) / 2 + 1, (w) => {
-      if (deep && w.foot === undefined) return; const ex = w.bx - w.ax, ez = w.bz - w.az, den = dx * ez - dz * ex; if (Math.abs(den) < 1e-9) return;
+      if (w.moving || deep && w.foot === undefined) return; const ex = w.bx - w.ax, ez = w.bz - w.az, den = dx * ez - dz * ex; if (Math.abs(den) < 1e-9) return;
       const t = ((w.ax - a.x) * ez - (w.az - a.z) * ex) / den, u = ((w.ax - a.x) * dz - (w.az - a.z) * dx) / den;
       if (t > 0 && t < best && u >= 0 && u <= 1 && a.y + (b.y - a.y) * t < w.top && !(a.y + (b.y - a.y) * t < w.foot)) best = t;
     });
