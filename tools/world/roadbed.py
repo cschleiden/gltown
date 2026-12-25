@@ -63,12 +63,13 @@ def banks(shape):
 
 
 def lay():
-    from .levels import EDITS, GROUND, LEVELS
+    from .levels import EDITS, GROUND, LEVELS, along
     from .relief import heights
     roads = [w for w in GROUND if w.kind in (0, 2) and w.w >= 2.5 and w.line.length > 1]; tree = shapely.STRtree([w.line for w in roads]); rails = [w.line for w in GROUND if w.kind == "rail"]; tracks = shapely.STRtree(rails)
     ramps = [l for v in LEVELS if v.sort == "tunnel" for l in v.lines if l.role == "ramp"]
     fixed = shapely.union_all([l.way.line.buffer(l.way.half + 1) for l in ramps]); shapely.prepare(fixed)  # the open cuttings before tunnels have walls of their own
     free = shapely.union_all([l.way.line.buffer(45) for v in LEVELS for l in v.lines]).difference(fixed); shapely.prepare(free)
+    ends = [(l, l.way.line.buffer(l.way.half + .8)) for v in LEVELS if v.sort != "tunnel" for l in v.lines if l.role == "ramp" and l.way.kind in (0, 2) and l.way.w >= 3.5]
     edits = [k for k in EDITS if not shapely.contains_xy(free, k[0] * STEP, k[1] * STEP)]; M, NEW, MOVED = 40, {}, []
     for t in base.tiles_of():
         X, Z = t[0] * base.TILE, t[1] * base.TILE + base.OFF; x0, x1, z0, z1 = X - M, X + base.TILE + M, Z - M, Z + base.TILE + M; around = shapely.box(x0, z0, x1, z1)
@@ -86,7 +87,12 @@ def lay():
         for walk in (0, 1):  # with sidewalks: 2 m and a little for the triangle at its edge
             k = shapely.contains_xy(shapely.union_all([w.line.buffer(w.w / 2 + .5) for w in near if bool(w.side) == bool(walk)]), gx, gz); on |= k; side[k] = 2.4 if walk else .6
         if not on.any(): continue
-        bed = even(np.where(hold, plain, heights(16, "terrain-nrw", xs, zs, 1)), on, hold); far, (a, b) = distance_transform_edt(~on, return_indices=True); s = np.clip((far * CELL - side[a, b]) / OUT, 0, 1); s = s * s * (3 - 2 * s)
+        source = np.where(hold, plain, heights(16, "terrain-nrw", xs, zs, 1)); firm = hold.copy()
+        for l, shape in ends:  # where a street leaves the ground for a bridge it is as high as the bridge starts, and lower under it
+            if not shape.intersects(around): continue
+            k = shapely.contains_xy(shape, gx, gz) & ~hold; s = shapely.line_locate_point(l.way.line, shapely.points(gx[k], gz[k])); y = np.interp(s, along(l.p), l.y - .5 * l.own); near_ = np.abs(y - plain[k]) < 1.5
+            at = np.nonzero(k); at = (at[0][near_], at[1][near_]); source[at] = y[near_]; firm[at] = on[at] = True; side[at] = .6
+        bed = even(source, on, firm); far, (a, b) = distance_transform_edt(~on, return_indices=True); s = np.clip((far * CELL - side[a, b]) / OUT, 0, 1); s = s * s * (3 - 2 * s)
         y = bed[a, b] * (1 - s) + plain * s
         rest = hold | (far * CELL < 1.4) | (s >= 1)  # the corners of all triangles that touch the street stay level with it
         for _ in range(SOFT): q = np.pad(y, 1, mode="edge"); y = np.where(rest, y, (q[:-2, 1:-1] + q[2:, 1:-1] + q[1:-1, :-2] + q[1:-1, 2:]) * .2 + y * .2)  # between two streets a bank instead of a jagged step
