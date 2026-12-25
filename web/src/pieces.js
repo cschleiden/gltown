@@ -1,0 +1,17 @@
+// Small coloured pieces, and drawing many copies of a thing at little cost.
+import * as THREE from 'three';
+
+export const CELLS = 220;
+export function spread(group, world, items, parts, place) { // one instanced mesh per part and patch of the city, so that what is behind you costs nothing
+  const cells = new Map(); items.forEach((it, i) => { const k = `${Math.floor(it[0] / CELLS)},${Math.floor(it[1] / CELLS)}`; (cells.get(k) ?? cells.set(k, []).get(k)).push([it, i]); });
+  const o = new THREE.Object3D();
+  for (const l of cells.values()) for (const [geo, mat, { shadow = true, color, far = 9999 } = {}] of parts) {
+    const m = new THREE.InstancedMesh(geo, mat, l.length); l.forEach(([it, i], k) => { o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); place(o, it, i); o.updateMatrix(); m.setMatrixAt(k, o.matrix); if (color) m.setColorAt(k, color(it, i)); });
+    m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); m.userData.far = far; group.add(m);
+  }
+}
+export const tint = (geo, hex) => { const c = new THREE.Color(hex), n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo; };
+export const box = (sx, sy, sz, x, y, z, hex) => tint(new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z), hex);
+export const rod = (r0, r1, h, x, y, z, hex, n = 8) => tint(new THREE.CylinderGeometry(r1, r0, h, n).translate(x, y + h / 2, z), hex);
+
+export const triples = (l, n) => { const o = []; for (let i = 0; i < l.length; i += n) o.push(l.slice(i, i + n).map((v) => v / 100)); return o; }; // a flat list of centimetres as points in metres

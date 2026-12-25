@@ -1,0 +1,54 @@
+# Bergisch Gladbach, walkable city centre
+
+`web/` is the game: plain modules, no build step. Serve it with any file server and open index.html.
+`tools/` makes `web/data/` from open map data:
+
+    pip install pyarrow shapely pyproj scipy pillow mapbox_earcut scikit-learn pmtiles rasterio
+    python tools/fetch_overture.py theme=base/type=water DATA/overture-city-centre/water.parquet   # also land, land_use, infra (type=infrastructure), buildings (theme=buildings/type=building), segments (theme=transportation/type=segment)
+    python tools/fetch_terrain.py DATA/terrain-nrw
+    bash tools/fetch_horizon.sh DATA/terrain-tiles
+    python tools/fetch_canopy.py DATA/canopy.tif   # tree heights
+    python tools/pack_lod2.py DATA/lod2.json.gz TILES/*.gml   # NRW LoD2 buildings; the NRW server only answers from Germany
+    python tools/fetch_census.py DATA/census-age.json
+    python -W ignore tools/build_world.py DATA web/data   # about a minute; again after a change to world/, facades/ or textures/
+
+`tests/`: `npm i` there once, then `tests/all.sh PORT OUTDIR` runs everything side by side in about a minute. `walk` checks that walls hold, `ground` that streets lie on the ground, `people` that nobody stands in a house, `shots` saves views on a computer and a phone, `views.mjs` a picture from any point.
+`parked/` holds the drivable car, set aside for now.
+
+The ground is the NRW 1 m survey, cut to a 5 m grid. Houses are the NRW LoD2 building model: surveyed walls and roofs. Tree places and heights come from the Meta/WRI canopy height map. The few buildings that only the map has get heights estimated from similar buildings nearby (0.9 m average error against buildings with a known height).
+
+Made up, not mapped: façades, roof and wall colours, tree species, hedges, street lamps and cars along the kerb.
+
+## Surfaces and photographed houses
+
+- `tools/fetch_materials.py` downloads the scanned surfaces (Poly Haven, CC0) into `web/textures/`.
+- `facades/*.json` holds the fronts of single houses, by address: colours, windows, shop windows, signs. Add an entry and run `build_world.py`; `web/src/photographed.js` draws it.
+- Shops: `build_world.py` reads the Overture places (`theme=places/type=place`) and gives each shop a stretch of wall that faces a street. `web/src/shops.js` draws sign, window and room by kind.
+- People: `tools/pack_people.mjs`, then `tools/pack_people.py`, turn a checkout of Microsoft-Rocketbox into `web/people/`.
+- Building periods: `tools/fetch_census.py` gets the 2022 census (100 m squares, share of houses by year built) for the whole city; `world/buildings.py` picks a period for each house and `AGES` in `web/src/houses.js` says what a period looks like.
+- Roof colours: `DATA/roofs.json`, `{survey id of the building: "#rrggbb"}`, is used where it exists.
+
+## Working on several things at once
+
+The repository is `/mnt/project-files/bgl-game.git`. Raw data, not in the repository, is in `/mnt/project-files/data`.
+
+    git clone /mnt/project-files/bgl-game.git ~/game && cd ~/game && git switch -c PIECE
+    python -W ignore tools/build_world.py /mnt/project-files/data web/data
+
+Each piece changes its own files only:
+
+| Piece (branch) | Files |
+|---|---|
+| `buildings` | `web/src/houses.js`, `buildings.js`, `shops.js`, `landmarks.js`, `materials/buildings.js`, `tools/world/buildings.py`, `shops.py` |
+| `cars` | `web/src/cars.js`, `web/cars/`, `tools/pack_cars.*`, `tools/world/props.py` |
+| `trees` | `web/src/trees.js`, `materials/plants.js`, `web/trees/`, `tools/world/trees.py`, `tools/fetch_canopy.py` |
+| `ground` | `materials/ground.js`, `tools/world/ground.py`, `tools/fetch_aerial.*`, `DATA/roofs.json` |
+| `facades` | `facades/*.json`, `web/src/photographed.js` |
+| `main` | everything else: `world.js`, `main.js`, `pieces.js`, `materials/kit.js`, `textures.js`, `index.html`, `world/base.py`, `README.md`, merging, the preview |
+
+- Need a change in a shared file? Make it small, in a commit of its own, and say so when you hand over.
+- New credits go into `CREDITS-PIECE.md` (source, link, licence); `main` moves them to `index.html`.
+- `random` is shared: in `tools/world/` use your own `random.Random(n)`, so that other pieces' output stays the same.
+- Before handing over: `git fetch && git rebase origin/main`, build, `tests/all.sh`, push your branch. Only `main`'s keeper pushes to `main` and updates the preview.
+- Keep it repeatable for the whole city: no step that places things by hand unless it is an entry in a data file.
+- Budget: about 1,300 draw calls and 2.3 million triangles in the heaviest view, 14 MB to load. Say what your piece adds.

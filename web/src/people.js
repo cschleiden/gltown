@@ -1,0 +1,73 @@
+// People: Microsoft Rocketbox avatars (MIT) with their own walk, run and rest, for the walker and for passers-by.
+import * as THREE from 'three';
+
+const NAMES = ['Male_Adult_04', 'Female_Adult_01', 'Female_Adult_09', 'Male_Adult_08', 'Female_Adult_06', 'Male_Adult_11', 'Female_Adult_12', 'Business_Male_03', 'Female_Adult_03', 'Male_Adult_15', 'Male_Adult_01'];
+const KINDS = { Int8Array, Uint8Array, Int16Array, Uint16Array, Float32Array };
+const fetched = async (f) => { const r = await fetch(`./people/${f}`); if (!r.ok) throw new Error(f); return r; };
+async function read(name) {
+  const b = await (await fetched(name + '.bin')).arrayBuffer(), n = new DataView(b).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), a = {};
+  for (const [k, [kind, at, count]] of Object.entries(head.arrays)) a[k] = new KINDS[kind](b, 4 + n + at, count);
+  return { ...head, ...a };
+}
+let moves; const clips = () => moves ??= Promise.all(['m', 'f'].map(async (s) => Object.fromEntries(await Promise.all(['walk', 'run', 'idle'].map(async (k) => [k, await read(`${s}_${k}`)]))))).then(([m, f]) => ({ m, f }));
+
+async function cast(name) { // everything that persons of one look share
+  const [d, all, image] = await Promise.all([read(name), clips(), fetched(name + '.webp').then((r) => r.blob()).then((b) => createImageBitmap(b, { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }))]);
+  const g = new THREE.BufferGeometry(), set = (k, a, n, norm) => g.setAttribute(k, new THREE.BufferAttribute(a, n, norm)), at = new Float32Array(d.position.length); for (let i = 0; i < at.length; i++) at[i] = d.position[i] / 100;
+  set('position', at, 3); set('normal', d.normal, 3, true); set('uv', d.uv, 2, true); set('skinIndex', d.skinIndex, 4); set('skinWeight', d.skinWeight, 4, true); g.setIndex(new THREE.BufferAttribute(d.index, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 90, 0), 115);
+  const map = Object.assign(new THREE.Texture(image), { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy: 4, needsUpdate: true }), mat = new THREE.MeshStandardMaterial({ map, roughness: .8, alphaTest: .4, side: THREE.DoubleSide });
+  return { ...d, geometry: g, mat, moves: all[/Female/.test(name) ? 'f' : 'm'] };
+}
+const casts = new Map(), castOf = (name) => casts.get(name) ?? casts.set(name, cast(name)).get(name);
+
+const A = new THREE.Quaternion(), B = new THREE.Quaternion();
+export class Person {
+  static async make(name) { return new Person(await castOf(name)); }
+  constructor(c) {
+    this.cast = c; this.object = new THREE.Group(); const body = new THREE.Group(); body.scale.setScalar(.01); this.object.add(body); this.phase = Math.random(); this.rest = Math.random();
+    const bones = c.bones.map(([n, , p, q]) => { const b = new THREE.Bone(); b.name = n; b.position.fromArray(p); b.quaternion.fromArray(q); return b; }); c.bones.forEach(([, up], i) => (up < 0 ? body : bones[up]).add(bones[i])); this.root = bones[c.bones.findIndex((b) => b[1] < 0)];
+    const inverse = Array.from({ length: c.skinned }, (_, i) => new THREE.Matrix4().fromArray(c.inverse, i * 16)); this.skeleton = new THREE.Skeleton(bones.slice(0, c.skinned), inverse);
+    const m = this.mesh = new THREE.SkinnedMesh(c.geometry, c.mat); m.castShadow = m.receiveShadow = true; m.boundingSphere = c.geometry.boundingSphere; body.add(m); m.bind(this.skeleton, new THREE.Matrix4());
+    const by = Object.fromEntries(bones.map((b) => [b.name, b])); this.tracks = Object.fromEntries(Object.entries(c.moves).map(([k, v]) => [k, v.bones.map((n) => by[n])])); this.rests = bones.map((b) => b.quaternion.clone()); this.bones = bones;
+  }
+
+  pose(dt, pace, air = false) { // pace in metres a second decides between rest, walk and run
+    const { walk, run, idle } = this.cast.moves, step = Math.min(1, pace / .7), fast = Math.min(1, Math.max(0, (pace - 2.2) / 1.6)), stride = walk.metres + (run.metres - walk.metres) * fast;
+    this.phase = (this.phase + (air ? .15 : pace / stride) * dt) % 1; this.rest = (this.rest + dt / idle.seconds) % 1; let y = 0;
+    const put = (k, clip, t, w, first) => { if (w <= .001 && !first) return; const f = t * (clip.frames - 1), i = Math.floor(f), j = Math.min(clip.frames - 1, i + 1), r = f - i, { turn, place } = clip; this.tracks[k].forEach((b, n) => { if (!b) return; const o = n * clip.frames * 4; A.fromArray(turn, o + i * 4); B.fromArray(turn, o + j * 4); A.normalize().slerp(B.normalize(), r); if (first) b.quaternion.copy(A); else b.quaternion.slerp(A, w); });
+      const h = place[i * 3 + 1] + (place[j * 3 + 1] - place[i * 3 + 1]) * r; y = first ? h : y + (h - y) * w; };
+    put('idle', idle, this.rest, 1, true); put('walk', walk, this.phase, step); put('run', run, this.phase, fast * step); this.root.position.y = y;
+  }
+}
+
+// Passers-by keep to the pedestrian streets near you.
+export class Crowd {
+  constructor(world, roads, small) {
+    this.world = world; this.group = new THREE.Group(); this.list = []; this.most = small ? 7 : 22; this.near = small ? 45 : 75; this.looks = NAMES.slice(1, small ? 5 : NAMES.length); this.busy = false; this.lines = [];
+    for (const [q, w, kind] of roads) if (kind === 2) { const p = q.map((v) => v / 10); let l = 0; for (let i = 2; i < p.length; i += 2) l += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); if (l > 12) this.lines.push({ p, w, l }); }
+  }
+
+  #spot(eye, far) { for (let k = 0; k < 12; k++) { const line = this.lines[Math.floor(Math.random() * this.lines.length)], i = Math.floor(Math.random() * (line.p.length / 2 - 1)) * 2, t = Math.random(), x = line.p[i] + (line.p[i + 2] - line.p[i]) * t, z = line.p[i + 1] + (line.p[i + 3] - line.p[i + 1]) * t, d = Math.hypot(x - eye.x, z - eye.z); if (d < this.near && d > far) return { line, i, x, z }; } return null; }
+
+  async #join(eye, first) {
+    const s = this.#spot(eye, first ? 6 : 30); if (!s) return; this.busy = true;
+    try { const o = await Person.make(this.looks[Math.floor(Math.random() * this.looks.length)]), way = Math.random() < .5 ? 1 : -1; Object.assign(o, s, { way, next: way > 0 ? s.i + 2 : s.i, off: (Math.random() - .5) * 5.5, speed: .95 + Math.random() * .5, pause: Math.random() < .2 ? 6 + Math.random() * 20 : 0, pace: 0, heading: Math.random() * 6, shown: 0 }); this.world.push(o, .4); if (!this.world.inside(o.x, o.z)) { this.group.add(o.object); this.list.push(o); } } catch (e) { this.most = 0; console.warn('people', e); } this.busy = false;
+  }
+
+  step(dt, eye) {
+    const close = this.lines.length && this.list.length < this.most && !this.busy; if (close) this.#join(eye, (this.age = (this.age ?? 0) + dt) < 6);
+    this.list = this.list.filter((o) => { const d = Math.hypot(o.x - eye.x, o.z - eye.z); if (d > this.near * 1.35) { this.group.remove(o.object); o.skeleton.dispose(); return false; }
+      const p = o.line.p, tx = p[o.next], tz = p[o.next + 1], a = Math.min(p.length - 2, Math.max(0, o.next - o.way * 2)), dx = tx - p[a], dz = tz - p[a + 1], l = Math.hypot(dx, dz) || 1, gx = tx - dz / l * o.off - o.x, gz = tz + dx / l * o.off - o.z;
+      if (o.pause > 0) o.pause -= dt; else if (gx * dx / l + gz * dz / l < .8) { o.next += o.way * 2; if (o.next < 0 || o.next >= p.length) this.#turn(o); if (Math.random() < .08) o.pause = 3 + Math.random() * 9; }
+      let ax = gx / (Math.hypot(gx, gz) || 1), az = gz / (Math.hypot(gx, gz) || 1); const mx = o.x - eye.x, mz = o.z - eye.z; if (d < 1.6 && d > .01) { const k = (1.6 - d) * 1.6; ax += mx / d * k - mz / d * k * .6; az += mz / d * k + mx / d * k * .6; } // they step around you
+      const want = o.pause > 0 && d > 1 ? 0 : o.speed; o.pace += (want - o.pace) * Math.min(1, dt * 4); if (want) { const to = Math.atan2(ax, az); o.heading += Math.atan2(Math.sin(to - o.heading), Math.cos(to - o.heading)) * Math.min(1, dt * 4); }
+      const x = o.x, z = o.z; o.x += Math.sin(o.heading) * o.pace * dt; o.z += Math.cos(o.heading) * o.pace * dt; this.world.push(o, .35); if (this.world.inside(o.x, o.z)) { o.x = x; o.z = z; }
+      if (want && Math.hypot(o.x - x, o.z - z) < o.pace * dt * .3) { if ((o.stuck = (o.stuck ?? 0) + dt) > 1.5) { o.stuck = 0; o.off = -o.off * .5; o.way = -o.way; o.next = Math.min(p.length - 2, Math.max(0, o.next + o.way * 2)); } } else o.stuck = 0;
+      o.object.position.set(o.x, this.world.height(o.x, o.z) + .1, o.z); o.object.rotation.y = o.heading; o.late = (o.late ?? 0) + dt; if (d < 30 || o.late > .06) { o.pose(o.late, o.pace); o.late = 0; } return true; });
+  }
+
+  #turn(o) { // go on along a street that begins here, or turn round
+    const p = o.line.p, e = o.way > 0 ? p.length - 2 : 0, x = p[e], z = p[e + 1], on = this.lines.filter((l) => l !== o.line && (Math.hypot(l.p[0] - x, l.p[1] - z) < 3 || Math.hypot(l.p.at(-2) - x, l.p.at(-1) - z) < 3));
+    if (on.length) { o.line = on[Math.floor(Math.random() * on.length)]; const q = o.line.p; o.way = Math.hypot(q[0] - x, q[1] - z) < 3 ? 1 : -1; o.next = o.way > 0 ? 2 : q.length - 4; } else { o.way = -o.way; o.off = -o.off; o.next = e + o.way * 2; }
+  }
+}

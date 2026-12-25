@@ -1,0 +1,9 @@
+#!/bin/bash
+# Runs every check side by side, about a minute. usage: tests/all.sh [PORT] [OUTDIR]   Needs `npm i playwright` in tests/ and CHROME.
+cd "$(dirname "$0")"; port=${1:-8123}; out=${2:-/tmp/views-$port}; url=http://localhost:$port/; mkdir -p "$out"
+export CHROME=${CHROME:-$(ls -d /opt/pw-browsers/chromium-*/*/chrome | head -1)}
+curl -sf -o /dev/null "$url" || { (cd ../web && exec python3 -m http.server "$port" >/dev/null 2>&1) & server=$!; sleep 1; }
+run() { name=$1; shift; timeout 110 node "$@" >"$out/$name.log" 2>&1 || echo "$name FAILED"; }
+run walk walk.mjs "$url" & a=$!; run ground ground.mjs "$url" & b=$!; run people people.mjs "$url" "$out" & c=$!; wait $a $b $c
+run desktop shots.mjs "$url" "$out" & a=$!; run phone shots.mjs "$url" "$out" touch & b=$!; wait $a $b
+tail -n 30 "$out"/*.log | cut -c1-900; [ -z "$server" ] || kill "$server"
