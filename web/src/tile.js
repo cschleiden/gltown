@@ -9,6 +9,8 @@ import { photographed } from './photographed.js';
 import { garages } from './garages.js';
 import { gardens } from './gardens.js';
 import { gather } from './gather.js';
+import { kombibad } from './kombibad.js';
+import { pools } from './pools.js';
 import { shops } from './shops.js';
 import { rails as railway } from './rails.js';
 import { joints } from './levels.js';
@@ -37,6 +39,8 @@ export class Hash { // things found by where they are
   }
 }
 
+const SITES = { kombibad }; // places that are drawn by hand as a whole, by `look` in sites/*.json
+
 export class Tile {
   constructor(city, name, data, image, day) {
     const [i, j] = name.split('_').map(Number), s = city.city.tile; Object.assign(this, { city, key: name, image, day, x0: i * s, z0: j * s + city.city.off, x1: i * s + s, z1: j * s + city.city.off + s, rim: data.ground.rim });
@@ -46,7 +50,7 @@ export class Tile {
     this.steps = [ // each takes some milliseconds, so that walking on is smooth while a tile is built
       () => ground(this, city.anisotropy, data.areas.cut), () => areas(this, data.areas), () => rails(this, own.rails.map((q) => q.map((v) => v / 10))), () => city.levels.add(this, data.levels), () => put(buildings(this, data.buildings, this.mats)),
       ...Array.from({ length: Math.ceil(data.houses.length / 120) }, (_, k) => () => put(houses(this, data.houses, this.mats, { ...photographed(data.facades), ...LOOKS }, data.roofs, k * 120, k * 120 + 120))),
-      () => put(shops(this, data.shops, this.mats)), () => { put(landmarks(this, this.mats)); put(garages(this, data.garages)); }, () => put(railway(this, data.rail, city.trains)), () => { const f = furniture(this, data.props, this.mats, data.furniture, city.small); put(f); this.look = f.userData.look; city.cars.add(this, data.props.cars); },
+      () => put(shops(this, data.shops, this.mats)), () => { put(landmarks(this, this.mats)); put(garages(this, data.garages)); }, () => put(railway(this, data.rail, city.trains)), () => { put(pools(this, data.sites.pools)); for (const s of data.sites.sites) put(SITES[s.look](this, s)); }, () => { const f = furniture(this, data.props, this.mats, data.furniture, city.small); put(f); this.look = f.userData.look; city.cars.add(this, data.props.cars); },
       ...gardens(this, data.gardens, this.mats, city.greenery),
       () => { gather(this.group); this.fading = []; this.group.traverse((o) => { if (o.userData.far < 9000) this.fading.push(o); }); },
     ];

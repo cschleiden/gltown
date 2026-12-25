@@ -120,7 +120,9 @@ export function gardens(world, data, mats, greenery) {
       const [a, b] = [pts[i], pts[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < .05) continue;
       const w = what === HEDGE ? .24 : .02, nx = (b[1] - a[1]) / l * w, nz = -(b[0] - a[0]) / l * w, top = Math.max(y(...a), y(...b)) + high, q = [[a[0] + nx, a[1] + nz], [b[0] + nx, b[1] + nz], [b[0] - nx, b[1] - nz], [a[0] - nx, a[1] - nz]]; if (what === HEDGE) q.forEach((e, k) => world.wall(e, q[(k + 1) % 4], top)); else world.wall(a, b, top);
       if (what === WALL) continue; const n = Math.max(1, Math.round(l)); // one number for each metre: which stretch, and how far along
-      for (let k = 0; k < n; k++) cell(lerp(a[0], b[0], (k + .5) / n), lerp(a[1], b[1], (k + .5) / n)).units.push(runs.length * 256 + k); runs.push([what, look, high, n, ...a, ...b]);
+      for (let k = 0; k < n; k++) cell(lerp(a[0], b[0], (k + .5) / n), lerp(a[1], b[1], (k + .5) / n)).units.push(runs.length * 256 + k);
+      if (what === HEDGE) { if (!i) cell(...a).units.push(runs.length * 256 + 254); if (i + 2 === pts.length) cell(...b).units.push(runs.length * 256 + 255); } // leaves on its two ends
+      runs.push([what, look, high, n, ...a, ...b]);
     }
   };
 
@@ -171,9 +173,9 @@ export function greenery(mats, small) {
     for (const [far, { units, shrubs, plants: grown }, t, { runs, shrubs: q }] of cells) {
       const reach = far - CELL * .71, y = (x, z) => t.lie(x, z);
       if (reach < REACH.less) for (const u of units) {
-        const [what, look, high, n, ax, az, bx, bz] = runs[Math.floor(u / 256)], k = u % 256, hedge = what === HEDGE, x = lerp(ax, bx, (k + .5) / n), z = lerp(az, bz, (k + .5) / n), d = Math.hypot(x - p.x, z - p.z); if (d > (hedge ? REACH.less : REACH.panel)) continue;
+        const [what, look, high, n, ax, az, bx, bz] = runs[Math.floor(u / 256)], end = u % 256 - 254, k = end < 0 ? u % 256 : end * (n - 1), hedge = what === HEDGE, x = lerp(ax, bx, (k + .5) / n), z = lerp(az, bz, (k + .5) / n), d = Math.hypot(x - p.x, z - p.z); if (d > (hedge ? REACH.less : REACH.panel)) continue;
         const dx = (bx - ax) / n, dz = (bz - az) / n, l = Math.hypot(dx, dz), g0 = y(ax + dx * k, az + dz * k), g1 = y(ax + dx * (k + 1), az + dz * (k + 1)), kind = Math.floor(look / 100), w = hedge ? GREENS[kind].wide : 1, h = high * (hedge ? 1 + .045 * wave(x, z) : 1);
-        m.set(dz / l * w, 0, dx, x, 0, h, g1 - g0, (g0 + g1) / 2 + (hedge ? 0 : .03), -dx / l * w, 0, dz, z, 0, 0, 0, 1);
+        if (end >= 0) { const [X, Z, g] = end ? [bx, bz, g1] : [ax, az, g0], e = w * .74; m.set(-dx / l * .16, 0, dz / l * e, X, 0, h, 0, g, -dz / l * .16, 0, -dx / l * e, Z, 0, 0, 0, 1); } else m.set(dz / l * w, 0, dx, x, 0, h, g1 - g0, (g0 + g1) / 2 + (hedge ? 0 : .03), -dx / l * w, 0, dz, z, 0, 0, 0, 1);
         if (hedge) put((d < REACH.full ? full : less)[kind], c.copy(toneOf(GREENS[kind].tone)).multiplyScalar(.82 + look % 100 / 100 * .28)); else put(panels[what], toneOf(what === BARS ? STEEL[look % 100 % 4] : WOOD[look % 100 % 8]));
       }
       if (reach < REACH.lump) for (const i of shrubs) {

@@ -53,6 +53,8 @@ Nothing is placed by hand: `tools/world/levels.py` finds them for the whole city
 - `tools/fetch_materials.py` downloads the scanned surfaces (Poly Haven, CC0) into `web/textures/`.
 - `facades/*.json` holds the fronts of single houses, by address (how to write one: `facades/README.md`; sources go into `web/fronts/SOURCES.txt`). After a change run `build_world.py`; `web/src/photographed.js` draws it.
 - Highrises: `facades/towers.json` gives a tower a layout and its middle, `web/src/towers.js` holds the layouts: balcony stacks, windows, parapets, solar panels.
+- Places modelled as a whole: `sites/NAME.json` holds paving, plant beds, hedges, and where things stand, in metres in a frame of its own, and which surveyed buildings (`replaces`) are drawn by hand instead. `tools/world/sites.py` lays the flat parts into the ground and plants the beds; the module that `look` names (`web/src/kombibad.js`) draws the rest and is listed in `SITES` in `tile.js`.
+- Swimming pools: every `swimming_pool` of the map gets clear water and a stone rim (`web/src/pools.js`); one that a site names in `lanes` also gets lane lines.
 - Shops: `build_world.py` reads the Overture places (`theme=places/type=place`) and gives each shop a stretch of wall that faces a street. `web/src/shops.js` draws sign, window and room by kind.
 - Cars: `tools/cars.json` lists the models, how often each is seen and who made it. `tools/fetch_cars.sh SOURCES` gets them, `tools/pack_cars.mjs` packs them into `web/cars/`, `world/props.py` decides which stands where (run `build_world.py` after a change to the list).
 - People: `tools/pack_people.mjs`, then `tools/pack_people.py`, turn a checkout of Microsoft-Rocketbox into `web/people/`.
@@ -105,7 +107,7 @@ Each piece changes its own files only:
 | `furniture` | `web/src/furniture.js`, `clutter.js`, `signs.js`, `tools/world/furniture.py`, `tools/markets.json` |
 | `aerial` | `tools/fetch_aerial.*`, `DATA/aerial/` (ground colours for `streets` to use) |
 | `facades` | `facades/*.json`, `web/src/photographed.js` |
-| `districts` | `web/src/world.js`, `tile.js`, `backdrop.js`, `map.js`, `towers.js`, `pylons.js`, `tools/build_world.py`, `world/base.py`, `far.py`, `heights.py`, `relief.py`, `areas.json`, `tools/box.py`, `fetch_*` |
+| `districts` | `web/src/world.js`, `tile.js`, `backdrop.js`, `map.js`, `towers.js`, `pylons.js`, `pools.js`, `kombibad.js`, `sites/`, `world/sites.py`, `tools/build_world.py`, `world/base.py`, `far.py`, `heights.py`, `relief.py`, `areas.json`, `tools/box.py`, `fetch_*` |
 | `main` | everything else: `main.js`, `pieces.js`, `materials/kit.js`, `textures.js`, `index.html`, `README.md`, merging, the preview |
 
 - Need a change in a shared file? Make it small, in a commit of its own, and say so when you hand over.
