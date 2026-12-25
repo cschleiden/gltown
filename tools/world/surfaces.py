@@ -112,7 +112,7 @@ def tile(t):
     for name, shape in order:
         g = shape[t]
         if g.is_empty: continue
-        for poly in parts(g if above.is_empty else g.difference(above), .3 if name in ("grass", "town", "walk", "parking") else .02):
+        for poly in parts(g if above.is_empty or name == "line" else g.difference(above), .3 if name in ("grass", "town", "walk", "parking") else .02):
             for piece in parts(shapely.intersection(cells[tree.query(poly, predicate="intersects")], poly), .002): out[name].add(piece)
         above = above.union(g)
         if name == "street":  # the ground around the carriageways
@@ -127,12 +127,14 @@ def tile(t):
 def cut(ways, layers, walls, houses, rails, drives):
     """ways: (line, width, kind, has sidewalks). layers: name -> shape. drives: paving in front of garages and the way to the street, as one shape that reaches onto the carriageway. Returns what areas.json holds."""
     global NAMES, order, boxes, flanks
-    road = carriageway(ways); drops = union([dropped(ways, road), drives.buffer(.15).intersection(road.buffer(DROP).difference(road))]); kind = lambda *k: union([l.buffer(w / 2, quad_segs=3) for l, w, k_, side in ways if k_ in k and not side])
-    walk = road.buffer(SIDEWALK, quad_segs=3).simplify(.1); lane, path = kind(0), kind(1).difference(layers["town"]); paved = union([walk, lane]); filled = union([paved, houses.intersection(paved.buffer(REACH))])
-    filled = union(parts(filled.buffer(REACH / 2, quad_segs=3).buffer(-REACH / 2 - .01, quad_segs=3).intersection(paved.buffer(REACH)).difference(union([walk, layers["grass"]])), .5))
-    filled = union([filled, *[h for p in parts(union([paved, filled, road, houses, path, drives, layers["town"], layers["parking"]])) for r in p.interiors if (h := shapely.Polygon(r)).area < 30]]).difference(union([layers["grass"], layers["water"]]))  # and leftovers with paving all around
-    order = [("street", road), ("drop", drops), ("stair", kind(3)), ("bed", union([l.buffer(1.6) for l in rails])), ("band_", bands(ways)), ("zone", kind(2)), ("square", layers["square"]),
+    road = carriageway(ways); beside = union([road, layers["bays"]]); beside = beside.buffer(1.2, quad_segs=2).buffer(-1.2, quad_segs=2).intersection(layers["bays"].buffer(1.5)).difference(road).difference(walls)  # parking along the street, up to the carriageway
+    ramp = beside.intersection(road.buffer(DROP)); drops = union([dropped([*ways, *[(l, 3, 1, 0) for l in layers["across"]]], road), drives.buffer(.15).intersection(road.buffer(DROP).difference(road))]); kind = lambda *k: union([l.buffer(w / 2, quad_segs=3) for l, w, k_, side in ways if k_ in k and not side])
+    walk = union([road, beside]).buffer(SIDEWALK, quad_segs=3).simplify(.1); lane, path = kind(0), kind(1).difference(layers["town"]); paved = union([walk, lane]); filled = union([paved, houses.intersection(paved.buffer(REACH))])
+    filled = union([p for p in parts(filled.buffer(REACH / 2, quad_segs=3).buffer(-REACH / 2 - .01, quad_segs=3).intersection(paved.buffer(REACH)).difference(union([paved, layers["grass"]])), .5) if p.distance(houses) < .1])
+    built = union([walk, houses, drives]); filled = union([filled, *[h for p in parts(union([paved, filled, road, houses, path, drives, layers["town"], layers["parking"]])) for r in p.interiors if (h := shapely.Polygon(r)).area < 30 and h.distance(built) < .1]]).difference(union([layers["grass"], layers["water"]]))  # and leftovers with paving all around
+    order = [("street", road), ("ramp", ramp), ("drop", drops), ("beside", beside), ("stair", kind(3)), ("bed", union([l.buffer(1.6) for l in rails])), ("band_", bands(ways)), ("zone", kind(2)), ("square", layers["square"]),
              ("walk", union([walk, filled.difference(union([lane, path]))]).difference(walls)), ("lane", lane), ("drive", drives.difference(walls)), ("path", path), *[(k, layers[k]) for k in ("parking", "water", "grass", "town")]]  # what comes first lies on top
+    drops = union([drops, ramp]); order.append(("line", layers["paint"].intersection(union([road, beside, layers["parking"], lane]).buffer(-.02))))
     boxes = np.array([shapely.box(x, z, x + TILE, z + TILE) for x in range(X0, X1, TILE) for z in range(Z0, Z1, TILE)], dtype=object); NAMES = [k for k, _ in order] + ["earth"]
     order = [(k, shapely.intersection(shapely.intersection(g, area), boxes)) for k, g in order]; flanks = shapely.intersection(drops.boundary.difference(road.buffer(.02)).intersection(road.buffer(DROP - .03)), boxes)  # not along the back, which is level with the sidewalk
     done = [tile(t) for t in range(len(boxes))]

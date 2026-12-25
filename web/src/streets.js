@@ -28,7 +28,7 @@ export function ground(world, anisotropy, cut) { // cut: the triangles that surf
 
 // How high each surface lies over the ground, how large its picture is, and how far it is drawn. No two of them overlap (tools/world/surfaces.py).
 const TOP = .1, ROAD = -.02, LOW = .012; // sidewalks, carriageways, dropped kerbs
-const SURFACE = { street: [ROAD, 8], drop: [TOP, 3.2, 'walk'], stair: [.14, 1.6, 'walk'], bed: [.08, 4], band_: [TOP, 1.6], zone: [TOP, 2], square: [TOP, 2.6], walk: [TOP, 3.2], lane: [TOP, 8], drive: [TOP, 2.4, 'town'], path: [TOP, 5], parking: [TOP, 7], water: [.05, 1], grass: [.04, 7], town: [TOP, 2], earth: [0, 0] };
+const SURFACE = { street: [ROAD, 8], drop: [TOP, 3.2, 'walk'], ramp: [TOP, 7, 'parking'], beside: [TOP, 7, 'parking'], stair: [.14, 1.6, 'walk'], bed: [.08, 4], band_: [TOP, 1.6], zone: [TOP, 2], square: [TOP, 2.6], walk: [TOP, 3.2], lane: [TOP, 8], drive: [TOP, 2.4, 'town'], path: [TOP, 5], parking: [TOP, 7], water: [.05, 1], grass: [.04, 7], town: [TOP, 2], earth: [0, 0], line: [TOP, 1] };
 const BLOCK = 750;
 
 function* pieces({ n, d }) { // small polygons: corners, then triangles as numbers of corners
@@ -56,10 +56,10 @@ export function areas(world, data) {
     const blocks = new Map(), whole = data[name].d.length < 3e4;
     for (const [p, t] of pieces(data[name])) {
       const k = whole ? 0 : Math.floor(p[0][0] / BLOCK) * 4096 + Math.floor(p[0][1] / BLOCK), o = blocks.get(k) ?? blocks.set(k, { p: [], n: [], u: [], i: [] }).get(k), base = o.p.length / 3;
-      const up = p.map(([x, z]) => (name === 'drop' ? LOW + (TOP - LOW) * Math.min(1, near(x, z)) : lift));
+      const up = p.map(([x, z]) => (name === 'line' ? world.dip(x, z) + TOP + .012 : name === 'drop' || name === 'ramp' ? LOW + (TOP - LOW) * Math.min(1, near(x, z)) : lift));
       p.forEach(([x, z], c) => { o.p.push(x, world.lie(x, z) + up[c], z); o.n.push(...slope(world, x, z)); o.u.push(...(scale ? [x / scale, z / scale] : world.onPicture(x, z))); });
       for (const c of t) o.i.push(base + c);
-      if (name === 'street' || name === 'drop') for (let c = 0; c < t.length; c += 3) {
+      if (name === 'street' || name === 'drop' || name === 'ramp') for (let c = 0; c < t.length; c += 3) {
         const q = [t[c], t[c + 1], t[c + 2]], item = [...q.map((e) => p[e]), ...q.map((e) => up[e])], X = q.map((e) => p[e][0] / 5), Z = q.map((e) => p[e][1] / 5);
         for (let a = Math.floor(Math.min(...X)); a <= Math.floor(Math.max(...X)); a++) for (let b = Math.floor(Math.min(...Z)); b <= Math.floor(Math.max(...Z)); b++) { const s = a * 4096 + b, l = floor.get(s); if (l) l.push(item); else floor.set(s, [item]); }
       }
@@ -134,24 +134,8 @@ function ribbon(world, o, pts, width, lift, square) {
   }
 }
 
-function meeting(world, x, z, dx, dz) { // is this where another street comes in
-  let yes = false;
-  world.streets.near(x, z, 8, (s) => { const ex = s.bx - s.ax, ez = s.bz - s.az, l = Math.hypot(ex, ez) || 1; if (yes || s.kind !== 0 || s.w < 5 || Math.abs(ex * dx + ez * dz) / l > .9) return; const t = Math.min(1, Math.max(0, ((x - s.ax) * ex + (z - s.az) * ez) / l / l)); yes = Math.hypot(x - s.ax - ex * t, z - s.az - ez * t) < s.w / 2 + 2.5; });
-  return yes;
-}
-
-function dashes(world, o, pts) { // the broken line down the middle of a main road
-  let run = 0;
-  for (let i = 0; i + 3 < pts.length; i += 2) {
-    const [ax, az, bx, bz] = pts.slice(i, i + 4), l = Math.hypot(bx - ax, bz - az), at = (d) => [ax + (bx - ax) * d / l, az + (bz - az) * d / l];
-    for (let d = -run; d < l; d += 9) { const a = Math.max(0, d), b = Math.min(l, d + 3.5); if (b - a > .4 && !meeting(world, ...at((a + b) / 2), (bx - ax) / l, (bz - az) / l)) ribbon(world, o, [...at(a), ...at(b)], .16, TOP + .012, true); }
-    run = (run + l) % 9;
-  }
-}
-
-export function roads(world, { roads: list, rails }) {
-  const steel = { p: [], i: [] }, paint = { p: [], i: [] };
-  for (const [q, w, kind] of list) if (kind === 0 && w > 6.5) dashes(world, paint, q.map((v) => v / 10));
+export function roads(world, { rails }) {
+  const steel = { p: [], i: [] };
   for (const q of rails) {
     const pts = q.map((v) => v / 10);
     for (const off of [-.72, .72]) {
@@ -159,7 +143,7 @@ export function roads(world, { roads: list, rails }) {
       ribbon(world, steel, o, .16, (x, z) => (world.dip(x, z) < 0 ? TOP + .01 : .2));
     }
   }
-  for (const [o, name, scale] of [[steel, 'steel', 1], [paint, 'line', 1]]) {
+  for (const [o, name, scale] of [[steel, 'steel', 1]]) {
     if (!o.i.length) continue;
     const n = [], u = []; for (let i = 0; i < o.p.length; i += 3) { n.push(0, 1, 0); u.push(o.p[i] / scale, o.p[i + 2] / scale); }
     const m = mesh(o.p, n, null, world.mats[name], o.i); m.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); m.receiveShadow = true; world.group.add(m);
