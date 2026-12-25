@@ -37,6 +37,17 @@ Tree species come from the map for the few trees it names; the others are drawn 
 
 Made up, not mapped: façades, wall colours, roofs hidden under trees, most tree species, plot boundaries, hedges, fences, garden walls and beds, street lamps, road signs, power boxes, covers in the road, what stands in front of shops, and cars along the kerb.
 
+## Bridges and tunnels
+
+Nothing is placed by hand: `tools/world/levels.py` finds them for the whole city before the tiles are built (`prepare`), `decks.py` cuts their surfaces per tile, `web/src/levels.js` builds them.
+
+- Which streets: the map (Overture) marks stretches as bridge or tunnel, but gives no height and misses some bridges. The building survey has the larger ones as solids (function 53001); a street over such a solid is a bridge too.
+- Heights: the top of that solid, if it fits the ground at the ends (some solids hold treetops). Otherwise a straight line between both ends. The ground survey has bridges taken out and shows the open ramps of tunnels, so ramps follow it.
+- Assumed: thickness of decks, piers, railings, the height of a tunnel (4.6 m, for feet 2.7 m), its floor between the mouths, and how high a footbridge with stairs is when it was not surveyed.
+- `LEVELS` holds them: `sort`, `lines` (`way.kind` is 0 street, 1 path, 2 pedestrian, 3 steps, "rail"; `p` points, `y` metres above sea level), `top(x, z)`. `EDITS` are points of the 5 m ground grid that change, so that streets below a bridge are flat across.
+- `world.height(x, z, y)` gives the level that someone at height y stands on; without y the ground, with `Infinity` the topmost. Walls from `tile.block()` count only between `foot` and `stop`; ask `world.meets()`.
+- `tests/levels.mjs` walks and drives over, through and under all of them.
+
 ## Surfaces and photographed houses
 
 - `tools/fetch_materials.py` downloads the scanned surfaces (Poly Haven, CC0) into `web/textures/`.
@@ -88,7 +99,7 @@ Each piece changes its own files only:
 | `driving` | `web/src/vehicle.js`, `driving.js`, `tools/find_wheels.mjs`, `tests/drive.mjs`, `driving.mjs` |
 | `sbahn` | `web/src/rails.js`, `trains.js`, `materials/rail.js`, `tools/world/railway.py`, `rails.py`, `tools/lines.json` |
 | `trees` | `web/src/trees.js`, `materials/plants.js`, `web/trees/`, `tools/world/trees.py`, `tools/fetch_canopy.py` |
-| `streets` | `web/src/streets.js`, `materials/ground.js`, `tools/world/terrain.py`, `roads.py`, `ground.py`, `surfaces.py`, `markings.py` |
+| `streets` | `web/src/streets.js`, `materials/ground.js`, `levels.js`, `tools/world/terrain.py`, `roads.py`, `ground.py`, `surfaces.py`, `markings.py`, `levels.py`, `decks.py` |
 | `garages` | `tools/world/garages.py`, `web/src/garages.js` |
 | `gardens` | `tools/world/gardens.py`, `greens.py`, `web/src/gardens.js`, `web/src/materials/gardens.js` |
 | `furniture` | `web/src/furniture.js`, `clutter.js`, `signs.js`, `tools/world/furniture.py`, `tools/markets.json` |

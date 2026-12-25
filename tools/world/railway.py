@@ -1,8 +1,8 @@
 """The S-Bahn line through the whole city, worked out once before the tiles: where it runs, how high the rails lie, where it stops, which streets cross it.
 rails.py cuts this into tiles. tools/lines.json names the lines: `station` is where one ends inside the city, `every` minutes a train leaves there.
 
-The tracks come from the map. Their height is the surveyed ground, evened out; where the line runs over a bridge, the ground is the street below, so the height goes on
-straight from one end to the other. Platforms, stops and level crossings come from the map, too. Made up: platform heights (96 cm above the rail, as in Köln), masts, the timetable."""
+The tracks come from the map. Their height is the surveyed ground, evened out; where the line runs over a bridge, the ground is the street below, so the height
+of the deck counts (levels.py), and beside it goes on straight. Platforms, stops and level crossings come from the map, too. Made up: platform heights (96 cm above the rail, as in Köln), masts, the timetable."""
 import heapq
 import json
 import math
@@ -13,6 +13,7 @@ import shapely
 import shapely.ops
 from scipy.ndimage import gaussian_filter1d, map_coordinates
 from . import base
+from .levels import LEVELS, along
 from .relief import near
 
 LINES, TRACKS, OWN = [], [], set()  # what learn() finds: the lines, every track of their network as (track, is it the line itself), and which tracks of the map that covers
@@ -44,6 +45,10 @@ def heights(t, ground, bridges, platforms, crossings):
     for b in bridges: keep &= ~shapely.contains_xy(b.buffer(14), *t.p.T)
     for q in platforms:  # the survey mixes the platform into the track beside it, so the other side counts
         c = shapely.contains_xy(q.buffer(4), *t.p.T); side = min((-2.5, 2.5), key=lambda o: q.distance(shapely.MultiPoint(t.p[c] + t.n[c] * -o)) if c.any() else 0); g[c] = np.minimum(g, ground(*(t.p + t.n * side).T))[c]
+    decks = [l for v in LEVELS for l in v.lines if l.way.kind == "rail" and l.way.line.distance(t.line) < 14]
+    for l in decks: keep &= ~shapely.contains_xy(l.way.line.buffer(14), *t.p.T)
+    for l in (l for l in decks if l.way.line.distance(t.line) < .5):  # the deck of a bridge
+        span = shapely.LineString(l.p); c = np.flatnonzero(shapely.contains_xy(span.buffer(1.2, cap_style="flat"), *t.p.T)); g[c] = np.interp(shapely.line_locate_point(span, shapely.points(t.p[c])), along(l.p), l.y); keep[c] = True
     keep &= (t.p[:, 0] > ground.x0) & (t.p[:, 1] < ground.z1)
     y = gaussian_filter1d(np.interp(s, s[keep], g[keep]), 14 / STEP, mode="nearest") + RAIL
     for c in crossings:  # there the rails lie in the street

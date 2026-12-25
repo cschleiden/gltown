@@ -23,7 +23,7 @@ def carriageway(ways):
     """All streets with sidewalks as one shape, with rounded corners where they meet."""
     road = union([l.buffer(w / 2, quad_segs=6) for l, w, kind, side in ways if side])
     corners = [p for p in parts(road.buffer(5, quad_segs=5).buffer(-5, quad_segs=8).difference(road)) if p.area < 14]  # a larger one is the strip between two lanes
-    road = union([road, *[p.buffer(.02) for p in corners]])
+    road = union([road, *[p.buffer(.02) for p in corners]]).buffer(.3, quad_segs=2).buffer(-.3, quad_segs=2)  # no slits
     return shapely.make_valid(union([shapely.Polygon(p.exterior, [i for i in p.interiors if shapely.Polygon(i).area > 6]) for p in parts(road)]).simplify(.06))
 
 
@@ -62,9 +62,9 @@ class Pieces:
     def done(self): return dict(n=self.n, d=np.diff(np.concatenate(self.xz), axis=0, prepend=0).ravel().tolist() if self.xz else [])
 
 
-def outline(road, drops):
+def outline(road, drops, everywhere=False):
     """The edge of the carriageway, which is on its left, with a point wherever it crosses the ground's triangles, and which stretches are dropped.
-    What lies in other tiles is left out, so a line can end at the edge of the tile, which is always such a point."""
+    What lies in other tiles is left out unless it is wanted, so a line can end at the edge of the tile, which is always such a point."""
     n, d, low = [], [], []; shapely.prepare(drops); wider = shapely.STRtree(parts(drops.buffer(.01)))
     for poly in parts(shapely.orient_polygons(road)):
         for ring in (poly.exterior, *poly.interiors):
@@ -80,7 +80,7 @@ def outline(road, drops):
                     if abs(v - u) > 1e-9: t |= {(k * STEP - u) / (v - u) for k in range(math.ceil(min(u, v) / STEP), math.floor(max(u, v) / STEP) + 1)}
                 t = sorted(q for q in t if 0 <= q < 1); t = [q for i, q in enumerate(t) if not i or (q - t[i - 1]) * math.dist(a, b) > .05]
                 pts += [(a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q) for q in t]
-            whole = np.round(np.array([*pts, pts[0]]) * 100).astype(int); whole = whole[np.r_[True, (np.diff(whole, axis=0) != 0).any(1)]]; m = (whole[1:] + whole[:-1]) / 200; here = np.array([inside(*q) for q in m])
+            whole = np.round(np.array([*pts, pts[0]]) * 100).astype(int); whole = whole[np.r_[True, (np.diff(whole, axis=0) != 0).any(1)]]; m = (whole[1:] + whole[:-1]) / 200; here = np.array([everywhere or inside(*q) for q in m])
             if not here.any(): continue
             if not here.all(): s = int(np.flatnonzero(~here)[0]); whole = np.concatenate([whole[s:-1], whole[:s + 1]]); here = np.roll(here, -s)  # begin outside, so that no stretch is cut in two
             ends = np.flatnonzero(np.diff(np.r_[0, here.astype(int), 0]))
@@ -111,12 +111,12 @@ def tile(t):
     made = list(grid(i, j, TILE // STEP, H.shape[1] - 1, H.shape[0] - 1)); cells = np.array([c for c, _ in made], dtype=object); tree = shapely.STRtree(cells); above, gone, flank = shapely.Polygon(), [], []
     for name, shape in order:
         g = shape[t]
-        if g.is_empty: continue
+        if g.is_empty and (name != "street" or pits[t].is_empty): continue
         for poly in parts(g if above.is_empty or name == "line" else g.difference(above), .3 if name in ("grass", "town", "walk", "parking") else .02):
             for piece in parts(shapely.intersection(cells[tree.query(poly, predicate="intersects")], poly), .002): out[name].add(piece)
         above = above.union(g)
         if name == "street":  # the ground around the carriageways
-            hit = tree.query(g, predicate="intersects"); gone = [n for i in hit for n in made[i][1]]
+            g = g.union(pits[t]); hit = tree.query(g, predicate="intersects"); gone = [n for i in hit for n in made[i][1]]
             for piece in parts(shapely.difference(cells[hit], g), .002): out["earth"].add(piece)
     for line in lines(flanks[t]):
         for piece in shapely.get_parts(shapely.intersection(cells[tree.query(line, predicate="intersects")], line)):
@@ -124,10 +124,10 @@ def tile(t):
     return out, gone, flank
 
 
-def cut(ways, layers, walls, houses, rails, drives):
-    """ways: (line, width, kind, has sidewalks). layers: name -> shape. drives: paving in front of garages and the way to the street, as one shape that reaches onto the carriageway. Returns what areas.json holds."""
-    global NAMES, order, boxes, flanks
-    road = carriageway(ways); beside = union([road, layers["bays"]]); beside = beside.buffer(1.2, quad_segs=2).buffer(-1.2, quad_segs=2).intersection(layers["bays"].buffer(1.5)).difference(road).difference(walls)  # parking along the street, up to the carriageway
+def cut(ways, layers, walls, houses, rails, drives, stubs, holes):
+    """ways: (line, width, kind, has sidewalks). layers: name -> shape. drives: paving in front of garages and the way to the street, as one shape that reaches onto the carriageway. stubs: where a street goes on as a bridge or into a tunnel, holes: where there is no ground there. Returns what areas.json holds."""
+    global NAMES, order, boxes, flanks, pits
+    way_down = union([stubs, holes]); road = carriageway(ways).difference(way_down); beside = union([road, layers["bays"]]); beside = beside.buffer(1.2, quad_segs=2).buffer(-1.2, quad_segs=2).intersection(layers["bays"].buffer(1.5)).difference(road).difference(walls)  # parking along the street, up to the carriageway
     ramp = beside.intersection(road.buffer(DROP)); drops = union([dropped([*ways, *[(l, 3, 1, 0) for l in layers["across"]]], road), drives.buffer(.15).intersection(road.buffer(DROP).difference(road))]); kind = lambda *k: union([l.buffer(w / 2, quad_segs=3) for l, w, k_, side in ways if k_ in k and not side])
     walk = union([road, beside]).buffer(SIDEWALK, quad_segs=3).simplify(.1); lane, path = kind(0), kind(1).difference(layers["town"]); paved = union([walk, lane]); filled = union([paved, houses.intersection(paved.buffer(REACH))])
     filled = union([p for p in parts(filled.buffer(REACH / 2, quad_segs=3).buffer(-REACH / 2 - .01, quad_segs=3).intersection(paved.buffer(REACH)).difference(union([paved, layers["grass"]])), .5) if p.distance(houses) < .1])
@@ -136,7 +136,7 @@ def cut(ways, layers, walls, houses, rails, drives):
              ("walk", union([walk, filled.difference(union([lane, path]))]).difference(walls)), ("lane", lane), ("drive", drives.difference(walls)), ("path", path), *[(k, layers[k]) for k in ("parking", "water", "grass", "town")]]  # what comes first lies on top
     drops = union([drops, ramp]); order.append(("line", layers["paint"].intersection(union([road, beside, layers["parking"], lane]).buffer(-.02))))
     boxes = np.array([shapely.box(x, z, x + TILE, z + TILE) for x in range(X0, X1, TILE) for z in range(Z0, Z1, TILE)], dtype=object); NAMES = [k for k, _ in order] + ["earth"]
-    order = [(k, shapely.intersection(shapely.intersection(g, area), boxes)) for k, g in order]; flanks = shapely.intersection(drops.boundary.difference(road.buffer(.02)).intersection(road.buffer(DROP - .03)), boxes)  # not along the back, which is level with the sidewalk
+    order = [(k, shapely.intersection(shapely.intersection(g.difference(holes if k in ("parking", "water", "grass", "town") else way_down), area), boxes)) for k, g in order]; pits = shapely.intersection(shapely.intersection(holes, area), boxes); flanks = shapely.intersection(drops.boundary.difference(road.buffer(.02)).intersection(road.buffer(DROP - .03)), boxes)  # not along the back, which is level with the sidewalk
     done = [tile(t) for t in range(len(boxes))]
     out = {k: Pieces() for k in NAMES}
     for o, _, _ in done:

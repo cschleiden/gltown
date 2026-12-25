@@ -10,7 +10,7 @@ from PIL import ImageDraw
 from PIL import ImageFilter
 from .base import MARGIN, X0, X1, Z0, Z1, dump, layer, wide
 from .markings import markings
-from .roads import road_shapes, streets, tracks, ways
+from .roads import clear_of, levels, road_shapes, streets, tracks, ways
 from .buildings import solids
 from .garages import drives
 from .greens import grass_tone, lush, stone_tone
@@ -23,7 +23,7 @@ img = Image.new("RGB", size, "#8f9c63"); d = ImageDraw.Draw(img)
 mask = Image.new("L", (X1 - X0, Z1 - Z0), 0); md = ImageDraw.Draw(mask)
 def fill(dr, g, color, s, back=None, x0=BX, z0=BZ):
     for p in getattr(g, "geoms", [g]):
-        if p.geom_type != "Polygon": continue
+        if p.geom_type != "Polygon" or p.is_empty: continue
         to = lambda c: [((x - x0) * s, (z - z0) * s) for x, z in c]
         dr.polygon(to(p.exterior.coords), fill=color)
         for i in p.interiors:
@@ -51,7 +51,7 @@ for r in layer("water"):
     else: fill(d, r["g"], "#6f9aa8", PX); fill(md, r["g"], 255, 1, None, X0, Z0)
 for g in solids: fill(d, g, "#b9b3a6", PX); fill(md, g.buffer(1.5), 255, 1, None, X0, Z0)
 for l, w, _ in road_shapes: md.line([(x - X0, z - Z0) for x, z in l.coords], fill=255, width=math.ceil(w + 2))
-fill(md, drives, 255, 1, None, X0, Z0)  # no trees on driveways
+fill(md, drives, 255, 1, None, X0, Z0); fill(md, clear_of, 255, 1, None, X0, Z0)  # no trees on driveways and bridges
 for l in tracks: md.line([(x - X0, z - Z0) for x, z in l.coords], fill=255, width=6)
 GREEN = {"grass", "meadow", "park", "pitch", "cemetery", "garden", "orchard", "grave_yard", "recreation_ground", "allotments"}
 lots = [r["g"] for r in layer("infra") if r["class"] in ("parking", "parking_space") and "Polygon" in r["g"].geom_type]
@@ -65,7 +65,7 @@ green = [r["g"] for r in use if r["class"] in GREEN]; walls = houses.buffer(-.5)
 infra = [(r["g"], r["class"], dict(r["source_tags"] or [])) for r in layer("infra") if r["class"] in ("crossing", "traffic_signals", "parking", "parking_space") and r["g"].intersects(wide)]
 bays = [(g, t) for g, c, t in infra if c == "parking" and t.get("parking") == "street_side" and g.geom_type == "Polygon"]
 paint, across, rules = markings(streets, [i for i in infra if i[0].geom_type == "Point"], bays, [(g, t) for g, c, t in infra if c == "parking_space"])
-flats = cut(ways, dict(bays=shapely.union_all([g for g, _ in bays]).difference(houses), paint=paint, across=across, town=town.difference(shapely.union_all([walls, *green])), grass=shapely.union_all(green).difference(houses).simplify(.25), parking=shapely.union_all(lots).difference(houses), square=shapely.union_all(squares).difference(houses), water=shapely.union_all(wet).difference(houses)), walls, houses, tracks, drives)
+flats = cut(ways, dict(bays=shapely.union_all([g for g, _ in bays]).difference(houses), paint=paint, across=across, town=town.difference(shapely.union_all([walls, *green])), grass=shapely.union_all(green).difference(houses).simplify(.25), parking=shapely.union_all(lots).difference(houses), square=shapely.union_all(squares).difference(houses), water=shapely.union_all(wet).difference(houses)), walls, houses, tracks, drives, shapely.union_all([v.stub for v in levels]), shapely.union_all([v.hole for v in levels]))
 dump("areas.json", flats)
 # The painted picture takes its lawns and private paving from the aerial photos. In the game, green in it becomes grass, brown earth and grey paving.
 forest = Image.new("L", size, 0); fd = ImageDraw.Draw(forest); kept = Image.new("L", size, 0); kd = ImageDraw.Draw(kept)

@@ -34,9 +34,9 @@ export class Driving {
       hits: (car) => {
         const r = Math.hypot(car.spec.length, car.spec.width) / 2 + 2.5;
         if (Math.hypot(car.x - cache.x, car.z - cache.z) > 2 || cache.version !== w.version) { Object.assign(cache, { x: car.x, z: car.z, version: w.version, walls: [], rounds: [] }); w.walls.near(car.x, car.z, r, (i) => cache.walls.push(i)); const add = (i) => cache.rounds.push(i); w.trunks.near(car.x, car.z, r, add); w.tileAt(car.x, car.z)?.trunks.near(car.x, car.z, r, add); }
-        return touches(car, cache.walls.filter((i) => i.top > car.y + .25), cache.rounds);
+        const deep = w.levels.under(car); return touches(car, cache.walls.filter((i) => i.top > car.y + .25 && w.meets(i, car.y, 1.5, deep)), deep ? [] : cache.rounds);
       },
-      free: (x, z) => !w.inside(x, z),
+      free: (x, z) => !w.inside(x, z, this.car?.y),
     };
   }
 
@@ -48,13 +48,13 @@ export class Driving {
 
   leave() {
     const { car, world, me, parts } = this; if (!car || car.speed > 1.5) return false; const s = car.spec, A = s.length / 2 + .5, B = s.width / 2 + .5;
-    const free = ([a, b]) => { const [x, z] = car.at(a, b), p = { x, z }; return !world.inside(x, z) && !world.push(p, .36) && world.clear({ x: car.x, y: car.y + 1, z: car.z }, { x, y: car.y + 1, z }) === 1; }; // driver's door, the other door, behind, in front
+    const free = ([a, b]) => { const [x, z] = car.at(a, b), p = { x, z, y: car.y }; return !world.inside(x, z, car.y) && !world.push(p, .36) && world.clear({ x: car.x, y: car.y + 1, z: car.z }, { x, y: car.y + 1, z }) === 1; }; // driver's door, the other door, behind, in front
     const door = [[.2, B], [-.8, B], [.2, -B], [-.8, -B], [-A, 0], [A, 0]].find(free); if (!door) { this.say('No room to get out here'); return false; }
     const [x, z] = car.at(...door); parts.body.updateMatrixWorld(true); car.steer = 0; this.settle(0); world.cars.put(this.parked, { x: car.x, z: car.z, y: car.y, heading: car.heading, pose: parts.body.matrixWorld.clone() });
-    this.scene.remove(parts.group); parts.group.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); parts.material.dispose(); parts.dark.dispose(); this.car = this.parts = null; document.body.classList.remove('driving'); me.place(x, z, car.heading + Math.PI / 2 * Math.sign(door[1])); this.age = 1; return true;
+    this.scene.remove(parts.group); parts.group.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); parts.material.dispose(); parts.dark.dispose(); this.car = this.parts = null; document.body.classList.remove('driving'); me.place(x, z, car.heading + Math.PI / 2 * Math.sign(door[1]), car.y); this.age = 1; return true;
   }
 
-  place(x, z, heading) { this.car.place(x, z, heading); this.yaw = heading; this.turned = 0; this.#follow(); }
+  place(x, z, heading) { this.car.y = Infinity; this.car.place(x, z, heading); this.yaw = heading; this.turned = 0; this.#follow(); }
   #follow() { Object.assign(this.me, { x: this.car.x, z: this.car.z, y: this.car.y, heading: this.car.heading, pace: 0, vy: 0, air: false }); }
 
   step(dt, i) { // once a frame

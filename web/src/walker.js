@@ -5,7 +5,7 @@ import { Person } from './people.js';
 export class Walker {
   constructor(world) { this.world = world; this.x = this.z = this.heading = this.vy = this.pace = this.phase = 0; this.y = 0; this.air = false; this.object = this.#model(); }
 
-  place(x, z, heading) { Object.assign(this, { x, z, heading, vy: 0, pace: 0, air: false }); this.y = this.world.height(x, z) + .1; }
+  place(x, z, heading, y = Infinity) { Object.assign(this, { x, z, heading, vy: 0, pace: 0, air: false }); this.y = this.world.height(x, z, y) + .1; }
 
   step(dt, { x = 0, z = 0, run = false, jump = false }) { // x, z: the wished direction in the world
     const m = Math.min(1, Math.hypot(x, z)), want = m * (run ? 6.5 : 2.1);
@@ -14,10 +14,10 @@ export class Walker {
     const was = { x: this.x, z: this.z };
     this.x += Math.sin(this.heading) * this.pace * dt; this.z += Math.cos(this.heading) * this.pace * dt;
     for (let i = 0; i < 3 && this.world.push(this, .36); i++);
-    if (this.world.inside(this.x, this.z)) { this.x = was.x; this.z = was.z; } // never through a gap that is too narrow
+    if (this.world.inside(this.x, this.z, this.y)) { this.x = was.x; this.z = was.z; } // never through a gap that is too narrow
     const went = Math.hypot(this.x - was.x, this.z - was.z) / dt; if (went < this.pace * .5) this.pace = Math.max(went, this.pace * .9); // no running on the spot at a wall
     const w = this.world; this.x = Math.min(w.x1 - 3, Math.max(w.x0 + 3, this.x)); this.z = Math.min(w.z1 - 3, Math.max(w.z0 + 3, this.z));
-    const floor = w.height(this.x, this.z, this.y - .1) + .1;
+    const floor = w.height(this.x, this.z, this.y) + .1;
     if (jump && !this.air) { this.vy = 4.8; this.air = true; }
     if (this.air) { this.vy -= 12 * dt; this.y += this.vy * dt; if (this.y <= floor && this.vy < 0) { this.y = floor; this.air = false; } } else this.y = Math.abs(floor - this.y) > .5 ? floor : this.y + (floor - this.y) * (1 - Math.exp(-dt * 26)); // up and down kerbs without a jolt
     this.phase += Math.min(this.pace, 6) * dt * 2.4;
