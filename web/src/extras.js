@@ -9,7 +9,16 @@ const WINDOW = 13, RAILING = 15, WANT = [null, // shares by period: dormers, roo
 
 const inside = (q, x, z) => { let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) if (q[i][2] > z !== q[j][2] > z && x < (q[j][0] - q[i][0]) * (z - q[i][2]) / (q[j][2] - q[i][2]) + q[i][0]) c = !c; return c; };
 
-export function extras({ bin, hx, hz, period, rnd, skin, wall, roof, roofs, sides, door, ground, frame: paint, glass, storeys }) {
+// Balconies hang on one wall, the garden side if there is one wide enough, else the widest without the front door. places: metres from the middle of the wall, half their width, and the column of windows they belong to.
+export function balconies(sides, front, period, rnd) {
+  const storeys = Math.max(...sides.map((s) => s.storeys)), garden = (s) => (front && s.n[0] * front.n[0] + s.n[2] * front.n[2] < -.7 ? 1 : 0);
+  const wide = sides.filter((s) => s.wall !== front && s.w > 6.5 && s.storeys > 1).sort((a, b) => garden(b) - garden(a) || b.w - a.w)[0]; if (!wide || rnd(25) >= (WANT[period] ?? WANT[3]).balconies * (storeys > 2 ? 1 : .55)) return null;
+  const { w, bays } = wide, bay = w / bays, pairs = Math.max(1, Math.floor(bays / (storeys > 2 ? 3 : 4))), places = [];
+  for (let i = 0; i < pairs; i++) { const way = Math.min(bays, Math.round((i + .5) * bays / pairs + .5)) - 1, s = (way + .5) * bay - w / 2, half = Math.min(1.7, bay * .62); if (Math.abs(s) + half <= w / 2 - .1) places.push({ way, s, half }); }
+  return places.length ? { wall: wide.wall, wide, places, solid: rnd(26) < .45 } : null;
+}
+
+export function extras({ bin, hx, hz, period, rnd, skin, wall, roof, roofs, hung, patios, door, ground, frame: paint, glass }) {
   const want = WANT[period] ?? WANT[3], tileAt = (t) => [t % 4 / 4 + .001, 1 - Math.floor(t / 4) / 4 - .249];
   const quad = (name, P, c, uv) => { // corners in order round the edge, seen from outside
     const [a, b, , d] = P, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1, o = bin.at(hx, hz, name);
@@ -54,12 +63,9 @@ export function extras({ bin, hx, hz, period, rnd, skin, wall, roof, roofs, side
     block('render', at, -.3, .3, -.27, .27, y - 2.6, y, period < 4 ? CLINKER : LEAD); quad('render', [at(-.3, -.27, y - 2.6), at(-.3, -.27, y), at(.3, -.27, y), at(.3, -.27, y - 2.6)], period < 4 ? CLINKER : LEAD); block('render', at, -.36, .36, -.33, .33, y, y + .09, CONCRETE, true);
   }
 
-  // Balconies hang on the widest wall that has no front door, one above the other.
-  const walls = sides.filter((s) => s.wall !== door?.wall && s.w > 6.5 && s.storeys > 1), wide = walls.sort((a, b) => b.w - a.w)[0];
-  if (wide && storeys > 1 && rnd(25) < want.balconies * (storeys > 2 ? 1 : .55)) {
-    const { s0, w, n, bays } = wide, bay = w / bays, p = wide.at(s0 + w / 2, 0), at = frame(p[0], p[2], n[0], n[2]), pairs = Math.max(1, Math.floor(bays / (storeys > 2 ? 3 : 4))), solid = rnd(26) < .45, c = solid ? wall.clone().multiplyScalar(.93) : IRON;
-    for (let i = 0; i < pairs; i++) {
-      const s = (Math.min(bays, Math.round((i + .5) * bays / pairs + .5)) - .5) * bay - w / 2, half = Math.min(1.7, bay * .62); if (Math.abs(s) + half > w / 2 - .1) continue;
+  if (hung) { // balconies, one above the other
+    const { wide, places, solid } = hung, { s0, w, n } = wide, p = wide.at(s0 + w / 2, 0), at = frame(p[0], p[2], n[0], n[2]), c = solid ? wall.clone().multiplyScalar(.93) : IRON;
+    for (const { s, half } of places) {
       for (let k = 1; k < wide.storeys; k++) {
         const y = ground + k * wide.fh + .12; block('render', at, s - half, s + half, 0, 1.35, y - .18, y, CONCRETE, true);
         const rail = [[[s - half, 1.33], [s + half, 1.33]], [[s + half, 1.33], [s + half, 0]], [[s - half, 0], [s - half, 1.33]]];
@@ -71,8 +77,10 @@ export function extras({ bin, hx, hz, period, rnd, skin, wall, roof, roofs, side
     }
   }
 
+  const steps = ({ s: side, m, y, below, half = .8 }) => { const at = frame(m[0], m[2], side.n[0], side.n[2]); for (let i = 0, count = Math.max(1, Math.ceil((y - below) / .18)); i < count; i++) block('render', at, -half, half, i ? .72 + i * .28 : 0, 1 + i * .28, below - .4, y + .01 - i * (y - below) / count, CONCRETE); return at; };
+  for (const p of patios) steps(p);
   if (door) { // a step, and on some houses a small roof over it
-    const { s: side, m, y, below } = door, at = frame(m[0], m[2], side.n[0], side.n[2]); for (let i = 0, count = Math.max(1, Math.ceil((y - below) / .18)); i < count; i++) block('render', at, -.8, .8, i ? .72 + i * .28 : 0, 1 + i * .28, below - .4, y + .01 - i * (y - below) / count, CONCRETE);
+    const { y } = door, at = steps(door);
     if (rnd(27) < (period > 2 ? .6 : .25)) block('render', at, -.95, .95, 0, .95, y + 2.45, y + 2.55, period > 3 ? LEAD : CONCRETE, true);
   }
 }

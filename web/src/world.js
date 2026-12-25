@@ -8,6 +8,7 @@ import { trees } from './trees.js';
 import { fleet } from './cars.js';
 import { greenery } from './gardens.js';
 import { Tile, Hash } from './tile.js';
+import { meadow } from './lawn.js';
 import { Trains } from './trains.js';
 import { daylight } from './daylight.js';
 import { Levels } from './levels.js';
@@ -30,7 +31,7 @@ export async function loadCity(progress) {
   const total = Number(await (await fetch('./data/size.json')).text()); let got = 0; // written by tools/build_world.py
   const bytes = (n) => { got += n; progress(Math.min(1, got / total)); };
   const scan = async (name, url) => [name, await picture(await load(url, bytes), UP)];
-  const [city, sheet, sky, ...scans] = await Promise.all([load('./data/city.json', bytes).then(unpack), load('./data/city.webp', bytes).then((b) => picture(b)), scan('sky', './sky/sky.webp'), scan('leaves', './trees/leaves.webp'), ...SURFACES.flatMap((n) => [n, `${n}-n`]).map((n) => scan(n, `./textures/${n}.webp`))]);
+  const [city, sheet, sky, ...scans] = await Promise.all([load('./data/city.json', bytes).then(unpack), load('./data/city.webp', bytes).then((b) => picture(b)), scan('sky', './sky/sky.webp'), scan('leaves', './trees/leaves.webp'), ...SURFACES.flatMap((n) => (n === 'litter' ? [n] : [n, `${n}-n`])).map((n) => scan(n, `./textures/${n}.webp`))]);
   return { city, sheet, sky: sky[1], scans: Object.fromEntries(scans), bytes };
 }
 
@@ -46,7 +47,7 @@ export class World {
       this.roads.push(r); const [q, w, kind, name, , level] = r;
       for (let i = 0; i + 3 < q.length; i += 2) { const s = { ax: q[i] / 10, az: q[i + 1] / 10, bx: q[i + 2] / 10, bz: q[i + 3] / 10, w, kind, name, level }; this.streets.add(s.ax, s.az, s.bx, s.bz, s); if (name) (this.names.get(name) ?? this.names.set(name, []).get(name)).push(s); }
     }
-    this.#horizon(city.horizon); this.trunk = (x, z, r) => this.trunks.add(x, z, x, z, { x, z, r }); this.backdrop = backdrop(this); this.trees = trees(this, city.tiles, this.mats, small ? 10000 : 60000); this.cars = fleet(small); this.trains = new Trains(this, city.rail); this.greenery = greenery(this.mats, small); this.group.add(this.backdrop.group, pylons(this, city.lines), this.trees, this.cars.group, this.greenery.group, this.trains.group);
+    this.#horizon(city.horizon); this.trunk = (x, z, r) => this.trunks.add(x, z, x, z, { x, z, r }); this.backdrop = backdrop(this); this.trees = trees(this, city.tiles, this.mats, small ? 10000 : 60000); this.cars = fleet(small); this.trains = new Trains(this, city.rail); this.greenery = greenery(this.mats, small); this.lawn = meadow(this, small); this.group.add(this.lawn.group, this.backdrop.group, pylons(this, city.lines), this.trees, this.cars.group, this.greenery.group, this.trains.group);
     this.walls = this.#all('walls'); this.solids = this.#all('solids');
   }
 
