@@ -5,7 +5,7 @@ import json
 import math
 import numpy as np
 from PIL import Image
-from . import base
+from . import base, railway
 from .relief import heights, near
 
 COARSE = 25  # metres between the points of the far ground
@@ -44,6 +44,6 @@ def city(folder, pack):
     lines = power([q for part in parts.values() for q in part.pop("pylons")])
     horizon = dict(x0=int(fx[0]), z0=int(fz[0]), step=150, cols=len(fx), rows=len(fz), m=np.round(heights(12, "terrain-tiles", fx, fz, 1)).astype(int).ravel().tolist())
     whole = dict(tile=base.TILE, off=base.OFF, coarse=COARSE, bounds=[x0 * base.TILE, z0 * base.TILE + base.OFF, x1 * base.TILE, z1 * base.TILE + base.OFF], origin=[base.E0, base.N0],
-                 places=[{k: v for k, v in p.items() if k != "size"} for p in best.values()], horizon=horizon, lines=lines, tiles=parts)
+                 places=[{k: v for k, v in p.items() if k != "size"} for p in best.values()], horizon=horizon, lines=lines, rail=railway.city(), tiles=parts)
     (base.OUT / "city.json").write_text(pack(whole)); names = {r[3] for p in parts.values() for r in p["roads"] if r[3]}
     print("city.json", (base.OUT / "city.json").stat().st_size // 1024, "KB:", len(names), "named streets,", sum(len(p["trees"]) for p in parts.values()) // 5, "trees,", sum(len(p["blocks"]) for p in parts.values()) // 9, "houses,", "landmarks", ", ".join(best))

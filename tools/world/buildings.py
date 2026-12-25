@@ -7,6 +7,7 @@ import shapely.affinity
 import zlib
 from pathlib import Path
 from .base import E0, N0, SRC, area, dump, inside, layer, name_of, survey as surveyed_near, wide
+from .railway import HIGH, LINES
 from .heights import GUESSED, known_height
 
 LANDMARKS = {  # name in the map -> (label, height in metres where the map has none; estimates)
@@ -186,6 +187,7 @@ def roof_boxes(g):
         i, j, w, h = best[1]; left[j:j + h, i:i + w] = False
         X, Z = x0 + i * s, z0 + j * s; out.append([shapely.affinity.rotate(shapely.Point(p), a, origin=(0, 0), use_radians=True).coords[0] for p in ((X, Z), (X + w * s, Z), (X + w * s, Z + h * s), (X, Z + h * s))])
     return out if left.sum() < .4 * np.count_nonzero(shapely.contains_xy(r, gx, gz)) else []
+posts = []  # under the roofs of the station: x, z, foot, top
 buildings, around, places, solids, stats = [], [], [], list(survey), dict(measured=0, floors=0, guessed=0, gable=0)
 for r in layer("buildings"):
     here = inside(*r["g"].centroid.coords[0])
@@ -206,6 +208,10 @@ for r in layer("buildings"):
         else:
             h = (mark and mark[1]) or (GUESS[kind] if kind in ("church", "roof") else max(2.3, GUESSED[r["id"]]))
             stats["guessed"] += 1
+        if kind == "roof" and (line := next((l for l in LINES if l["shelter"].intersects(g)), None)):  # a roof over a platform leaves room for people and hangs on posts
+            q = np.array(g.exterior.coords)[:-1]; low = line["ground"](*q.T); floor = float(np.interp(line["main"].line.project(g.centroid), line["main"].s, line["main"].y)) + HIGH if any(s["shape"].distance(g) < .5 for s in line["stops"]) else low.mean() + .1
+            h = max(h, floor + 3.1 - (low.min() + low.max()) / 2); c = np.array(g.minimum_rotated_rectangle.exterior.coords)[:4]; e = c[1] - c[0], c[2] - c[1]; long = max(e, key=lambda v: np.hypot(*v)); n = max(2, round(np.hypot(*long) / 7)); mid = np.array(g.centroid.coords[0])
+            posts += [(*(mid + long * t), floor, (low.min() + low.max()) / 2 + h - .3) for t in (np.arange(n) + .5) / n - .5]
         ring = list(g.exterior.coords)[:-1]
         rect = g.minimum_rotated_rectangle
         use = 6 if mark and mark[0] in BY_HAND and g.area > 50 else use_of(kind, g, h)

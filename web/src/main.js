@@ -21,7 +21,7 @@ async function start() {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .86;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .15, 9000), heaven = sky(renderer, scene, data.sky, touch);
   scene.environmentIntensity = .88;
-  const signs = new THREE.Scene(), picture = touch ? null : finish(renderer, scene, camera, signs), reflect = touch ? null : mirror(renderer, scene), paint = () => { reflect?.(ride.car ? ride : me); if (picture) { picture.follow(ride.car && ride.object, ride.half); picture.draw(); } else renderer.render(scene, camera); };
+  const signs = new THREE.Scene(), picture = touch ? null : finish(renderer, scene, camera, signs), reflect = touch ? null : mirror(renderer, scene), paint = () => { reflect?.(ride.car ? ride : me); if (picture) { const train = world.trains.at; if (ride.car || !train) picture.follow(ride.car && ride.object, ride.half); else picture.follow(train.box, train.half); picture.draw(); } else renderer.render(scene, camera); };
   const world = new World(data, { small: touch, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), renderer }); scene.add(world.group);
   const me = new Walker(world), map = new CityMap(world, $('mini'), $('big')), input = new Input($('view'), $('stick'), document.querySelectorAll('[data-do]')); const crowd = new Crowd(world, data.city.tiles, touch); scene.add(me.object, crowd.group); me.dress('Male_Adult_20'); const ride = new Driving(world, me, scene, $);
   for (const p of world.places) { // signs over the landmarks
@@ -74,7 +74,7 @@ async function start() {
     if (i.enter) { if (ride.car ? ride.leave() : ride.enter()) { tilt = own && ride.car ? 0 : .16; if (!ride.car) yaw = me.heading; jumpCamera = own || !ride.car; zoom = 1; } else if (ride.car?.speed > 1.5) ride.say('Stop first to get out'); }
     const s = Math.sin(yaw), c = Math.cos(yaw); let jump = i.jump;
     if (ride.car) { ride.step(dt, i); ride.settle(dt); } else for (left = Math.min(left + dt, .1); left >= STEP; left -= STEP) { me.step(STEP, { x: s * i.up - c * i.right, z: c * i.up + s * i.right, run: i.run, jump }); jump = false; }
-    if (!ride.car) { me.settle(dt); ride.search(dt); } if (!open) crowd.step(Math.min(dt, .1), ride.car ? ride : me); view(dt, i);
+    world.trains.step(dt, me, ride.car); if (!ride.car) { me.settle(dt); ride.search(dt); } if (!open) crowd.step(Math.min(dt, .1), ride.car ? ride : me); view(dt, i);
     if ((hud += dt) > .1) { hud = 0; const near = world.street(me.x, me.z, 25, (q) => q.name)?.s.name; if (near && near !== named) $('street').textContent = named = near; $('street').hidden = !named; $('alt').textContent = `${Math.round(me.y + SEA)} m above sea level`; map.drawMini(me, yaw); }
   }
   function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); picture?.resize(); camera.aspect = w / h; camera.fov = w < h ? 74 : 62; camera.updateProjectionMatrix(); if (open) map.drawBig(me); }

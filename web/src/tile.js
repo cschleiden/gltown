@@ -10,6 +10,7 @@ import { garages } from './garages.js';
 import { gardens } from './gardens.js';
 import { gather } from './gather.js';
 import { shops } from './shops.js';
+import { rails } from './rails.js';
 import { ground, roads, areas } from './streets.js';
 import { SEA } from './pieces.js';
 
@@ -38,13 +39,13 @@ export class Hash { // things found by where they are
 export class Tile {
   constructor(city, name, data, image, day) {
     const [i, j] = name.split('_').map(Number), s = city.city.tile; Object.assign(this, { city, key: name, image, day, x0: i * s, z0: j * s + city.city.off, x1: i * s + s, z1: j * s + city.city.off + s, rim: data.ground.rim });
-    this.group = new THREE.Group(); this.mats = city.mats; this.streets = city.streets; this.walls = new Hash(); this.solids = new Hash(); this.trunks = new Hash();
+    this.group = new THREE.Group(); this.mats = city.mats; this.streets = city.streets; this.walls = new Hash(); this.solids = new Hash(); this.trunks = new Hash(); this.decks = new Hash();
     const t = this.t = data.terrain; for (let k = 0; k < t.cm.length; k++) if (k % t.cols) t.cm[k] += t.cm[k - 1]; // stored as steps along each row
     const own = city.city.tiles[name], put = (o) => this.group.add(o);
     this.steps = [ // each takes some milliseconds, so that walking on is smooth while a tile is built
       () => ground(this, city.anisotropy, data.areas.cut), () => areas(this, data.areas), () => roads(this, own), () => put(buildings(this, data.buildings, this.mats)),
       ...Array.from({ length: Math.ceil(data.houses.length / 120) }, (_, k) => () => put(houses(this, data.houses, this.mats, { ...photographed(data.facades), ...LOOKS }, data.roofs, k * 120, k * 120 + 120))),
-      () => put(shops(this, data.shops, this.mats)), () => { put(landmarks(this, this.mats)); put(garages(this, data.garages)); }, () => { const f = furniture(this, data.props, this.mats, data.furniture, city.small); put(f); this.look = f.userData.look; city.cars.add(this, data.props.cars); },
+      () => put(shops(this, data.shops, this.mats)), () => { put(landmarks(this, this.mats)); put(garages(this, data.garages)); }, () => put(rails(this, data.rail, city.trains)), () => { const f = furniture(this, data.props, this.mats, data.furniture, city.small); put(f); this.look = f.userData.look; city.cars.add(this, data.props.cars); },
       ...gardens(this, data.gardens, this.mats, city.greenery),
       () => { gather(this.group); this.fading = []; this.group.traverse((o) => { if (o.userData.far < 9000) this.fading.push(o); }); },
     ];
@@ -54,10 +55,14 @@ export class Tile {
   wall(a, b, top) { this.walls.add(a[0], a[1], b[0], b[1], { ax: a[0], az: a[1], bx: b[0], bz: b[1], top }); }
   solid(rings) { const xs = rings[0].map((p) => p[0]), zs = rings[0].map((p) => p[1]); this.solids.add(Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), rings); }
   trunk(x, z, r) { this.trunks.add(x, z, x, z, { x, z, r }); }
+  deck(q) { this.decks.add(Math.min(...q.map((p) => p[0])), Math.min(...q.map((p) => p[2])), Math.max(...q.map((p) => p[0])), Math.max(...q.map((p) => p[2])), q); } // a floor above the ground, four corners [x, y, z]
   street(...a) { return this.city.street(...a); }
   has(x, z) { return x >= this.x0 && x < this.x1 && z >= this.z0 && z < this.z1; }
 
-  height(x, z) { return this.has(x, z) || !this.city.tileAt(x, z) ? this.lie(x, z) + (this.dip?.(x, z) ?? 0) : this.city.height(x, z); }
+  height(x, z, y) { return this.has(x, z) || !this.city.tileAt(x, z) ? this.raised(x, z, y, this.lie(x, z) + (this.dip?.(x, z) ?? 0)) : this.city.height(x, z, y); }
+  raised(x, z, y = 1e9, best) { // the highest floor that somebody at height y stands on or can step up to
+    this.decks.near(x, z, .01, (q) => { for (const [a, b, c] of [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]) { const D = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]), u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / D, v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / D; if (u > -1e-3 && v > -1e-3 && u + v < 1.001) { const h = u * a[1] + v * b[1] + (1 - u - v) * c[1] - .1; if (h > best && h < y + .6) best = h; } } }); return best;
+  }
   // Same triangles as the drawn ground, so nothing floats or sinks. The points reach one step beyond the tile.
   lie(x, z) {
     const { x0, z0, step, cols, rows, cm } = this.t;

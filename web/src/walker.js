@@ -17,7 +17,7 @@ export class Walker {
     if (this.world.inside(this.x, this.z)) { this.x = was.x; this.z = was.z; } // never through a gap that is too narrow
     const went = Math.hypot(this.x - was.x, this.z - was.z) / dt; if (went < this.pace * .5) this.pace = Math.max(went, this.pace * .9); // no running on the spot at a wall
     const w = this.world; this.x = Math.min(w.x1 - 3, Math.max(w.x0 + 3, this.x)); this.z = Math.min(w.z1 - 3, Math.max(w.z0 + 3, this.z));
-    const floor = w.height(this.x, this.z) + .1;
+    const floor = w.height(this.x, this.z, this.y - .1) + .1;
     if (jump && !this.air) { this.vy = 4.8; this.air = true; }
     if (this.air) { this.vy -= 12 * dt; this.y += this.vy * dt; if (this.y <= floor && this.vy < 0) { this.y = floor; this.air = false; } } else this.y = Math.abs(floor - this.y) > .5 ? floor : this.y + (floor - this.y) * (1 - Math.exp(-dt * 26)); // up and down kerbs without a jolt
     this.phase += Math.min(this.pace, 6) * dt * 2.4;

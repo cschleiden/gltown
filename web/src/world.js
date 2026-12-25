@@ -8,6 +8,7 @@ import { trees } from './trees.js';
 import { fleet } from './cars.js';
 import { greenery } from './gardens.js';
 import { Tile, Hash } from './tile.js';
+import { Trains } from './trains.js';
 import { daylight } from './daylight.js';
 import { mesh, SEA } from './pieces.js';
 export { SEA };
@@ -43,14 +44,14 @@ export class World {
       this.roads.push(r); const [q, w, kind, name] = r;
       for (let i = 0; i + 3 < q.length; i += 2) { const s = { ax: q[i] / 10, az: q[i + 1] / 10, bx: q[i + 2] / 10, bz: q[i + 3] / 10, w, kind, name }; this.streets.add(s.ax, s.az, s.bx, s.bz, s); if (name) (this.names.get(name) ?? this.names.set(name, []).get(name)).push(s); }
     }
-    this.#horizon(city.horizon); this.trunk = (x, z, r) => this.trunks.add(x, z, x, z, { x, z, r }); this.backdrop = backdrop(this); this.trees = trees(this, city.tiles, this.mats, small ? 10000 : 60000); this.cars = fleet(small); this.greenery = greenery(this.mats, small); this.group.add(this.backdrop.group, pylons(this, city.lines), this.trees, this.cars.group, this.greenery.group);
+    this.#horizon(city.horizon); this.trunk = (x, z, r) => this.trunks.add(x, z, x, z, { x, z, r }); this.backdrop = backdrop(this); this.trees = trees(this, city.tiles, this.mats, small ? 10000 : 60000); this.cars = fleet(small); this.trains = new Trains(this, city.rail); this.greenery = greenery(this.mats, small); this.group.add(this.backdrop.group, pylons(this, city.lines), this.trees, this.cars.group, this.greenery.group, this.trains.group);
     this.walls = this.#all('walls'); this.solids = this.#all('solids');
   }
 
   // Tiles
   keyAt(x, z) { return `${Math.floor(x / this.city.tile)}_${Math.floor((z - this.city.off) / this.city.tile)}`; }
   tileAt(x, z) { return this.tiles.get(this.keyAt(x, z)); }
-  #all(what) { return { near: (x, z, r, visit) => { for (const t of this.tiles.values()) if (x + r > t.x0 - 60 && x - r < t.x1 + 60 && z + r > t.z0 - 60 && z - r < t.z1 + 60) t[what].near(x, z, r, visit); this.cars[what].near(x, z, r, visit); } }; } // houses reach over the edge of their tile
+  #all(what) { return { near: (x, z, r, visit) => { for (const t of this.tiles.values()) if (x + r > t.x0 - 60 && x - r < t.x1 + 60 && z + r > t.z0 - 60 && z - r < t.z1 + 60) t[what].near(x, z, r, visit); this.cars[what].near(x, z, r, visit); this.trains[what].near(x, z, r, visit); } }; } // houses reach over the edge of their tile
   #distance(key, x, z) { const [i, j] = key.split('_').map(Number), s = this.city.tile, a = i * s, b = j * s + this.city.off; return Math.hypot(Math.max(a - x, 0, x - a - s), Math.max(b - z, 0, z - b - s)); }
   #wanted(x, z, reach) { return Object.keys(this.city.tiles).map((k) => [this.#distance(k, x, z), k]).filter(([d]) => d < reach).sort((a, b) => a[0] - b[0]).map(([, k]) => k); }
 
@@ -90,7 +91,7 @@ export class World {
   thin(p) { for (const o of this.group.children) o.userData.look?.(p); for (const t of this.tiles.values()) t.look?.(p); for (const o of this.fading ?? []) o.visible = o.boundingSphere.center.distanceTo(p) - o.boundingSphere.radius < o.userData.far; }
 
   // Where things stand: the ground, or the carriageway, which lies lower (streets.js sets dip). Without its tile, a place only has a rough height.
-  height(x, z) { const t = this.tileAt(x, z); return t ? t.height(x, z) : this.lie(x, z); }
+  height(x, z, y) { const t = this.tileAt(x, z); return t ? t.height(x, z, y) : this.lie(x, z); } // y: the height somebody is at, where there is more than one level
   lie(x, z) {
     const t = this.tileAt(x, z); if (t) return t.lie(x, z);
     const { tile, off, coarse, tiles } = this.city, X = Math.min(this.x1 - .01, Math.max(this.x0, x)), Z = Math.min(this.z1 - .01, Math.max(this.z0, z)), i = Math.floor(X / tile), j = Math.floor((Z - off) / tile), c = tiles[`${i}_${j}`]; if (!c) return 0;
@@ -127,6 +128,7 @@ export class World {
     let hit = null;
     const out = (nx, nz, by) => { p.x += nx * by; p.z += nz * by; hit ??= { nx: 0, nz: 0 }; hit.nx += nx; hit.nz += nz; };
     this.walls.near(p.x, p.z, r, (w) => {
+      if (w.low && p.y > w.top - .6) return; // the edge of a platform, for somebody who stands on it
       const dx = w.bx - w.ax, dz = w.bz - w.az, t = Math.min(1, Math.max(0, ((p.x - w.ax) * dx + (p.z - w.az) * dz) / (dx * dx + dz * dz || 1)));
       const ox = p.x - w.ax - dx * t, oz = p.z - w.az - dz * t, d = Math.hypot(ox, oz);
       if (d < r && d > 1e-6) out(ox / d, oz / d, r - d);

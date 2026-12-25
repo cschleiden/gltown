@@ -4,6 +4,7 @@ import shapely.affinity
 from shapely.ops import substring
 from .base import area, layer, name_of, wide
 from .buildings import solids
+from .railway import OWN
 
 WIDTH = dict(motorway=11, trunk=9, primary=8.5, secondary=7.5, tertiary=7, residential=5.5, unclassified=5.5, living_street=5,
              service=3.6, pedestrian=5, track=2.6, cycleway=2, footway=1.8, path=1.4, steps=2, bridleway=1.6, unknown=3)
@@ -27,7 +28,7 @@ for r in layer("segments"):
     for l in shapely.get_parts(above(r)):
         if l.geom_type != "LineString" or l.length < 1 or not wide.intersects(l): continue
         l = l.simplify(.15); inner = [[round(v * 10) for c in q.coords for v in c] for q in shapely.get_parts(l.intersection(area)) if q.geom_type == "LineString" and q.length > .3]
-        if kind == 2: rails += inner; tracks.append(l); continue
+        if kind == 2: rails += inner if r["id"] not in OWN else []; tracks.append(l); continue  # the S-Bahn and its yard are in rails.py
         walk = 1 if r["class"] in ("primary", "secondary", "tertiary", "residential", "unclassified") else 0
         look = 2 if r["class"] in ("pedestrian", "living_street") else 3 if r["class"] == "steps" else kind
         roads += [[p, w, look, name_of(r) or "", walk] for p in inner]; ways.append((l, w, look, walk))
