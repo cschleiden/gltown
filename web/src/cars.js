@@ -9,13 +9,13 @@ const chance = (i, k) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.545
 const paintOf = (i) => { let r = chance(i, 1) * PAINT.reduce((s, [n]) => s + n, 0); return PAINT.find(([n]) => (r -= n) < 0)?.[1] ?? PAINT[0][1]; };
 const FAR = [16, 55, 420]; // metres up to which each level of detail is used
 
-// What the finish number of a corner means: dull, paint, glass, metal, lamp. x is roughness, y is metalness.
+// What the finish number of a corner means: dull, paint, glass, metal, lamp. x is roughness, y is metalness. 8 is added where the corner rolls with its wheel, 16 where it only steers with it.
 const FINISH = 'const vec2 FINISH[5] = vec2[5](vec2(.72, 0.), vec2(.24, .12), vec2(.05, .25), vec2(.32, .75), vec2(.12, .1));';
 export function skin(stop, state) { // stop: { value }, how bright the brake lights are, for a car of its own; state: a picture of numbers for cars that move (see movers)
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: !!stop }); m.customProgramCacheKey = () => `car${!!stop}${!!state}`;
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 look; flat varying int vFinish;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nvFinish = int(look.a + .5); vec3 own = pow(look.rgb / 255., vec3(2.2)); vColor.rgb = vFinish == 1 ? vColor.rgb * own : own;');
+      .replace('#include <color_vertex>', '#include <color_vertex>\nvFinish = int(look.a + .5) & 7; vec3 own = pow(look.rgb / 255., vec3(2.2)); vColor.rgb = vFinish == 1 ? vColor.rgb * own : own;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nflat varying int vFinish; ${FINISH}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = FINISH[vFinish].x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = FINISH[vFinish].y;');
     if (stop) { s.uniforms.stop = stop; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBack;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBack = step(position.z, -1.);'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float stop; varying float vBack;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vFinish == 4 && vColor.r > vColor.g * 2.2) totalEmissiveRadiance += vec3(3.2, .12, .06) * stop * vBack;'); }
@@ -24,8 +24,8 @@ export function skin(stop, state) { // stop: { value }, how bright the brake lig
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform highp sampler2D state; varying vec3 vSpot; flat varying vec2 vLamps;')
         .replace('#include <batching_vertex>', `#include <batching_vertex>
           int own_ = int(getIndirectIndex(gl_DrawID)); vec4 hub = texelFetch(state, ivec2(0, own_), 0), roll = texelFetch(state, ivec2(1, own_), 0); vSpot = position; vLamps = roll.zw;
-          bool ahead_ = position.z > 0.; vec3 axle = vec3(0., hub.z, ahead_ ? hub.x : hub.y); bool wheel = abs(position.x) > hub.w - .08 && distance(position.yz, axle.yz) < hub.z * 1.04;
-          float cs = cos(roll.x), sn = sin(roll.x), ct = cos(roll.y), st = sin(roll.y); mat3 spin_ = mat3(1., 0., 0., 0., cs, sn, 0., -sn, cs); if (ahead_) { spin_ = mat3(ct, 0., -st, 0., 1., 0., st, 0., ct) * spin_; axle.x = sign(position.x) * (hub.w + .1); }`)
+          bool ahead_ = position.z > 0.; vec3 axle = vec3(0., hub.z, ahead_ ? hub.x : hub.y); int mark = int(look.a + .5) >> 3; bool wheel = mark > 0;
+          float cs = cos(roll.x), sn = sin(roll.x), ct = cos(roll.y), st = sin(roll.y); mat3 spin_ = mark == 1 ? mat3(1., 0., 0., 0., cs, sn, 0., -sn, cs) : mat3(1.); if (ahead_) { spin_ = mat3(ct, 0., -st, 0., 1., 0., st, 0., ct) * spin_; axle.x = sign(position.x) * (hub.w + .1); }`)
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nif (wheel) objectNormal = spin_ * objectNormal;').replace('#include <begin_vertex>', '#include <begin_vertex>\nif (wheel) transformed = spin_ * (position - axle) + axle;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot; flat varying vec2 vLamps;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (vFinish == 4) { if (vSpot.z < -1. && vColor.r > vColor.g * 2.2) totalEmissiveRadiance += vec3(3.2, .12, .06) * vLamps.x; if (vLamps.y * vSpot.x > .45 && abs(vSpot.z) > 1.) totalEmissiveRadiance += vec3(3., 1.1, .05); }`);

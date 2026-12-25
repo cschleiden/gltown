@@ -103,7 +103,7 @@ Nothing is placed by hand: `tools/world/levels.py` finds them for the whole city
 
 ## Driving
 
-Every parked car can be driven. `web/src/vehicle.js` is how a car moves and draws nothing: engine with gears, four tyres with a limit to their grip, springs, brakes, slopes, knocks, 240 steps a second. `web/src/driving.js` is getting in and out, the car's drawing with its wheels, the camera and the dashboard. How each model drives (`drive`: weight, engine, gears, top speed, driven wheels) is in `tools/cars.json`; after a change there, or after `pack_cars.mjs`, run `node tools/find_wheels.mjs`, which also finds the wheels in the packed models. A car you leave stays where it is until the page is loaded again.
+Every parked car can be driven. `web/src/vehicle.js` is how a car moves and draws nothing: engine with gears, four tyres with a limit to their grip, springs, brakes, slopes, knocks, 240 steps a second. `web/src/driving.js` is getting in and out, the car's drawing with its wheels, the camera and the dashboard. How each model drives (`drive`: weight, engine, gears, top speed, driven wheels) is in `tools/cars.json`; after a change there, run `pack_cars.mjs` again. It also gives every model round tyres of its own size, keeps the wheels whole where the wings hide them, and marks which corners roll with a wheel (`look.w` + 8) or only steer with it (+ 16). A car you leave stays where it is until the page is loaded again.
 The car asks `world.height(x, z, y)` for the ground; y is its own height, for places with one street above another. Walls lower than 25 cm above its wheels do not stop it.
 
 ## The S-Bahn
@@ -129,7 +129,7 @@ Each piece changes its own files only:
 |---|---|
 | `buildings` | `web/src/houses.js`, `layout.js`, `extras.js` (dormers, chimneys, balconies), `windows.js`, `buildings.js`, `shops.js`, `landmarks.js`, `rathaus.js`, `shapes.js`, `materials/townhall.js`, `materials/buildings.js`, `tools/world/buildings.py`, `shops.py` |
 | `cars` | `web/src/cars.js`, `web/cars/`, `tools/pack_cars.*`, `tools/world/props.py` |
-| `driving` | `web/src/vehicle.js`, `driving.js`, `tools/find_wheels.mjs`, `tests/drive.mjs`, `driving.mjs` |
+| `driving` | `web/src/vehicle.js`, `driving.js`, `tests/drive.mjs`, `driving.mjs` |
 | `life` | `web/src/lanes.js`, `traffic.js`, `buses.js`, `riders.js`, `birds.js`, `sound.js`, `people.js`, `tests/traffic.mjs` |
 | `sbahn` | `web/src/rails.js`, `track.js`, `shape.js`, `trains.js`, `carriage.js`, `passenger.js`, `materials/rail.js`, `tools/world/railway.py`, `rails.py`, `tools/lines.json` |
 | `trees` | `web/src/trees.js`, `materials/plants.js`, `web/trees/`, `tools/world/trees.py`, `tools/fetch_canopy.py` |
