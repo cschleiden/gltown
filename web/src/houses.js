@@ -1,6 +1,7 @@
 // The surveyed buildings: every wall and roof stands as NRW measured it. Windows, doors and colours are ours.
 import * as THREE from 'three';
 import { signboard } from './photographed.js';
+import { extras } from './extras.js';
 
 const BRICK = ['#a8624a', '#9b5a45', '#b27257', '#8f5a48'];
 const CLINKER = ['#c79a86', '#bd8f7c', '#cfae95', '#b58a7a', '#d9cdbb'];
@@ -62,11 +63,12 @@ export function houses(world, list, mats, looks, seen = {}) { // seen: roof colo
       else if (use === 3 && storeys > 1) { strip('plain', low, ground, w / 5, 0, .2); strip('shop', ground, ground + fh, bays / 4, 0, 1); strip(age.home, ground + fh, eave, bays / 4, 0, (storeys - 1) / 2, shift); }
       else strip(home, low, eave, bays / 4, (low - ground) / fh / 2, storeys / 2, shift);
       if (y1 > eave + .15) plain([at(s0, eave), at(s1, eave), ...q.filter((p) => p[1] > eave + .1)].sort((a, b) => { const c = [(s0 + s1) / 2, eave + .1], g = (p) => Math.atan2(p[1] - c[1], along(p) - c[0]); return g(a) - g(b); }));
-      if (use === 0) sides.push({ s0, s1, y0, at, n, w });
+      if (use === 0) sides.push({ s0, s1, y0, at, n, w, bays, storeys, fh });
     }
+    let door = null; const slopes = [];
     if (use === 0 && !look && ground - base > -2 && top - ground > 3.5) { // the front door goes on the wall that is nearest to a street
       let best = null; for (const s of sides) if (s.w > 3) { const m = s.at((s.s0 + s.s1) / 2, 0), r = world.street(m[0] + s.n[0] * 2, m[2] + s.n[2] * 2, 40); if (r && (!best || r.d < best.d)) best = { d: r.d, s, m }; }
-      if (best) { const { s, m } = best, y = Math.max(ground - .1, world.height(m[0], m[2])), c = (s.s0 + s.s1) / 2, o = bin.at(hx, hz, 'door'), Q = [[-.58, 0, 0, 0], [.58, 0, 1, 0], [.58, 2.25, 1, 1], [-.58, 2.25, 0, 1]].map(([d, h, u, v]) => { const p = s.at(c + d, y + h); return [[p[0] + s.n[0] * .05, p[1], p[2] + s.n[2] * .05], u, v]; }); for (const i of [0, 1, 2, 0, 2, 3]) bin.put(o, Q[i][0], s.n, Q[i][1], Q[i][2], white); }
+      if (best) { const { s, m } = best, y = Math.max(ground - .1, world.height(m[0], m[2])); door = { s, m, y }; const c = (s.s0 + s.s1) / 2, o = bin.at(hx, hz, 'door'), Q = [[-.58, 0, 0, 0], [.58, 0, 1, 0], [.58, 2.25, 1, 1], [-.58, 2.25, 0, 1]].map(([d, h, u, v]) => { const p = s.at(c + d, y + h); return [[p[0] + s.n[0] * .05, p[1], p[2] + s.n[2] * .05], u, v]; }); for (const i of [0, 1, 2, 0, 2, 3]) bin.put(o, Q[i][0], s.n, Q[i][1], Q[i][2], white); }
     }
 
     C.set(look?.roof ?? seen[id] ?? pick(use ? ROOF : age.roof, 2)).multiplyScalar(1.5); const flat = new THREE.Color(use === 1 ? '#d8d8d6' : '#a5a29b');
@@ -75,6 +77,7 @@ export function houses(world, list, mats, looks, seen = {}) { // seen: roof colo
       const rs = rings(f), q = rs[0]; let nx = 0, ny = 0, nz = 0; q.forEach((a, i) => { const b = q[(i + 1) % q.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); });
       const l = Math.hypot(nx, ny, nz); if (l < .05) continue; if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; } nx /= l; ny /= l; nz /= l; const n = [nx, ny, nz], level = ny > .985, h = Math.hypot(nx, nz) || 1;
       const o = bin.at(hx, hz, level ? 'gravel' : slate ? 'slates' : 'tiles'), col = level ? flat : C, up = (p) => (level ? [p[0] / 6, p[2] / 6] : [(p[0] * nz - p[2] * nx) / h / 3.4, p[1] / h / 3.4]);
+      if (!level && rs.length === 1) slopes.push({ q, n });
       const v = rs.map((r) => r.map((p) => new THREE.Vector2(p[0], p[2]))), all = rs.flat();
       for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(v[0], v.slice(1))) { const [a, b, c] = [all[i], all[j], all[k]], turn = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0; for (const p of turn ? [a, b, c] : [a, c, b]) { const t = up(p); bin.put(o, p, n, t[0], t[1], col); } }
       if (!level && use !== 1) q.forEach((a, i) => { // a thin edge that stands out over the wall
@@ -87,6 +90,7 @@ export function houses(world, list, mats, looks, seen = {}) { // seen: roof colo
           for (const [i, m] of [[0, r.map((v) => -v)], [1, out], [2, r]]) { const [a, b] = [ring[i], ring[i + 1]], F = [[a[0], foot, a[1]], [b[0], foot, b[1]], [b[0], p[1], b[1]], [a[0], p[1], a[1]]]; for (const j of [0, 1, 2, 0, 2, 3]) bin.put(g, F[j], m, 0, 0, ZINC); } } // and the pipe that leads down from it
       });
     }
+    if ((use === 0 || use === 3) && !look && top - ground > 4.5) extras({ bin, hx, hz, period: Math.floor(toned / 1000), rnd, skin: wall, wall: A, roof: { name: slate ? 'slates' : 'tiles', colour: C }, roofs: slopes, sides, door, ground, storeys: Math.max(0, ...sides.map((s) => s.storeys)) });
     if (look?.details) look.details({ bin, sides, hx, hz, base, ground, white, world });
   });
   if (looks) mats.boards = new THREE.MeshStandardMaterial({ map: Object.assign(new THREE.CanvasTexture(signboard().canvas), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }), roughness: .7, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });

@@ -1,4 +1,4 @@
-// Saves pictures from any point. usage: CHROME=... node views.mjs URL OUTDIR '{"name":[x,y,z, tx,ty,tz]}'   (y is metres above 80 m; the market square is at about 6)
+// Saves pictures from any point. usage: CHROME=... node views.mjs URL OUTDIR '{"name":[x,y,z, tx,ty,tz]}'   (y and ty are metres above the ground there)
 import { chromium } from 'playwright';
 const [url, out, views] = process.argv.slice(2);
 const b = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -11,7 +11,7 @@ for (const [n, c] of Object.entries(JSON.parse(views))) {
   await p.evaluate((c) => {
     const { me, camera: k } = game, still = { right: 0, up: 0, lookX: 0, lookY: 0, zoom: 0 };
     me.place(c[0], c[2], 0); me.visible = false; for (let i = 0; i < 6; i++) game.tick(1 / 60, still);
-    k.position.set(c[0], c[1], c[2]); k.lookAt(c[3], c[4], c[5]); k.updateMatrixWorld(); game.draw();
+    const on = (x, y, z) => [x, game.world.height(x, z) + y, z]; k.position.set(...on(c[0], c[1], c[2])); k.lookAt(...on(c[3], c[4], c[5])); k.updateMatrixWorld(); game.draw();
   }, c);
   await p.screenshot({ path: `${out}/${n}.jpg`, type: 'jpeg', quality: 85, timeout: 60000 });
 }

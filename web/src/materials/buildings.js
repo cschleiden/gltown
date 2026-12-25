@@ -61,6 +61,8 @@ const openings = () => { // 4 by 4 pictures of 256, numbered from the top left; 
   on(11, () => { box('#cfae6a', 0, 0, 256, 256); box('#7d8b5e', 12, 12, 232, 74); box('#a9683c', 40, 40, 60, 46); box('#c89455', 150, 34, 60, 52); c.fillStyle = '#6f93b8'; c.fillRect(60, 104, 136, 110); c.strokeStyle = '#f1e6c4'; c.lineWidth = 4; for (let i = 0; i < 9; i++) { c.beginPath(); c.moveTo(128, 108); c.lineTo(64 + i * 16, 212); c.stroke(); } box('#e8d9ad', 24, 222, 208, 22); });
   on(12, () => { box('#6f8a72', 0, 0, 256, 256); c.fillStyle = '#b9a36a'; c.beginPath(); c.moveTo(50, 40); c.lineTo(206, 40); c.lineTo(206, 140); c.quadraticCurveTo(200, 210, 128, 232); c.quadraticCurveTo(56, 210, 50, 140); c.fill(); box('#8c3b2a', 70, 60, 116, 54); box('#4d5a45', 70, 132, 116, 14); });
   on(14, () => { box('#a59b88', 0, 0, 256, 256); box('#1b1f22', 28, 28, 200, 200); bars('#3a3f42', 28, 28, 200, 200, 4, 2, 8); });
+  on(13, () => { box('#f3f1ea', 0, 0, 256, 256); pane(24, 24, 208, 208); bars('#f3f1ea', 24, 24, 208, 208, 2, 1, 18); }); // dormer window
+  on(15, () => { box('#353a3d', 0, 0, 256, 14); box('#353a3d', 0, 226, 256, 12); for (let x = 4; x < 256; x += 25) box('#353a3d', x, 0, 9, 236); }); // railing
   return { map: c };
 };
 

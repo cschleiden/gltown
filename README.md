@@ -41,7 +41,7 @@ Each piece changes its own files only:
 
 | Piece (branch) | Files |
 |---|---|
-| `buildings` | `web/src/houses.js`, `buildings.js`, `shops.js`, `landmarks.js`, `materials/buildings.js`, `tools/world/buildings.py`, `shops.py` |
+| `buildings` | `web/src/houses.js`, `extras.js` (dormers, chimneys, balconies), `buildings.js`, `shops.js`, `landmarks.js`, `materials/buildings.js`, `tools/world/buildings.py`, `shops.py` |
 | `cars` | `web/src/cars.js`, `web/cars/`, `tools/pack_cars.*`, `tools/world/props.py` |
 | `trees` | `web/src/trees.js`, `materials/plants.js`, `web/trees/`, `tools/world/trees.py`, `tools/fetch_canopy.py` |
 | `streets` | `web/src/streets.js`, `materials/ground.js`, `tools/world/terrain.py`, `roads.py`, `ground.py` |
