@@ -1,5 +1,6 @@
 // Ordinary houses that follow a photograph. Walls and roofs are surveyed; the fronts are written out in facades/*.json.
 import * as THREE from 'three';
+import { tower } from './towers.js';
 
 const WHITE = '#f4f1ea', GREEN = '#2c5b4d', signs = new Map(); let sheet, tile = 0;
 export const signboard = () => sheet ??= (() => { const c = document.createElement('canvas').getContext('2d'); c.canvas.width = 1024; c.canvas.height = 1024; return c; })();
@@ -41,4 +42,4 @@ function layOut(f, steps) {
     else if (t.ribs) for (let i = 1; i < t.ribs; i++) f.slab(t.color, f.x(i / t.ribs) - .12, f.x(i / t.ribs) + .12, 0, f.H, t.out);
   }
 }
-export const photographed = (facades) => Object.fromEntries(Object.entries(facades).map(([name, { front: steps, facing = [0, 1], all, ...o }]) => [name, () => ({ scale: 5, ...o, details: (ctx) => front(ctx, facing, all, (f) => layOut(f, steps)) })]));
+export const photographed = (facades) => Object.fromEntries(Object.entries(facades).flatMap(([name, { front: steps, facing = [0, 1], all, ...o }]) => (o.tower ? tower(name, o) : [[name, () => ({ scale: 5, ...o, details: (ctx) => front(ctx, facing, all, (f) => layOut(f, steps)) })]])));

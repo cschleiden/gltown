@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { paint, SURFACES } from './textures.js';
 import { backdrop } from './backdrop.js';
+import { pylons } from './pylons.js';
 import { trees } from './trees.js';
 import { fleet } from './cars.js';
 import { Tile, Hash } from './tile.js';
@@ -41,7 +42,7 @@ export class World {
       this.roads.push(r); const [q, w, kind, name] = r;
       for (let i = 0; i + 3 < q.length; i += 2) { const s = { ax: q[i] / 10, az: q[i + 1] / 10, bx: q[i + 2] / 10, bz: q[i + 3] / 10, w, kind, name }; this.streets.add(s.ax, s.az, s.bx, s.bz, s); if (name) (this.names.get(name) ?? this.names.set(name, []).get(name)).push(s); }
     }
-    this.#horizon(city.horizon); this.trunk = (x, z, r) => this.trunks.add(x, z, x, z, { x, z, r }); this.backdrop = backdrop(this); this.trees = trees(this, city.tiles, this.mats, small ? 10000 : 60000); this.cars = fleet(small); this.group.add(this.backdrop.group, this.trees, this.cars.group);
+    this.#horizon(city.horizon); this.trunk = (x, z, r) => this.trunks.add(x, z, x, z, { x, z, r }); this.backdrop = backdrop(this); this.trees = trees(this, city.tiles, this.mats, small ? 10000 : 60000); this.cars = fleet(small); this.group.add(this.backdrop.group, pylons(this, city.lines), this.trees, this.cars.group);
     this.walls = this.#all('walls'); this.solids = this.#all('solids');
   }
 

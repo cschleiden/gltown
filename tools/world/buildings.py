@@ -34,14 +34,17 @@ def use_of(kind, g, h):
 LOD2, function = surveyed_near()
 NUMBERS = {f"{r['street']} {r['number']}": r["g"] for r in layer("addresses")}
 FACADES = {k: v for f in sorted((Path(__file__).parents[2] / "facades").glob("*.json")) for k, v in json.loads(f.read_text()).items()}
-PICTURED = [n for n in FACADES if n in NUMBERS]  # houses here with a written-out front, by address
-dump("facades.json", {n: {k: v for k, v in FACADES[n].items() if k != "source"} for n in PICTURED})
+PICTURED = [n for n in FACADES if n in NUMBERS and "tower" not in FACADES[n]]  # houses here with a written-out front, by address
+TOWERS = [(n, shapely.Point(f["at"][:2])) for n, f in FACADES.items() if "tower" in f]; heads = {}  # highrises, all parts of them: the part that holds the middle draws the details
 hands = [(LANDMARKS[name_of(r)][0], r["g"]) for r in layer("buildings") if name_of(r) in LANDMARKS and LANDMARKS[name_of(r)][0] in BY_HAND and r["g"].area > 50]
 ROOFS = json.loads(p.read_text()) if (p := SRC / "aerial/roofs.json").exists() else {}  # roof colours seen from the air, [slopes, flat roofs], by the survey's id of the part or the building (tools/fetch_aerial.py)
 houses, survey, rises, fronts, roofs = [], [], [], [], {}  # fronts: walls a shop can stand in
 churches = [r["g"] for r in layer("buildings") if r["class"] == "church"]
 def use_lod2(b, g, h):
-    code = int((function.get(b[4] or b[0]) or b[1] or "0_0").split("_")[1])
+    sort, code = map(int, (function.get(b[4] or b[0]) or b[1] or "0_0").split("_"))
+    if sort == 53001: return 1  # a bridge: only its deck, so that one can walk below
+    if sort == 51002 and code in (1250, 1251): return None  # a pylon, drawn by pylons.js
+    if 51000 < sort < 51009 or (sort, code) == (51009, 9999): return 2  # silos, chimneys, tanks
     if code in (1610, 1611): return 1
     if code == 3041 or any(c.contains(g.centroid) for c in churches): return 5
     if code in (2460, 2461, 2463, 2465, 1310) or g.area < 30 and h < 5: return 2
@@ -74,17 +77,25 @@ def exposed(ring, foot):
         face = shapely.Polygon([(side.project(shapely.Point(v[:2])), v[2]) for v in q]).buffer(0); d = side.project(shapely.Point(p)); cut = face.intersection(shapely.LineString([(d, low - 1), (d, high + 1)]))
         bare += not cut.is_empty and cut.bounds[3] - max(roof, cut.bounds[1]) > .4
     return bare > 0
-ages, closed, blocks = {}, 0, []  # blocks: every house as a box with a ridge, for the view from afar
+ages, closed, pylons, blocks = {}, 0, [], []  # blocks: every house as a box with a ridge, for the view from afar
 for b in LOD2:
     ground = [np.array(f[1]).reshape(-1, 3) / 100 for f in b[5] if f[0] == 2]
     foot = shapely.union_all([shapely.make_valid(shapely.Polygon(p[:, :2])) for p in ground if len(p) > 3]) if ground else shapely.Polygon()
     if foot.is_empty or foot.area < (.05 if b[4] else 5) or not wide.contains(foot.centroid): continue  # a small part of a house stays, or the house has a hole
     low = ground[0][:, 2].min(); high = max(max(f[1][2::3]) for f in b[5]) / 100; use = use_lod2(b, foot, high - low)
+    if use is None:
+        if inside(*foot.centroid.coords[0]): pylons.append([round(foot.centroid.x, 1), round(foot.centroid.y, 1), round(float(low), 1), round(float(high - low), 1)])
+        continue
     here = inside(*foot.centroid.coords[0]); pitched = any(np.ptp(np.array(f[1][2::3])) > 100 for f in b[5] if f[0] == 1); key = str(b[4] or b[0])
     if use != 1: survey.append(foot); rises.append(high - low)
     if high - low > 3.8 and foot.area > 30 and use in (0, 3, 4): fronts.append((foot,))
     mark = next((n for n, m in hands if m.intersection(foot).area > .5 * foot.area or (foot.area < 25 and m.distance(foot) < 1)), None) or next((n for n in PICTURED if foot.area > 60 and foot.buffer(.5).contains(NUMBERS[n])), None)
     if mark and fronts and fronts[-1][0] is foot: fronts.pop()  # drawn by hand, with its own signs
+    if not mark:
+        part = next((n for n, m in TOWERS if m.distance(foot) < 30 and high - low > 30), None)
+        if part and use == 1: continue  # its balconies, which the survey has as closed boxes
+        if part: mark = part + "*" if heads.setdefault(part, b[0]) != b[0] else part
+        if part and fronts and fronts[-1][0] is foot: fronts.pop()
     age = ages.setdefault(key, period(key, foot, high - low, not pitched))
     if not here: continue  # a neighbour in the next tile
     own, whole = (ROOFS.get(str(k)) or [0, 0] for k in (b[0], key)); colour = [a or c for a, c in zip(own, whole)]
@@ -113,6 +124,7 @@ for b in LOD2:
 print("periods", {k: sum(h[8] // 1000 == k and h[0] == 0 for h in houses) for k in range(1, 6)})
 print("open sides closed with a wall", closed)
 print("surveyed buildings", len(houses), {u: sum(h[0] == u for h in houses) for u in range(7)})
+dump("facades.json", {n: {k: v for k, v in FACADES[n].items() if k != "source"} for n in PICTURED + [n for n in heads if any(n in h[9:] or n + "*" in h[9:] for h in houses)]})
 dump("houses.json", houses)
 dump("roofs.json", roofs)  # by place in houses.json; without an entry the game makes one up
 surveyed = shapely.STRtree(survey)

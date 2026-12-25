@@ -77,7 +77,7 @@ export function houses(world, list, mats, looks, seen = {}, from = 0, to = Infin
     const slate = real ? C.r < C.b * 1.35 : C.getHSL({}).s < .13; C.multiplyScalar(!real ? 1.5 : slate ? 1.7 : 2.1);
     for (const f of look?.bald || look?.hidden ? [] : roofs) {
       const rs = rings(f), q = rs[0]; let nx = 0, ny = 0, nz = 0; q.forEach((a, i) => { const b = q[(i + 1) % q.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); });
-      const l = Math.hypot(nx, ny, nz); if (l < .05) continue; if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; } nx /= l; ny /= l; nz /= l; const n = [nx, ny, nz], level = ny > .985, h = Math.hypot(nx, nz) || 1;
+      const l = Math.hypot(nx, ny, nz); if (l < .05) continue; if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; } nx /= l; ny /= l; nz /= l; const n = [nx, ny, nz], level = ny > .985 || use === 1, h = Math.hypot(nx, nz) || 1;
       const o = bin.at(hx, hz, level ? 'gravel' : slate ? 'slates' : 'tiles'), col = level ? flat : C, up = (p) => (level ? [p[0] / 6, p[2] / 6] : [(p[0] * nz - p[2] * nx) / h / 3.4, p[1] / h / 3.4]);
       if (!level && rs.length === 1) slopes.push({ q, n });
       const v = rs.map((r) => r.map((p) => new THREE.Vector2(p[0], p[2]))), all = rs.flat();

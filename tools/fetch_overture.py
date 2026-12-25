@@ -1,11 +1,12 @@
-"""Download one Overture Maps layer for the city centre into a parquet file.
+"""Download one Overture Maps layer for all areas of world/areas.json into a parquet file.
 usage: fetch_overture.py theme=base/type=water out.parquet"""
 import os, sys
 from concurrent.futures import ThreadPoolExecutor
+from box import BOX
 import pyarrow as pa, pyarrow.compute as pc, pyarrow.fs as fs, pyarrow.parquet as pq
 
 RELEASE = "overturemaps-us-west-2/release/2026-12-16.0/"
-W, S, E, N = 7.105, 50.978, 7.155, 51.002
+W, S, E, N = BOX
 layer, out = sys.argv[1:3]
 opts = {k: v for k, v in dict(proxy_options=os.environ.get("HTTPS_PROXY"), tls_ca_file_path=os.environ.get("SSL_CERT_FILE")).items() if v}
 s3 = fs.S3FileSystem(anonymous=True, region="us-west-2", **opts)

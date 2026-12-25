@@ -12,15 +12,16 @@ export function backdrop(world) {
     for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) { const [p, q] = at(a, b), rim = !a || !b || a === m - 1 || b === m - 1, x = x0 + p * coarse, z = z0 + q * coarse; pos.push(x, tiles[k].dm[q * n + p] / 10 - SEA - (rim ? 6 : .15), z); uv.push((x - world.x0) / W, (z - world.z0) / H); if (a < m - 1 && b < m - 1) { const v = b * m + a; index.push(v, v + m, v + 1, v + 1, v + m, v + m + 1); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index); g.computeVertexNormals(); return g;
   });
-  const A = new THREE.Color(), B = new THREE.Color();
+  const A = new THREE.Color(), B = new THREE.Color(), GLASS = new THREE.Color('#6f7a83');
   const blocks = keys.map((k) => {
     const l = tiles[k].blocks, pos = [], nor = [], col = [];
     const face = (P, c, up) => { const [a, b, d] = P, u = b.map((v, i) => v - a[i]), w = d.map((v, i) => v - a[i]), N = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], s = Math.hypot(...N) || 1; for (const i of P.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) { pos.push(...P[i]); nor.push(...N.map((v) => v / s)); col.push(c.r, c.g, c.b); } };
     for (let i = 0; i < l.length; i += 9) {
       const [x, z, L, D, a, base, eave, top, roof] = l.slice(i, i + 9), c = Math.cos(a / 100), s = Math.sin(a / 100), r = (v) => { const q = Math.sin(i * 12.9 + v * 78.2 + x) * 43758.5; return q - Math.floor(q); };
-      A.set(WALLS[Math.floor(r(1) * WALLS.length)]); if (roof) B.setHex(roof); else B.set(ROOFS[Math.floor(r(2) * ROOFS.length)]); B.multiplyScalar(roof ? 1 : 1);
+      A.set(top > 300 ? '#e4e1da' : WALLS[Math.floor(r(1) * WALLS.length)]); if (roof) B.setHex(roof); else B.set(ROOFS[Math.floor(r(2) * ROOFS.length)]); 
       const y0 = base / 10 - SEA - .5, y1 = (base + eave) / 10 - SEA, y2 = (base + top) / 10 - SEA, p = (u, v, y) => [x / 10 + (c * u * L - s * v * D) / 20, y, z / 10 + (s * u * L + c * v * D) / 20], q = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
       q.forEach((e, k) => { const f = q[(k + 1) % 4]; face([p(...f, y0), p(...e, y0), p(...e, y1), p(...f, y1)], A); });
+      if (top > 200) for (let y = y0 + 1.8, o = 1 + 3 / L; y < y1 - 2; y += 2.85) for (const [e, f] of [[[-.85, -1], [.85, -1]], [[1, -.8], [1, .8]], [[.85, 1], [-.85, 1]], [[-1, .8], [-1, -.8]]]) { const g = (q, h) => p(q[0] * o, q[1] * (1 + 3 / D), h); face([g(f, y), g(e, y), g(e, y + 1.2), g(f, y + 1.2)], GLASS); } // highrises are seen from afar: their rows of windows
       if (top - eave < 5) face([p(-1, 1, y1), p(1, 1, y1), p(1, -1, y1), p(-1, -1, y1)], B);
       else { face([p(-1, 1, y1), p(1, 1, y1), p(1, 0, y2), p(-1, 0, y2)], B); face([p(1, -1, y1), p(-1, -1, y1), p(-1, 0, y2), p(1, 0, y2)], B); face([p(1, 1, y1), p(1, -1, y1), p(1, 0, y2)], A); face([p(-1, -1, y1), p(-1, 1, y1), p(-1, 0, y2)], A); }
     }

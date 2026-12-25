@@ -1,4 +1,4 @@
-# Bergisch Gladbach, walkable city centre
+# Bergisch Gladbach, walkable
 
 Work happens in the repository (see the end); `/mnt/project-files/bgl-game/` is a copy of what the preview shows.
 
@@ -6,15 +6,30 @@ Work happens in the repository (see the end); `/mnt/project-files/bgl-game/` is 
 `tools/` makes `web/data/` from open map data:
 
     pip install pyarrow shapely pyproj scipy pillow mapbox_earcut scikit-learn pmtiles rasterio
-    python tools/fetch_overture.py theme=base/type=water DATA/overture-city-centre/water.parquet   # also land, land_use, infra (type=infrastructure), buildings (theme=buildings/type=building), segments (theme=transportation/type=segment)
+    mkdir -p DATA/overture DATA/aerial
+    python tools/fetch_overture.py theme=base/type=water DATA/overture/water.parquet   # also land, land_use, infra (type=infrastructure), buildings (theme=buildings/type=building), segments (theme=transportation/type=segment), places (theme=places/type=place), addresses (theme=addresses/type=address)
     python tools/fetch_terrain.py DATA/terrain-nrw
     bash tools/fetch_horizon.sh DATA/terrain-tiles
     python tools/fetch_canopy.py DATA/canopy.tif   # tree heights
-    python tools/pack_lod2.py DATA/lod2.json.gz TILES/*.gml   # NRW LoD2 buildings; the NRW server only answers from Germany
+    python tools/pack_lod2.py DATA/lod2.json.gz TILES/*.gml.gz   # NRW LoD2 buildings; the NRW server only answers from Germany
     python tools/fetch_census.py DATA/census-age.json
-    mkdir -p web/data; python -W ignore tools/build_world.py DATA web/data   # about a minute; again after a change to world/, facades/ or textures/
+    mkdir -p web/data; python -W ignore tools/build_world.py DATA web/data   # a minute or two for all tiles; again after a change to world/, facades/ or textures/
+    python -W ignore tools/build_world.py DATA web/data -5_0 -5_1   # only these tiles, or name an area; a few seconds
 
-`tests/`: `npm i` there once, then `tests/all.sh PORT OUTDIR` runs everything side by side in about a minute. `walk` checks that walls hold, `ground` that streets lie on the ground, `people` that nobody stands in a house, `holes.mjs` (not in all.sh) looks for holes in the façades of a street, `shots` saves views on a computer and a phone, `views.mjs` a picture from any point.
+## The city is built in tiles
+
+`tools/world/areas.json` lists the areas, `[x0, x1, z0, z1]` in metres from Konrad-Adenauer-Platz (x east, z south). They are cut into tiles of 500 m: tile `i_j` starts at x = 500 i, z = 500 j - 150. `build_world.py` makes each tile in a process of its own and writes `web/data/tiles/i_j.json`; `city.json` and `city.webp` hold what the game knows of the whole city from the start (streets, trees, a block for every house, the map, power lines).
+
+A step in `tools/world/` works on one tile: what lies in `area` is written out, `wide` has 100 m of neighbours around it, so that what depends on a neighbour comes out the same on both sides of an edge. `dump("things.json", ...)` puts something into the tile; in the game it is `data.things` in `web/src/tile.js`, where a step can be added to build it. A tile (`Tile`) answers `height`, `lie`, `wall`, `solid`, `trunk` and so on like the whole `World`, so a module that builds things takes either. `World` fetches the tiles around the player (520 m, 300 m on phones), builds them a few milliseconds per picture and drops them behind the player; `web/src/backdrop.js` draws what is further away. A material made for one tile only is thrown away with it, one in `world.mats` or marked `userData.shared` is kept.
+
+To add an area:
+
+1. Add a line to `areas.json`, on multiples of 500 (z: minus 150), next to what is there.
+2. Run the fetch commands above. All of them fetch the box around all areas (`tools/box.py`). `pack_lod2.py OUT OLD.json.gz NEW/*.gml.gz` adds new survey tiles to the old file, and `fetch_aerial.py` adds to `roofs.json`.
+3. Run `build_world.py DATA web/data` (all of it: heights of houses that the survey lacks are learned from the whole city), then `tests/all.sh`.
+4. Highrises, churches and other landmarks: names in `LANDMARKS` in `world/buildings.py`, fronts in `facades/`.
+
+`tests/`: `npm i` there once, then `tests/all.sh PORT OUTDIR` runs everything side by side in about a minute. `walk` sends a walker through every tile and checks that walls hold, `return` that a place looks the same after its tiles were dropped and loaded again, `ground` that streets lie on the ground, `people` that nobody stands in a house, `holes.mjs` (not in all.sh) looks for holes in the façades of a street, `shots` saves views on a computer and a phone, `views.mjs` a picture from any point.
 `parked/` holds the drivable car, set aside for now.
 
 The ground is the NRW 1 m survey, cut to a 5 m grid. `world/surfaces.py` cuts everything flat into shapes that do not overlap: carriageways of streets with sidewalks lie 12 cm lower, with kerbs that go down at driveways and crossings. `world.height(x, z)` gives where things stand, `world.lie(x, z)` the bare ground. Sidewalk widths (2 m) are assumed, not mapped. Houses are the NRW LoD2 building model: surveyed walls and roofs. Tree places and heights come from the Meta/WRI canopy height map. The few buildings that only the map has get heights estimated from similar buildings nearby (0.9 m average error against buildings with a known height).
@@ -27,6 +42,7 @@ Made up, not mapped: façades, wall colours, roofs hidden under trees, most tree
 
 - `tools/fetch_materials.py` downloads the scanned surfaces (Poly Haven, CC0) into `web/textures/`.
 - `facades/*.json` holds the fronts of single houses, by address: colours, windows, shop windows, signs. Add an entry and run `build_world.py`; `web/src/photographed.js` draws it.
+- Highrises: `facades/towers.json` gives a tower a layout and its middle, `web/src/towers.js` holds the layouts: balcony stacks, windows, parapets, solar panels.
 - Shops: `build_world.py` reads the Overture places (`theme=places/type=place`) and gives each shop a stretch of wall that faces a street. `web/src/shops.js` draws sign, window and room by kind.
 - Cars: `tools/cars.json` lists the models, how often each is seen and who made it. `tools/fetch_cars.sh SOURCES` gets them, `tools/pack_cars.mjs` packs them into `web/cars/`, `world/props.py` decides which stands where (run `build_world.py` after a change to the list).
 - People: `tools/pack_people.mjs`, then `tools/pack_people.py`, turn a checkout of Microsoft-Rocketbox into `web/people/`.
@@ -40,10 +56,10 @@ Made up, not mapped: façades, wall colours, roofs hidden under trees, most tree
 
 ## Working on several things at once
 
-The repository is `/mnt/project-files/bgl-game.git`. Raw data, not in the repository, is in `/mnt/project-files/data`.
+The repository is `/mnt/project-files/bgl-game.git`. Raw data, not in the repository, is in `/mnt/project-files/data/city` (the files right in `data/` only cover the centre).
 
     git clone /mnt/project-files/bgl-game.git ~/game && cd ~/game && git switch -c PIECE
-    mkdir -p web/data; python -W ignore tools/build_world.py /mnt/project-files/data web/data
+    mkdir -p web/data; python -W ignore tools/build_world.py /mnt/project-files/data/city web/data
 
 Each piece changes its own files only:
 
@@ -55,11 +71,12 @@ Each piece changes its own files only:
 | `streets` | `web/src/streets.js`, `materials/ground.js`, `tools/world/terrain.py`, `roads.py`, `ground.py`, `surfaces.py` |
 | `aerial` | `tools/fetch_aerial.*`, `DATA/aerial/` (ground colours for `streets` to use) |
 | `facades` | `facades/*.json`, `web/src/photographed.js` |
-| `main` | everything else: `world.js`, `main.js`, `pieces.js`, `materials/kit.js`, `textures.js`, `index.html`, `world/base.py`, `README.md`, merging, the preview |
+| `districts` | `web/src/world.js`, `tile.js`, `backdrop.js`, `map.js`, `towers.js`, `pylons.js`, `tools/build_world.py`, `world/base.py`, `far.py`, `heights.py`, `relief.py`, `areas.json`, `tools/box.py`, `fetch_*` |
+| `main` | everything else: `main.js`, `pieces.js`, `materials/kit.js`, `textures.js`, `index.html`, `README.md`, merging, the preview |
 
 - Need a change in a shared file? Make it small, in a commit of its own, and say so when you hand over.
 - New credits go into `CREDITS-PIECE.md` (source, link, licence); `main` moves them to `index.html`.
 - `random` is shared: in `tools/world/` use your own `random.Random(n)`, so that other pieces' output stays the same.
 - Before handing over: `git fetch && git rebase origin/main`, build, `tests/all.sh`, push your branch. Only `main`'s keeper pushes to `main` and updates the preview.
 - Keep it repeatable for the whole city: no step that places things by hand unless it is an entry in a data file.
-- Budget: about 400 draw calls and 2.3 million triangles in the heaviest view, 14 MB to load. Say what your piece adds.
+- Budget: about 400 draw calls and 2.3 million triangles in the heaviest view, 9 MB before the first picture. Say what your piece adds.

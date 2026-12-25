@@ -1,0 +1,5 @@
+{
+  "August-Kierspel-Straße 161": {"source": "shape: Geobasis NRW LoD2; roof, parapets and balcony stacks: NRW aerial photo; fronts assumed", "cloth": "render", "wall": "#dedbd4", "tower": "two slabs", "at": [-2389.17, -45.11, -0.063]},
+  "August-Kierspel-Straße 163": {"source": "as 161", "cloth": "render", "wall": "#dedbd4", "tower": "two slabs", "at": [-2430.5, -104.61, -0.0406]},
+  "Peter-Walterscheidt-Str. 19": {"source": "as 161", "cloth": "render", "wall": "#dedbd4", "tower": "two slabs", "at": [-2501.67, -131.57, -0.0433]}
+}
