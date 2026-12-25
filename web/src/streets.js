@@ -30,7 +30,7 @@ export function ground(world, anisotropy, cut) { // cut: the triangles that surf
 
 // How high each surface lies over the ground, how large its picture is, and how far it is drawn. No two of them overlap (tools/world/surfaces.py).
 const TOP = .1, ROAD = -.02, LOW = .012; // sidewalks, carriageways, dropped kerbs
-const SURFACE = { street: [ROAD, 8], drop: [TOP, 3.2, 'walk'], stair: [.14, 1.6, 'walk'], bed: [.08, 4], band_: [TOP, 1.6], zone: [TOP, 2], square: [TOP, 2.6], walk: [TOP, 3.2], lane: [TOP, 8], path: [TOP, 5], parking: [TOP, 7], water: [.05, 1], grass: [.04, 7], town: [TOP, 2], earth: [0, 0] };
+const SURFACE = { street: [ROAD, 8], drop: [TOP, 3.2, 'walk'], stair: [.14, 1.6, 'walk'], bed: [.08, 4], band_: [TOP, 1.6], zone: [TOP, 2], square: [TOP, 2.6], walk: [TOP, 3.2], lane: [TOP, 8], drive: [TOP, 2.4, 'town'], path: [TOP, 5], parking: [TOP, 7], water: [.05, 1], grass: [.04, 7], town: [TOP, 2], earth: [0, 0] };
 const BLOCK = 750;
 
 function* pieces({ n, d }) { // small polygons: corners, then triangles as numbers of corners

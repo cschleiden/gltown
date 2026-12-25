@@ -36,8 +36,9 @@ Made up, not mapped: façades, wall colours, roofs hidden under trees, most tree
 - Reflections: `web/src/reflections.js` takes the street around the player as six small pictures (computers only); every surface smoother than .4 mirrors them, and so do the shop windows.
 - Wear: `web/src/materials/weather.js` adds grime, rain streaks, moss, cracks and stains by place in the city; `WEAR` in `textures.js` says which surface gets which.
 - Speed: `web/src/gather.js` draws everything that stands still and shares a material in one go. New things cost least when they use a material that is already there, stay opaque and are placed in the city's own coordinates.
+- Garages: the survey says which building is one (`31001_2460`, carports `51009_1611`), not where its doors are. `tools/world/garages.py` picks the side by depth, by how easily a car gets there from a street and by the paving seen in `DATA/aerial/green.png` (without it, only the first two count), and lays the driveway; `surfaces.py` drops the kerb there, `props.py` keeps hedges, lamps and parked cars off it, and `web/src/garages.js` draws the doors, whose look is made up.
 - Building periods: `tools/fetch_census.py` gets the 2022 census (100 m squares, share of houses by year built) for the whole city; `world/buildings.py` picks a period for each house and `AGES` in `web/src/houses.js` says what a period looks like.
-- Roof and ground colours come from the NRW aerial photos. `tools/fetch_aerial.js`, run in a browser with a German address, saves the photos as one file (kept as `DATA/aerial/photos.bin`); `python tools/fetch_aerial.py DATA/aerial/photos.bin DATA` takes sun, sky light and shade out of them (under a minute) and writes `DATA/aerial/roofs.json` (used by `build_world.py`), `ground.webp` and `green.png` (1 px per m, not used yet). Colours are real reflectance, so a scanned surface is divided by its own lightness where they are used.
+- Roof and ground colours come from the NRW aerial photos. `tools/fetch_aerial.js`, run in a browser with a German address, saves the photos as one file (kept as `DATA/aerial/photos.bin`); `python tools/fetch_aerial.py DATA/aerial/photos.bin DATA` takes sun, sky light and shade out of them (under a minute) and writes `DATA/aerial/roofs.json` (used by `build_world.py`), `ground.webp` (1 px per m, not used yet) and `green.png` (used for garages). Colours are real reflectance, so a scanned surface is divided by its own lightness where they are used.
 
 ## Working on several things at once
 
@@ -54,6 +55,7 @@ Each piece changes its own files only:
 | `cars` | `web/src/cars.js`, `web/cars/`, `tools/pack_cars.*`, `tools/world/props.py` |
 | `trees` | `web/src/trees.js`, `materials/plants.js`, `web/trees/`, `tools/world/trees.py`, `tools/fetch_canopy.py` |
 | `streets` | `web/src/streets.js`, `materials/ground.js`, `tools/world/terrain.py`, `roads.py`, `ground.py`, `surfaces.py` |
+| `garages` | `tools/world/garages.py`, `web/src/garages.js` |
 | `aerial` | `tools/fetch_aerial.*`, `DATA/aerial/` (ground colours for `streets` to use) |
 | `facades` | `facades/*.json`, `web/src/photographed.js` |
 | `main` | everything else: `world.js`, `main.js`, `pieces.js`, `materials/kit.js`, `textures.js`, `index.html`, `world/base.py`, `README.md`, merging, the preview |
