@@ -15,7 +15,7 @@ const AGES = [null, // what houses of a period tend to look like: shares of bric
   { brick: .1, slate: 0, home: 'newhome', plaster: ['#f6f5f2', '#f4f2ee', '#eceae6', '#d9d8d5', '#efe6d6', '#c9c6c1'], roof: ['#3f4146', '#47494f', '#4c4c50', '#7a4a3a'] }, // since 1990
 ], ROOF = ['#56565b', '#47494f', '#4c4c50', '#7a5344', '#8a5742', '#5f5852', '#6b4a3f'], AGED = [null, .5, .45, .35, .15, 0], BAY = 2.7, SEA = 80, ZINC = new THREE.Color('#8b9194'), CAP = new THREE.Color('#8f9292'), STONE = new THREE.Color('#8d8880');
 // AGED: the share of houses of each period whose walls and roof have not been done up for a long time.
-const PLASTER = .78; // how much of their colour plastered walls send back: real plaster gives back two thirds to three quarters of the light, and with more the sun washes out all that stands on it. Goes with the exposure and tone curve (main.js)
+const PLASTER = .92; // how much of their colour plastered walls send back. Goes with the tone curve (film.js): ACES needed .78 to keep the sun from washing out all that stands on a wall, this curve does not
 const BOARD = [['#e9e4d8', '#e9e4d8', '#4c4c50'], ['#e9e4d8', '#6a5444'], ['#efece4', '#5d4a3c', '#6a5444'], ['#4f3c30', '#5d4a3c', '#efece4'], ['#efece4', '#8f9498', '#4a4e52']].map((l) => l.map((c) => new THREE.Color(c))); // boards along the roof edge, by period
 const REACH = [{ eave: .5, side: .25, top: .25, flat: .06 }, { eave: .4, side: .15, top: .15, flat: .05 }, { eave: .3, side: .12, top: .12, flat: .05 }]; // how far a roof stands out, in metres: since the war, before it, and new houses, halls and garages
 

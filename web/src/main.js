@@ -6,6 +6,7 @@ import { Input } from './input.js';
 import { CityMap } from './map.js';
 import { sky } from './sky.js';
 import { finish } from './finish.js';
+import './film.js';
 import { mirror } from './reflections.js';
 import { Driving } from './driving.js';
 import { thrift } from './thrift.js';
@@ -13,6 +14,8 @@ import { Passenger } from './passenger.js';
 import { Traffic } from './traffic.js';
 import { Birds } from './birds.js';
 import { Sound } from './sound.js';
+
+const LIGHT = .66; // how much light the film (film.js) gets on a sunny street
 
 // The game: loads the city, draws it, and moves the player and the camera.
 const $ = (id) => document.getElementById(id), STEP = 1 / 120, clamp = THREE.MathUtils.clamp;
@@ -24,7 +27,7 @@ async function start() {
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: touch, powerPreference: 'high-performance' });
   let ratio = Math.min(devicePixelRatio, touch ? 1.5 : 2);
   if (touch) renderer.capabilities.maxTextureSize = 2560; // larger pictures are made smaller
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .86;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = LIGHT;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .15, 9000), heaven = sky(renderer, scene, data.sky, touch);
   scene.environmentIntensity = .88;
   const signs = new THREE.Scene(), picture = touch ? null : finish(renderer, scene, camera, signs), reflect = touch ? null : mirror(renderer, scene), paint = () => { world.lawn.move(camera, me.x, me.z); reflect?.(ride.car ? ride : me); if (picture) { const train = world.trains.at; if (ride.car || !train) picture.follow(ride.car && ride.object, ride.half); else picture.follow(train.box, train.half); picture.draw(); } else renderer.render(scene, camera); };
