@@ -17,7 +17,7 @@ Work happens in the repository (see the end); `/mnt/project-files/bgl-game/` is 
 `tests/`: `npm i` there once, then `tests/all.sh PORT OUTDIR` runs everything side by side in about a minute. `walk` checks that walls hold, `ground` that streets lie on the ground, `people` that nobody stands in a house, `holes.mjs` (not in all.sh) looks for holes in the façades of a street, `shots` saves views on a computer and a phone, `views.mjs` a picture from any point.
 `parked/` holds the drivable car, set aside for now.
 
-The ground is the NRW 1 m survey, cut to a 5 m grid. `world/surfaces.py` cuts everything flat into shapes that do not overlap: carriageways of streets with sidewalks lie 12 cm lower, with kerbs that go down at driveways and crossings. `world.height(x, z)` gives where things stand, `world.lie(x, z)` the bare ground. Sidewalk widths (2 m) are assumed, not mapped. Houses are the NRW LoD2 building model: surveyed walls and roofs. Tree places and heights come from the Meta/WRI canopy height map. The few buildings that only the map has get heights estimated from similar buildings nearby (0.9 m average error against buildings with a known height).
+The ground is the NRW 1 m survey, cut to a 5 m grid. `world/surfaces.py` cuts everything flat into shapes that do not overlap: carriageways of streets with sidewalks lie 12 cm lower, with kerbs that go down at driveways and crossings. `world.height(x, z)` gives where things stand, `world.lie(x, z)` the bare ground. Sidewalk widths (2 m) are assumed, not mapped. `world/markings.py` paints the lines by the German rules: crossings, signals, one-way streets and parking places come from the map, arrows follow from the turns at a junction, priority from the class of the street. The map has no cycle lanes and no lane counts. Houses are the NRW LoD2 building model: surveyed walls and roofs. Tree places and heights come from the Meta/WRI canopy height map. The few buildings that only the map has get heights estimated from similar buildings nearby (0.9 m average error against buildings with a known height).
 
 Tree species come from the map for the few trees it names; the others are drawn by chance from what usually grows in woods, streets, parks, gardens or by water.
 
@@ -52,7 +52,7 @@ Each piece changes its own files only:
 | `buildings` | `web/src/houses.js`, `extras.js` (dormers, chimneys, balconies), `buildings.js`, `shops.js`, `landmarks.js`, `materials/buildings.js`, `tools/world/buildings.py`, `shops.py` |
 | `cars` | `web/src/cars.js`, `web/cars/`, `tools/pack_cars.*`, `tools/world/props.py` |
 | `trees` | `web/src/trees.js`, `materials/plants.js`, `web/trees/`, `tools/world/trees.py`, `tools/fetch_canopy.py` |
-| `streets` | `web/src/streets.js`, `materials/ground.js`, `tools/world/terrain.py`, `roads.py`, `ground.py`, `surfaces.py` |
+| `streets` | `web/src/streets.js`, `materials/ground.js`, `tools/world/terrain.py`, `roads.py`, `ground.py`, `surfaces.py`, `markings.py` |
 | `aerial` | `tools/fetch_aerial.*`, `DATA/aerial/` (ground colours for `streets` to use) |
 | `facades` | `facades/*.json`, `web/src/photographed.js` |
 | `main` | everything else: `world.js`, `main.js`, `pieces.js`, `materials/kit.js`, `textures.js`, `index.html`, `world/base.py`, `README.md`, merging, the preview |
