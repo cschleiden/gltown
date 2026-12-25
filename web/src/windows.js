@@ -40,7 +40,7 @@ const windowShape = () => shape(({ box, ring, face, reveal }) => {
   sash(HAS.two, [-1, .035], [0, .012]); sash(HAS.two, [0, -.012], [1, -.035]); sash(HAS.three, [-1, .035], [-1 / 3, .006]); sash(HAS.three, [-1 / 3, -.006], [1 / 3, .006]); sash(HAS.three, [1 / 3, -.006], [1, -.035]);
   box(METAL, HAS.two, [0, -.012], [0, .012], [.46, -.05], [.46, .06], [-1, .066], [-1, .1]); // the handle, seen through nothing but close to
   box(FRAME, HAS.transom, L, R, [.68, -.045], [.68, .045], back, [-1, .085], 'tb'); // the bar below the upper lights
-  box(SILL, HAS.sill, [-1, -.05], [1, .05], [0, -.045], [0, .006], back, [0, .06]);
+  box(SILL, HAS.sill, [-1, -.05], [1, .05], [0, -.045], [0, .006], back, [0, .08]);
   const S = .15; box(TRIM, HAS.surround, [-1, -S], L, [0, -.04], [1, S], [0, 0], [0, .03]); box(TRIM, HAS.surround, R, [1, S], [0, -.04], [1, S], [0, 0], [0, .03]); box(TRIM, HAS.surround, L, R, T, [1, S], [0, 0], [0, .03], 'tb');
   box(TRIM, HAS.surround, [-1, -.24], [1, .24], [1, S], [1, S + .09], [0, 0], [0, .11]); box(TRIM, HAS.surround, [-1, -.21], [1, .21], [0, -.14], [0, -.04], [0, 0], [0, .09]);
   const W = .115; box(FRAME, HAS.trim, [-1, -W], L, [0, -.05], [1, W], [0, 0], [0, .035]); box(FRAME, HAS.trim, R, [1, W], [0, -.05], [1, W], [0, 0], [0, .035]); box(FRAME, HAS.trim, L, R, T, [1, W], [0, 0], [0, .035], 'tb'); box(FRAME, HAS.trim, [-1, -W - .03], [1, W + .03], [1, W], [1, W + .045], [0, 0], [0, .075]);
@@ -96,7 +96,7 @@ export function glazing() { // the material of all of them
         }`)
       .replace('#include <color_fragment>', `
         pane = 0.; reveal = 0.; slats = 0.; inside_ = vec3(0.); vec3 c = vPaint; float k = vPart; float rough_ = .42;
-        if (k == 1.) { c = vTone; rough_ = .95; } else if (k == 2.) { c = mix(vec3(.50, .51, .50), vec3(.32, .30, .28), step(.6, chance(20.))); rough_ = .7; } else if (k == 3.) { c = vec3(.66, .59, .46); rough_ = .92; }
+        if (k == 1.) { c = vTone; rough_ = .95; } else if (k == 2.) { c = mix(vec3(.50, .51, .50), vec3(.32, .30, .28), step(.6, chance(20.))); rough_ = .7; } else if (k == 3.) { c = dot(vTone, vec3(.3, .6, .1)) > .5 ? vec3(.40, .34, .26) : vec3(.76, .73, .67); rough_ = .92; }
         else if (k == 4.) { c = vec3(.025, .105, .075); slats = 1.; rough_ = .55; } else if (k == 6.) { c = vec3(.66, .65, .61); slats = 2.; } else if (k == 7.) { c = vec3(.09, .10, .105); rough_ = .45; } else if (k == 8.) c = vTone;
         if (slats == 1.) { float x = abs(vIn.x) - vRoom.x - .335, edge = max(abs(x) - .15, max(-(vIn.y - .07), max(vIn.y - vRoom.y + .07, .05 - abs(vIn.y - vRoom.y * .5)))); float y = fract(vIn.y / .055); if (edge < 0.) c *= .35 + .75 * smoothstep(0., .7, y) * (1. - .5 * step(.92, y)); }
         if (slats == 2.) { float y = fract((vIn.y - vRoom.y * (1. - vLook.z)) / .052); c *= .72 + .28 * smoothstep(.02, .2, y) * smoothstep(1., .85, y); }
