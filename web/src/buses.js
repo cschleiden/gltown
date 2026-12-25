@@ -1,5 +1,6 @@
 // The city bus: a low-floor bus of twelve metres, made up, with doors that open, wheels that turn, and signs that say where it goes. traffic.js drives it.
 import * as THREE from 'three';
+import { fit } from './thrift.js';
 
 const LONG = 12, HALF = 1.275, LOW = .3, HIGH = 3.02, FRONT = 3.32, REAR = -2.58, WHEEL = .48, DOORS = [4.72, -.35], WIDE = 1.24, FLOOR = .38, W = 2048, H = 1024, ROW = 400; // metres; z is forward and x to the left; each side is ROW pixels high in the picture
 const PAINT = '#e9e7e0', BAND = '#b3202a', GLASS = '#232d33';
@@ -23,7 +24,7 @@ function pictures(anisotropy) {
   for (const s of [-1, 1]) { box(at(0, s * .98) - 32, Y(.86), 64, 22, '#e9edee', 20, 8); box(at(1, s * 1.13) - 12, Y(1.7), 24, 60, '#8e1218', 40, 5); } box(at(1, -.95), Y(2.6), at(1, .95) - at(1, -.95), Y(1.75) - Y(2.6), '#14181a', 20, 8); for (let i = 0; i < 6; i++) box(at(1, -.7), Y(1.3) + i * 6, at(1, .7) - at(1, -.7), 3, '#7d7c77', 170);
   ['#cfd0cb', '#1a1d1f', '#8d9290', '#0f1011'].forEach((f, i) => box(900 + i * 60, 820, 60, 60, f, i === 2 ? 90 : 190));
   const door = (x) => { box(x, 820, 80, 190, '#22282b', 110); box(x + 7, 827, 66, 176, GLASS, 12, 4); const g = col.createLinearGradient(x, 827, x + 60, 1000); g.addColorStop(0, 'rgba(170,190,200,.4)'); g.addColorStop(1, 'rgba(10,14,16,.3)'); col.fillStyle = g; col.fillRect(x + 7, 827, 66, 176); }; door(1200);
-  const make = (g, colour) => { const t = new THREE.CanvasTexture(g.canvas); t.anisotropy = anisotropy; if (colour) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const make = (g, colour) => { const t = new THREE.CanvasTexture(fit(g.canvas)); t.anisotropy = anisotropy; if (colour) t.colorSpace = THREE.SRGBColorSpace; return t; };
   return new THREE.MeshStandardMaterial({ map: make(col, true), roughnessMap: make(rou), roughness: 1, metalness: .04 });
 }
 
@@ -51,7 +52,7 @@ function wheel() { // lies in x, its outside at x = 0
 }
 function signs(LINES) { // one row for each line
   const c = document.createElement('canvas'); c.width = 512; c.height = 64 * LINES.length; const g = c.getContext('2d'); g.fillStyle = '#0a0a09'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#ffb033'; g.textBaseline = 'middle'; LINES.forEach(([n, to], i) => { g.font = '700 50px Barlow, Arial, sans-serif'; g.fillText(n, 14, i * 64 + 34); g.font = '600 42px Barlow, Arial, sans-serif'; g.fillText(to, 122, i * 64 + 34, 376); });
-  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; const m = new THREE.MeshBasicMaterial({ map }); m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float row;').replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv.y = (uv.y + row) / ${LINES.length}.;`); }; return m;
+  const map = new THREE.CanvasTexture(fit(c)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; const m = new THREE.MeshBasicMaterial({ map }); m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float row;').replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv.y = (uv.y + row) / ${LINES.length}.;`); }; return m;
 }
 
 export class Buses { // draws them; the same questions as `movers` in cars.js
