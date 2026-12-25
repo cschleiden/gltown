@@ -1,5 +1,6 @@
 // Shops. Where they are, their names and what they sell come from the open map; how they look follows from the kind.
 import * as THREE from 'three';
+import { MIRROR, mirrored } from './reflections.js';
 import { bins } from './houses.js';
 
 // awning, frame, board, lettering, font, floor, wall behind the counter
@@ -48,10 +49,10 @@ function rooms(kinds) { // left half: the back wall of each kind of shop; right 
 const glass = (map, kinds) => { // every pane looks into a room 4 m deep, worked out per pixel
   const m = new THREE.MeshBasicMaterial({ map });
   m.onBeforeCompile = (s) => {
-    s.uniforms.floors = { value: kinds.map((k) => new THREE.Color(LOOK[k][5])) }; s.uniforms.skins = { value: kinds.map((k) => new THREE.Color(LOOK[k][6])) };
+    Object.assign(s.uniforms, mirrored); s.uniforms.floors = { value: kinds.map((k) => new THREE.Color(LOOK[k][5])) }; s.uniforms.skins = { value: kinds.map((k) => new THREE.Color(LOOK[k][6])) };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 room; varying vec4 vRoom; varying vec3 paneN, paneP; varying vec2 at;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoom = room; paneN = normal; paneP = position; at = uv;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vRoom; varying vec3 paneN, paneP; varying vec2 at; uniform vec3 floors[${kinds.length}], skins[${kinds.length}];`)
-      .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>
+      .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>${MIRROR}
       vec4 cell(vec2 p, float kind, float side) { kind = floor(kind + .5); p = clamp(p, .006, .994); return textureLod(map, vec2((mod(kind, 2.) + p.x) / 4. + side * .5, 1. - (floor(kind / 2.) + 1. - p.y) / ${Math.ceil(kinds.length / 2)}.), 0.); }`)
       .replace('#include <map_fragment>', `
         int k = int(vRoom.x + .5); vec3 size = vec3(vRoom.y, vRoom.z, 4.), N = normalize(paneN), T = vec3(N.z, 0., -N.x), ray = normalize(paneP - cameraPosition), go = vec3(dot(ray, T), ray.y, max(1e-3, -dot(ray, N))), p = vec3(at, 0.);
@@ -61,7 +62,7 @@ const glass = (map, kinds) => { // every pane looks into a room 4 m deep, worked
         else if (go.y < 0.) c = floors[k] * (.9 - .06 * step(.5, fract(hit.x * 1.6)));
         else { vec2 q = abs(fract(vec2(hit.x / 1.7, hit.z / 1.4)) - .5); c = q.x < .3 && q.y < .08 ? vec3(1.9, 1.8, 1.6) : vec3(.72); }
         c *= dim; vec3 near = p + go * (.55 / go.z); if (.55 / go.z < d) { vec4 w = cell(near.xy / size.xy, vRoom.x, 1.); c = mix(c, w.rgb, w.a); }
-        float open = 1. - go.z; vec3 sky = mix(vec3(.30, .32, .33), vec3(.62, .72, .84), smoothstep(-.1, .5, reflect(ray, N).y)); diffuseColor.rgb = mix(c * .62, sky, .1 + .75 * pow(open, 4.));`);
+        float open = 1. - go.z; vec3 sky = mix(vec3(.30, .32, .33), vec3(.62, .72, .84), smoothstep(-.1, .5, reflect(ray, N).y)); sky = inStreet(paneP, reflect(ray, N), 0., sky); diffuseColor.rgb = mix(c * .62, sky, .19 + .75 * pow(open, 4.));`);
   };
   return m;
 };
