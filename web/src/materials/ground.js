@@ -15,7 +15,7 @@ export function ground(anisotropy, scans) {
     square: std(scan('setts', 1), { color: '#f1e9e2', ...flat(4) }),
     bed: std(scan('gravel', 3), { color: '#7f766b', ...flat(6) }),
     walk: std(scan('slabs', 1.78), flat(5)),
-    path: overgrown(std(scan('trail', 2.8), { color: '#cfc3ad', ...flat(6) }), .6),
+    path: overgrown(std(scan('trail', 2.8), { color: '#bdbab4', ...flat(6) }), .6),
     zone: std(scan('pavers', 1), { color: '#b9bab8', ...flat(7) }),
     town: overgrown(std(scan('pavers', 1), { color: '#b9bab8', ...flat(2) }), .6),
     band_: std(scan('pavers', 1), { color: '#a9897f', ...flat(7) }),

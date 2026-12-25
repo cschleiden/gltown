@@ -17,7 +17,7 @@ export const GROWN = `
   vec2 kindOf(vec3 c, vec2 at) { float n = texture2D(lawnNoise, at / 4.3).b - .5, green = smoothstep(.38, .62, smoothstep(1., 1.3, c.g / c.r) + n * .55); return vec2(green, (1. - green) * smoothstep(1.7, 2.6, c.r / c.b)); }
   vec3 lawnTone(vec3 c, vec2 at) { // greener and drier places, darker ones where clover stands
     vec3 a = texture2D(lawnNoise, at / 41.).rgb, b = texture2D(lawnNoise, at.yx / 9.7).rgb; float lum = dot(c, vec3(.2, .7, .1));
-    c = mix(vec3(lum), c, .86) * vec3(.80, .95, .74) * (.84 + .42 * a.g); c = mix(c, c * vec3(1.28, 1.08, .86), smoothstep(.5, .85, a.r) * .6); c = mix(c, c * vec3(.72, .86, .74), smoothstep(.56, .72, b.g)); return c * (.86 + .28 * b.b);
+    c = mix(vec3(lum), c, .74) * vec3(.90, .92, .74) * (.84 + .42 * a.g); c = mix(c, c * vec3(1.28, 1.08, .86), smoothstep(.5, .85, a.r) * .6); c = mix(c, c * vec3(.72, .86, .74), smoothstep(.56, .72, b.g)); return c * (.86 + .28 * b.b);
   }
   vec3 turfAt(vec2 at) { // two layers at odds with each other, mixed by patches, so that no tile shows
     float m = smoothstep(.42, .58, texture2D(lawnNoise, at / 5.3).r); return mix(texture2D(turf, at / 1.6).rgb, texture2D(turf, vec2(at.y * .8 - at.x * .6, at.x * .8 + at.y * .6) / 1.83 + .37).rgb, m) * 2.; }`;

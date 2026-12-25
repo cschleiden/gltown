@@ -1,10 +1,10 @@
 // Grass around the player. The plan is a picture of the ground from straight above that says where lawn grows, how high the ground is there and what colour the
-// grass has; it is taken again every 25 m. The blades read it on the graphics card, so they stand right up to every path, and nobody counts them one by one.
+// grass has; it is taken again every 18 m. The blades read it on the graphics card, so they stand right up to every path, and nobody counts them one by one.
 import * as THREE from 'three';
 import { GROWN, lawn } from './materials/lawn.js';
 
 const chance = (s) => () => (s = s * 16807 % 2147483647) / 2147483647, TAU = Math.PI * 2;
-const SIDE = 2048, WIDE = 150, AGAIN = 25, LAYER = 1; // the plan: pixels, metres, and how far you walk until the next; the blades are on a layer of their own, which mirrors do not see
+const SIDE = 1536, WIDE = 115, AGAIN = 18, LAYER = 1; // the plan: pixels, metres, and how far you walk until the next; the blades are on a layer of their own, which mirrors do not see
 const PATCH = 2, MOST = 3400, REACH = 36, NEAR = 6.5, MIDDLE = 17; // blades come in squares of 2 m; how many stand in one at your feet, and up to where each kind of them is drawn
 const thinned = (d) => Math.min(1, (4.5 / Math.max(d, .1)) ** 1.55); // share of the blades that is left at a distance; those are wider
 
@@ -15,8 +15,8 @@ const FLAT = 'varying vec3 vAt; varying vec2 vUv; void main() { vAt = position; 
 const two = 'layout(location = 0) out vec4 plan; layout(location = 1) out vec4 tone;', shader = (o) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, ...o });
 
 function plan(world, renderer) {
-  const make = () => { const t = new THREE.WebGLRenderTarget(SIDE, SIDE, { count: 2, type: THREE.HalfFloatType, generateMipmaps: false }); t.texture.name = 'plan'; t.textures[1].type = THREE.UnsignedByteType; return t; };
-  const raw = make(), half = make(), done = make(), eye = new THREE.OrthographicCamera(-WIDE / 2, WIDE / 2, WIDE / 2, -WIDE / 2, 1, 600), base = { value: 0 }; eye.up.set(0, 0, -1);
+  const make = (depthBuffer) => { const t = new THREE.WebGLRenderTarget(SIDE, SIDE, { count: 2, depthBuffer, type: THREE.HalfFloatType, generateMipmaps: false }); t.texture.name = 'plan'; t.textures[1].type = THREE.UnsignedByteType; return t; };
+  const raw = make(true), half = make(false), done = make(false), eye = new THREE.OrthographicCamera(-WIDE / 2, WIDE / 2, WIDE / 2, -WIDE / 2, 1, 600), base = { value: 0 }; eye.up.set(0, 0, -1);
   const hard = Object.fromEntries(Object.entries(CREEPS).map(([k, creep]) => [k, shader({ uniforms: { creep: { value: creep }, base }, vertexShader: BARE, fragmentShader: `${two} varying vec3 vAt; uniform float creep, base; void main() { plan = vec4(0., 0., creep, vAt.y - base); tone = vec4(0.); }` })]));
   const soils = new WeakMap(), soil = (m) => soils.get(m) ?? soils.set(m, shader({ uniforms: { map: { value: m.map }, base, ...lawn }, vertexShader: FLAT, fragmentShader: `${two} varying vec3 vAt; varying vec2 vUv; uniform sampler2D map; uniform float base; ${GROWN}
     void main() { vec3 c = texture(map, vUv).rgb; vec2 k = kindOf(c, vAt.xz); plan = vec4(k.x, k.y, 1. - .4 * (1. - k.x - k.y), vAt.y - base); tone = vec4(sqrt(lawnTone(c, vAt.xz)), 1.) * k.x; }` })).get(m);
@@ -72,9 +72,12 @@ function grass() {
         float here = smoothstep(0., .22, left - root.w) * (1. - smoothstep(${(REACH * .72).toFixed(1)}, ${REACH.toFixed(1)}, d + own * 5.)) * step(.02 + .1 * fract(own * 3.7), grown(plan.r, plan, rag));
         float edge = 4. * plan.r * (1. - plan.r), clump = texture2D(lawnNoise, q / 2.7).b, tall = spot.z >= 4. ? 3.2 : 1.; // spot.z: 4 more on a meadow, which nobody mows
         float high = (.055 + .055 * own * clump + .03 * clump) * (1. + .8 * edge * clump) * tall * here, wide = .0027 * (tall > 1. ? 1.3 : 1.) * pow(left, -.62) * step(.001, here);
-        vec3 b = bent(t, form.y, root.z, form.z * .9, high, wide); b.xz += t * t * high * (.10 + .1 * tall) * vec2(sin(now * 1.7 + q.x * .7 + q.y * .3), cos(now * 1.3 + q.y * .8));
+        float bloom = step(.972, fract(own * 57.3)) * smoothstep(.56, .62, texture2D(lawnNoise, q / 19.).g) * step(d, 14.) * step(root.w, left * .8); // daisies and dandelions stand together
+        vec3 b = bent(t, form.y, root.z, form.z * .9, high, wide); if (bloom > .5 && here > 0.) b = t < .3 ? b * .4 : vec3(0., high * .95, 0.) + (t < .8 ? vec3(-sin(root.z), .2, cos(root.z)) * form.y / .8 * .0085 : vec3(cos(root.z), .5, sin(root.z)) * .010); // a small head on a stem
+        b.xz += t * t * high * (.10 + .1 * tall) * vec2(sin(now * 1.7 + q.x * .7 + q.y * .3), cos(now * 1.3 + q.y * .8));
         transformed = vec3(q.x, planAt.w + plan.a - .012, q.y) + b; objectNormal = normalize(vec3(cos(root.z) * .5 * form.z - sin(root.z) * form.y * .35, 1., sin(root.z) * .5 * form.z + cos(root.z) * form.y * .35));
         vBlade = toneOf(q) * mix(shaded(t, own), vec3(.98), .45 * smoothstep(8., 30., d)) * (1. + .12 * smoothstep(1.5, 3.5, tall) * t);
+        vBlade = mix(vBlade, mix(vec3(.62, .6, .55), vec3(.72, .5, .03), step(.7, fract(root.z * 9.7))), bloom * step(.3, t));
       }`).replace('#include <begin_vertex>', '');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBlade;').replace('#include <color_fragment>', 'diffuseColor.rgb = vBlade;').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;');
   };
