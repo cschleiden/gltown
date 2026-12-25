@@ -18,13 +18,13 @@ async function start() {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .86;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .15, 9000), heaven = sky(renderer, scene, data.sky, touch);
   scene.environmentIntensity = .88;
-  const picture = touch ? null : finish(renderer, scene, camera), paint = () => (picture ? picture.draw() : renderer.render(scene, camera));
+  const signs = new THREE.Scene(), picture = touch ? null : finish(renderer, scene, camera, signs), paint = () => (picture ? picture.draw() : renderer.render(scene, camera));
   const world = new World(data, { small: touch, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) }); scene.add(world.group);
   const me = new Walker(world), map = new CityMap(world, $('mini'), $('big')), input = new Input($('view'), $('stick'), document.querySelectorAll('[data-do]')); const crowd = new Crowd(world, world.roads, touch); scene.add(me.object, crowd.group); me.dress('Male_Adult_20');
   for (const p of world.places) { // signs over the landmarks
     const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 512; c.height = 96; g.font = '600 52px Barlow, sans-serif'; const w = Math.min(500, g.measureText(p.name).width + 44);
     g.fillStyle = '#7a3b22'; g.beginPath(); g.roundRect(256 - w / 2, 6, w, 80, 12); g.fill(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.name, 256, 48, 460);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = p.sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, fog: false, toneMapped: false })); s.position.set(p.x, world.height(p.x, p.z) + p.h + 6, p.z); scene.add(s);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = p.sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, fog: false, toneMapped: false })); s.position.set(p.x, world.height(p.x, p.z) + p.h + 6, p.z); (picture ? signs : scene).add(s);
   }
 
   let yaw = 0, tilt = .16, zoom = 1, own = false, left = 0, open = false, slow = 0, seen = 0, named = '', jumpCamera = true;
@@ -54,7 +54,7 @@ async function start() {
       spot.y = Math.max(spot.y, world.height(spot.x, spot.z) + .3); if (jumpCamera) eye.copy(spot); else eye.lerp(spot, 1 - Math.exp(-dt * 24)); camera.position.copy(eye);
       if (tilt < t) target.y += (t - tilt) * 4;
     }
-    jumpCamera = false; camera.lookAt(target); heaven.move(camera.position, me, yaw);
+    jumpCamera = false; camera.lookAt(target); heaven.move(camera.position, me, yaw, dt);
     if ((thinned += dt) > .3) { thinned = 0; world.thin(camera.position); }
     for (const p of world.places) { const d = Math.hypot(p.x - eye.x, p.z - eye.z), s = Math.max(6, d * .16); p.sign.scale.set(s, s * .1875, 1); p.sign.material.opacity = clamp((500 - d) / 150, 0, .92) * clamp((d - 25) / 20, 0, 1); p.sign.visible = p.sign.material.opacity > 0; }
   }
