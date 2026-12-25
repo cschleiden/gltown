@@ -111,7 +111,7 @@ export function houses(world, list, mats, looks, seen = {}) { // seen: roof colo
       if (!level && rs.length === 1) slopes.push({ q, n });
       const v = rs.map((r) => r.map((p) => new THREE.Vector2(p[0], p[2]))), all = rs.flat();
       for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(v[0], v.slice(1))) { const [a, b, c] = [all[i], all[j], all[k]], turn = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0; for (const p of turn ? [a, b, c] : [a, c, b]) { const t = up(p); bin.put(o, p, n, t[0], t[1], col); } }
-      const mask = open?.[k]; if (!mask) continue;
+      const mask = open?.[k]; if (!mask || ny < .15) continue;
       const flat4 = (m, name, Q, face, c, uv = () => [0, 0]) => { // a quad that looks the way face points
         const [a, b, e] = Q, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [e[0] - a[0], e[1] - a[1], e[2] - a[2]], R = (u[1] * v[2] - u[2] * v[1]) * face[0] + (u[2] * v[0] - u[0] * v[2]) * face[1] + (u[0] * v[1] - u[1] * v[0]) * face[2] > 0 ? Q : [Q[3], Q[2], Q[1], Q[0]];
         const o = m.at(hx, hz, name); for (const i of [0, 1, 2, 0, 2, 3]) m.put(o, R[i], face, ...uv(R[i]), c);
