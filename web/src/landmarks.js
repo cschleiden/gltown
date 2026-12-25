@@ -42,7 +42,7 @@ const near = (x, z, X, Z) => Math.hypot(x - X, z - Z) < 1.5;
 export const LOOKS = {
   'Altes Rathaus': (x, z) => ({ roof: RED, scale: 4, ...(near(x, z, -35, -51.9) ? { cloth: 'stone', wall: STONE } : { cloth: 'render', wall: WHITE }), details: near(x, z, -6.5, -40.3) || near(x, z, -21.4, -55.7) ? rows([[0, 1.4, 1.5, 1.6], [0, 5, 1.5, 1.8]], 3.4) : undefined }),
   'St. Laurentius': (x, z, h) => ({ bald: h > 30, roof: SLATE, cloth: 'stone', wall: '#d6d5d2', scale: 4 }),
-  'Bergischer Löwe': (x, z) => ({ hidden: near(x, z, 53.3, 40.9), roof: '#7a3b32', cloth: 'panel', wall: OXIDE, scale: 2.6, details: modules,
+  'Bergischer Löwe': (x, z) => ({ hidden: near(x, z, 53.3, 40.9), roof: '#a5806c', cloth: 'panel', wall: OXIDE, scale: 2.6, details: modules,
     lower: (X, Z) => { const [u, v] = [(X - 47) * .447 + (Z - 24.8) * .894, (X - 47) * -.894 + (Z - 24.8) * .447]; return u < -3.3 ? 4.6 : u < 6 && v < -20 ? 9.5 : 99; } }),
   'Villa Zanders': () => ({ roof: SLATE, cloth: 'band', wall: '#ffffff', scale: 4.6, details: rows([[2, 1.5, 1.5, 2.1], [2, 5.1, 1.8, 3.4], [2, 9.9, 1.6, 1.9]], 3.2) }),
   Gnadenkirche: (x, z, h) => ({ hidden: near(x, z, 333.7, 48), roof: '#5a5c60', cloth: 'render', wall: YELLOW, scale: 5, bald: h > 20, details: h > 20 ? rows([[14, 11.6, 1, 1.4]], 3) : rows([[5, 2.4, 1.9, 3.6]], 4.2) }),
