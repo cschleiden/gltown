@@ -14,7 +14,8 @@ from . import base
 from .base import area, dump, layer, name_of
 from .garages import drives
 from .ground import houses, lots, rules, squares, town
-from .props import hedges, parked
+from .gardens import fringe
+from .props import parked
 from .roads import DRIVE, streets, ways
 from .shops import KIND_NAMES, shops
 from .surfaces import SIDEWALK, carriageway, dropped
@@ -33,8 +34,7 @@ CELL = 6; held = {}
 def hold(x, z, r): held.setdefault((x // CELL, z // CELL), []).append((x, z, r))
 def alone(x, z, r): return all(math.hypot(x - a, z - b) >= r + c for i in (-1, 0, 1) for j in (-1, 0, 1) for a, b, c in held.get((x // CELL + i, z // CELL + j), ()))
 for x, z, *_ in trees: hold(x, z, .35)
-for x, z, a in hedges:
-    for t in (-2, -1, 0, 1, 2): hold(x + math.sin(a) * t, z + math.cos(a) * t, .5)
+for x, z in fringe: hold(x, z, .35)  # hedges, fences and walls of the gardens
 for c in parked:
     for t in (-1.5, 0, 1.5): hold(c[0] + math.sin(c[2]) * t, c[1] + math.cos(c[2]) * t, .95)
 def free(x, z, r=.12, wall=.15, way=drops, off=.25):
