@@ -71,8 +71,9 @@ export function houses(world, list, mats, looks, seen = {}) { // seen: roof colo
       if (best) { const { s, m } = best, y = Math.max(ground - .1, world.height(m[0], m[2])); door = { s, m, y }; const c = (s.s0 + s.s1) / 2, o = bin.at(hx, hz, 'door'), Q = [[-.58, 0, 0, 0], [.58, 0, 1, 0], [.58, 2.25, 1, 1], [-.58, 2.25, 0, 1]].map(([d, h, u, v]) => { const p = s.at(c + d, y + h); return [[p[0] + s.n[0] * .05, p[1], p[2] + s.n[2] * .05], u, v]; }); for (const i of [0, 1, 2, 0, 2, 3]) bin.put(o, Q[i][0], s.n, Q[i][1], Q[i][2], white); }
     }
 
-    C.set(look?.roof ?? seen[id] ?? pick(use ? ROOF : age.roof, 2)).multiplyScalar(1.5); const flat = new THREE.Color(use === 1 ? '#d8d8d6' : '#a5a29b');
-    const hsl = C.getHSL({}), slate = hsl.s < .13;
+    const [pitch, flatly] = seen[id] ?? [], real = !look?.roof && pitch; // from the air: the true colour, so it is divided by how light the scanned surface is
+    C.set(look?.roof ?? (pitch || pick(use ? ROOF : age.roof, 2))); const flat = new THREE.Color(flatly || (use === 1 ? '#d8d8d6' : '#a5a29b')); if (flatly) flat.multiplyScalar(1.6);
+    const slate = real ? C.r < C.b * 1.35 : C.getHSL({}).s < .13; C.multiplyScalar(!real ? 1.5 : slate ? 1.7 : 2.1);
     for (const f of look?.bald || look?.hidden ? [] : roofs) {
       const rs = rings(f), q = rs[0]; let nx = 0, ny = 0, nz = 0; q.forEach((a, i) => { const b = q[(i + 1) % q.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); });
       const l = Math.hypot(nx, ny, nz); if (l < .05) continue; if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; } nx /= l; ny /= l; nz /= l; const n = [nx, ny, nz], level = ny > .985, h = Math.hypot(nx, nz) || 1;

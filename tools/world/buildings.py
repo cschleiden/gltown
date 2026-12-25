@@ -39,7 +39,7 @@ PICTURED = [n for n in FACADES if n in NUMBERS]  # houses with a written-out fro
 if missing := set(FACADES) - set(NUMBERS): print("no such address:", missing)
 dump("facades.json", {n: {k: v for k, v in FACADES[n].items() if k != "source"} for n in PICTURED})
 hands = [(LANDMARKS[name_of(r)][0], r["g"]) for r in layer("buildings") if name_of(r) in LANDMARKS and LANDMARKS[name_of(r)][0] in BY_HAND and r["g"].area > 50]
-ROOFS = json.loads(p.read_text()) if (p := SRC / "roofs.json").exists() else {}  # roof colours seen from the air, by the survey's building id
+ROOFS = json.loads(p.read_text()) if (p := SRC / "aerial/roofs.json").exists() else {}  # roof colours seen from the air, [slopes, flat roofs], by the survey's id of the part or the building (tools/fetch_aerial.py)
 houses, survey, fronts, roofs = [], [], [], {}  # fronts: walls a shop can stand in
 churches = [r["g"] for r in layer("buildings") if r["class"] == "church"]
 def use_lod2(b, g, h):
@@ -103,7 +103,8 @@ for b in LOD2["buildings"]:
     if high - low > 3.8 and foot.area > 30 and use in (0, 3, 4): fronts.append((foot,))
     mark = next((n for n, m in hands if m.intersection(foot).area > .5 * foot.area or (foot.area < 25 and m.distance(foot) < 1)), None) or next((n for n in PICTURED if foot.area > 60 and foot.buffer(.5).contains(NUMBERS[n])), None)
     if mark and fronts and fronts[-1][0] is foot: fronts.pop()  # drawn by hand, with its own signs
-    if (colour := ROOFS.get(str(b[4] or b[0]))): roofs[len(houses)] = colour
+    own, whole = (ROOFS.get(str(k)) or [0, 0] for k in (b[0], b[4] or b[0]))
+    if any(colour := [a or c for a, c in zip(own, whole)]): roofs[len(houses)] = colour
     houses.append([use, ox, oz, oy, spots, *faces, zlib.crc32(str(b[4] or b[0]).encode()) % 997 + 1000 * ages.setdefault(str(b[4] or b[0]), period(str(b[4] or b[0]), foot, high - low, not pitched))] + ([mark] if mark else []))
 print("periods", {k: sum(h[8] // 1000 == k and h[0] == 0 for h in houses) for k in range(1, 6)})
 print("open sides closed with a wall", closed)
