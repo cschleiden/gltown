@@ -63,9 +63,29 @@ export class Crowd {
     try { const o = await Person.make(this.looks[Math.floor(Math.random() * this.looks.length)]), way = Math.random() < .5 ? 1 : -1; Object.assign(o, s, { way, next: way > 0 ? s.i + 2 : s.i, off: this.#off(s.line), speed: .95 + Math.random() * .5, pause: Math.random() < .2 ? 6 + Math.random() * 20 : 0, pace: 0, heading: Math.random() * 6, shown: 0 }); this.world.push(o, .4); if (!this.world.inside(o.x, o.z)) { this.group.add(o.object); this.list.push(o); } } catch (e) { this.most = 0; console.warn('people', e); } this.busy = false;
   }
 
+  // Bus stops: somebody stands there now and then, gets on when a bus opens its doors, and others get off.
+  async #wait(eye, first) {
+    const spots = []; for (const t of this.world.tiles.values()) for (const g of t.stops ?? []) { const d = Math.hypot(g.x - eye.x, g.z - eye.z); if (d > this.near || !first && d < 35) continue; const n = Math.abs(Math.round(g.x * 13 + g.z * 7)) % 4, there = this.list.filter((o) => o.stop === g).length; if (there < n && !this.halts.some((h) => h.stop === g)) spots.push(g); } if (!spots.length) return;
+    const g = spots[Math.floor(Math.random() * spots.length)], dx = -Math.sin(g.a), dz = -Math.cos(g.a), back = .8 + Math.random() * 3.6, off = .35 + Math.random() * .9, x = g.x - dx * back - dz * off, z = g.z - dz * back + dx * off; if (this.list.some((o) => Math.hypot(o.x - x, o.z - z) < .8) || this.world.inside(x, z)) return; // a street's right is (-dz, dx)
+    await this.#add({ x, z, stop: g, home: { x, z }, heading: g.a + (Math.random() - .5) * 1.2, line: null, speed: 1.2, pause: 0, pace: 0, off: 0 });
+  }
+  async #add(what) { this.busy = true; try { const o = await Person.make(this.looks[Math.floor(Math.random() * this.looks.length)]); Object.assign(o, what); this.group.add(o.object); this.list.push(o); } catch (e) { this.most = 0; console.warn('people', e); } this.busy = false; }
+  #alight(h) { // somebody gets off and walks on along the nearest line
+    let best = null; for (const line of this.close) { if (line.kind === CROSSING) continue; const { p } = line; for (let i = 0; i + 3 < p.length; i += 2) { const d = Math.hypot((p[i] + p[i + 2]) / 2 - h.x, (p[i + 1] + p[i + 3]) / 2 - h.z); if (!best || d < best.d) best = { d, line, i }; } } if (!best || best.d > 25) return;
+    const way = Math.random() < .5 ? 1 : -1, { dx, dz } = h.bus; this.#add({ x: h.x - dz * .5, z: h.z + dx * .5, line: best.line, i: best.i, way, next: way > 0 ? best.i + 2 : best.i, off: this.#off(best.line), speed: 1.1 + Math.random() * .4, pause: 0, pace: .8, heading: Math.atan2(-dz, dx) });
+  }
+  #stands(o, dt, d) { // who waits at a stop; true once they are on the bus
+    const h = this.halts.find((h) => h.stop === o.stop), to = h ?? o.home, gx = to.x - o.x, gz = to.z - o.z, far = Math.hypot(gx, gz); if (h) h.bus.waits = Math.max(h.bus.waits, Math.min(far / 1.2 + 2.6, 9)); if (h && far < .45) return true;
+    const want = far > (h ? .1 : .5) ? o.speed : 0, turn = want ? Math.atan2(gx, gz) : o.stop.a; o.pace += (want - o.pace) * Math.min(1, dt * 4); if (want) o.heading += Math.atan2(Math.sin(turn - o.heading), Math.cos(turn - o.heading)) * Math.min(1, dt * 5); o.x += Math.sin(o.heading) * o.pace * dt; o.z += Math.cos(o.heading) * o.pace * dt; if (!h) this.world.push(o, .3); this.#show(o, dt, d); return false;
+  }
+  #show(o, dt, d) { o.object.position.set(o.x, this.world.height(o.x, o.z) + .1, o.z); o.object.rotation.y = o.heading; o.late = (o.late ?? 0) + dt; if (d < 30 || o.late > .06) { o.pose(o.late, o.pace); o.late = 0; } }
+
   step(dt, eye) {
-    this.#around(eye); if (this.close.length && this.list.length < this.wanted && !this.busy) this.#join(eye, (this.age = (this.age ?? 0) + dt) < 6);
+    this.halts = this.world.traffic?.halts ?? []; for (const h of this.halts) if (!h.bus.at.met) { h.bus.at.met = true; if (Math.hypot(h.x - eye.x, h.z - eye.z) < this.near && Math.random() < .7) this.#alight(h); }
+    if ((this.looked = (this.looked ?? 0) + dt) > .4 && !this.busy) { this.looked = 0; if (this.list.filter((o) => o.stop).length < (this.most > 10 ? 5 : 2)) this.#wait(eye, (this.age ?? 0) < 6); }
+    this.#around(eye); if (this.close.length && this.list.filter((o) => !o.stop).length < this.wanted && !this.busy) this.#join(eye, (this.age = (this.age ?? 0) + dt) < 6);
     this.list = this.list.filter((o) => { const d = Math.hypot(o.x - eye.x, o.z - eye.z); if (d > this.near * 1.35) { this.group.remove(o.object); o.skeleton.dispose(); return false; }
+      if (o.stop) { if (!this.#stands(o, dt, d)) return true; this.group.remove(o.object); o.skeleton.dispose(); return false; }
       const p = o.line.p, tx = p[o.next], tz = p[o.next + 1], a = Math.min(p.length - 2, Math.max(0, o.next - o.way * 2)), dx = tx - p[a], dz = tz - p[a + 1], l = Math.hypot(dx, dz) || 1, gx = tx - dz / l * o.off - o.x, gz = tz + dx / l * o.off - o.z;
       if (o.pause > 0) o.pause -= dt; else if (gx * dx / l + gz * dz / l < .8) { o.next += o.way * 2; if (o.next < 0 || o.next >= p.length) this.#turn(o); if (o.line.kind !== CROSSING && Math.random() < .04) o.pause = 3 + Math.random() * 9; }
       this.#cross(o);
@@ -73,7 +93,7 @@ export class Crowd {
       const want = eye.wide && d < wide ? 3.4 : o.pause > 0 && d > 1 ? 0 : o.speed; o.pace += (want - o.pace) * Math.min(1, dt * 4); if (want) { const to = Math.atan2(ax, az); o.heading += Math.atan2(Math.sin(to - o.heading), Math.cos(to - o.heading)) * Math.min(1, dt * 4); }
       const x = o.x, z = o.z; o.x += Math.sin(o.heading) * o.pace * dt; o.z += Math.cos(o.heading) * o.pace * dt; this.world.push(o, .35); if (this.world.inside(o.x, o.z)) { o.x = x; o.z = z; } eye.aside?.(o); // out of the way of a car
       if (want && Math.hypot(o.x - x, o.z - z) < o.pace * dt * .3) { if ((o.stuck = (o.stuck ?? 0) + dt) > 1.5) { o.stuck = 0; o.off = -o.off * .5; o.way = -o.way; o.next = Math.min(p.length - 2, Math.max(0, o.next + o.way * 2)); } } else o.stuck = 0;
-      o.object.position.set(o.x, this.world.height(o.x, o.z) + .1, o.z); o.object.rotation.y = o.heading; o.late = (o.late ?? 0) + dt; if (d < 30 || o.late > .06) { o.pose(o.late, o.pace); o.late = 0; } return true; });
+      this.#show(o, dt, d); return true; });
   }
 
   #cross(o) { // now and then over the road, where there is a crossing

@@ -10,6 +10,8 @@ import { mirror } from './reflections.js';
 import { Driving } from './driving.js';
 import { Passenger } from './passenger.js';
 import { Traffic } from './traffic.js';
+import { Birds } from './birds.js';
+import { Sound } from './sound.js';
 
 // The game: loads the city, draws it, and moves the player and the camera.
 const $ = (id) => document.getElementById(id), STEP = 1 / 120, clamp = THREE.MathUtils.clamp;
@@ -25,7 +27,7 @@ async function start() {
   scene.environmentIntensity = .88;
   const signs = new THREE.Scene(), picture = touch ? null : finish(renderer, scene, camera, signs), reflect = touch ? null : mirror(renderer, scene), paint = () => { world.lawn.move(camera, me.x, me.z); reflect?.(ride.car ? ride : me); if (picture) { const train = world.trains.at; if (ride.car || !train) picture.follow(ride.car && ride.object, ride.half); else picture.follow(train.box, train.half); picture.draw(); } else renderer.render(scene, camera); };
   const world = new World(data, { small: touch, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), renderer }); scene.add(world.group);
-  const me = new Walker(world), map = new CityMap(world, $, { jump: (p) => jump(p), close: () => show(false) }), input = new Input($('view'), $('stick'), document.querySelectorAll('[data-do]')); const crowd = new Crowd(world, data.city.tiles, touch); scene.add(me.object, crowd.group); me.dress('Male_Adult_20'); const ride = new Driving(world, me, scene, $), rail = new Passenger(world, me, $), traffic = world.traffic = new Traffic(world, touch); scene.add(traffic.group);
+  const me = new Walker(world), map = new CityMap(world, $, { jump: (p) => jump(p), close: () => show(false) }), input = new Input($('view'), $('stick'), document.querySelectorAll('[data-do]')); const crowd = new Crowd(world, data.city.tiles, touch); scene.add(me.object, crowd.group); me.dress('Male_Adult_20'); const ride = new Driving(world, me, scene, $), rail = new Passenger(world, me, $), traffic = world.traffic = new Traffic(world, touch), birds = new Birds(world, touch), sound = new Sound(world, $); scene.add(traffic.group, birds.mesh);
   for (const p of world.places) { // signs over the landmarks
     const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 512; c.height = 96; g.font = '600 52px Barlow, sans-serif'; const w = Math.min(500, g.measureText(p.name).width + 44);
     g.fillStyle = '#7a3b22'; g.beginPath(); g.roundRect(256 - w / 2, 6, w, 80, 12); g.fill(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.name, 256, 48, 460);
@@ -74,7 +76,7 @@ async function start() {
     const s = Math.sin(yaw), c = Math.cos(yaw); let jump = i.jump;
     if (ride.car) { ride.step(dt, i); ride.settle(dt); } else if (rail.on) rail.step(dt, { x: s * i.up - c * i.right, z: c * i.up + s * i.right, run: i.run }); else for (left = Math.min(left + dt, .1); left >= STEP; left -= STEP) { me.step(STEP, { x: s * i.up - c * i.right, z: c * i.up + s * i.right, run: i.run, jump }); jump = false; }
     world.trains.inside = own; world.trains.step(dt, me, ride.car); rail.follow(); const edge = rail.border(); if (edge) { go(edge.x, edge.z).then(() => { yaw = me.heading; }); rail.say('This is the edge of the city. The train goes on to Köln without you.'); }
-    if (!ride.car) { if (!rail.on) { me.settle(dt); ride.search(dt); } else if (ride.near) { ride.near = null; ride.show(); } rail.search(dt); } if (!open) { crowd.step(Math.min(dt, .1), ride.car ? ride : me); traffic.step(Math.min(dt, .1), ride.car ? ride : me, me, ride, crowd.list, { x: camera.position.x, z: camera.position.z, yaw }); } view(dt, i);
+    if (!ride.car) { if (!rail.on) { me.settle(dt); ride.search(dt); } else if (ride.near) { ride.near = null; ride.show(); } rail.search(dt); } if (!open) { crowd.step(Math.min(dt, .1), ride.car ? ride : me); traffic.step(Math.min(dt, .1), ride.car ? ride : me, me, ride, crowd.list, { x: camera.position.x, z: camera.position.z, yaw }); birds.step(Math.min(dt, .1), ride.car ? ride : me, crowd, traffic); } view(dt, i); if (i.sound) sound.toggle(); sound.step(dt, { me, ride, rail, traffic, birds }, { x: camera.position.x, z: camera.position.z, yaw, own });
     if ((hud += dt) > .1) { const since = hud; hud = 0; const near = world.street(me.x, me.z, 25, (q) => q.name)?.s.name; if (near && near !== named) $('street').textContent = named = near; $('street').hidden = !named; $('alt').textContent = `${Math.round(me.y + SEA)} m above sea level`; map.guide(since, me, !!ride.car); map.drawMini(me, yaw, ride.car?.speed ?? me.pace); }
     if (open) map.step(dt, me);
   }
@@ -88,7 +90,7 @@ async function start() {
     const dt = clamp((now - then) / 1000, .001, .1); then = now; if ((roamed += dt) > .25) { roamed = 0; const v = ride.car ?? rail.motion(), s = v ? Math.min(4, 130 / (v.speed + 1)) : 0; world.roam(me.x + (v?.vx ?? 0) * s, me.z + (v?.vz ?? 0) * s); } world.build(5); tick(dt, input.read()); if (!open) paint(); // the map covers everything
     slow += (dt - slow) * .03; if (++seen % 90 === 0) { if (slow > 1 / 42 && ratio > .8) { ratio = Math.max(.75, ratio * .8); resize(); } $('fps').textContent = `${Math.round(1 / slow)} fps`; }
   };
-  window.game = { traffic, crowd, map, me, ride, rail, world, camera, renderer, scene, tick, go, show, draw: () => { world.thin(camera.position); paint(); }, look: (y, t, z = 1, first = own) => { yaw = y; tilt = t; zoom = z; own = first; jumpCamera = true; } };
+  window.game = { traffic, birds, sound, crowd, map, me, ride, rail, world, camera, renderer, scene, tick, go, show, draw: () => { world.thin(camera.position); paint(); }, look: (y, t, z = 1, first = own) => { yaw = y; tilt = t; zoom = z; own = first; jumpCamera = true; } };
   renderer.compile(scene, camera); if (!window.__still) { world.running = true; renderer.setAnimationLoop(frame); }
   requestAnimationFrame(() => requestAnimationFrame(() => { $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 800); })); /* once the city is drawn below */ document.body.classList.add('ready'); map.load().then(() => map.router && traffic.start(map.router));
 }
