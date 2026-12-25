@@ -6,6 +6,7 @@ import { furniture } from './furniture.js';
 import { houses } from './houses.js';
 import { LOOKS, landmarks } from './landmarks.js';
 import { photographed } from './photographed.js';
+import { garages } from './garages.js';
 import { gather } from './gather.js';
 import { shops } from './shops.js';
 import { ground, roads, areas } from './streets.js';
@@ -38,7 +39,7 @@ export class Tile {
     this.steps = [ // each takes some milliseconds, so that walking on is smooth while a tile is built
       () => ground(this, city.anisotropy, data.areas.cut), () => areas(this, data.areas), () => roads(this, own), () => put(buildings(this, data.buildings, this.mats)),
       ...Array.from({ length: Math.ceil(data.houses.length / 120) }, (_, k) => () => put(houses(this, data.houses, this.mats, { ...photographed(data.facades), ...LOOKS }, data.roofs, k * 120, k * 120 + 120))),
-      () => put(shops(this, data.shops, this.mats)), () => put(landmarks(this, this.mats)), () => { put(furniture(this, data.props, this.mats)); city.cars.add(this, data.props.cars); },
+      () => put(shops(this, data.shops, this.mats)), () => { put(landmarks(this, this.mats)); put(garages(this, data.garages)); }, () => { put(furniture(this, data.props, this.mats)); city.cars.add(this, data.props.cars); },
       () => { gather(this.group); this.fading = []; this.group.traverse((o) => { if (o.userData.far < 9000) this.fading.push(o); }); },
     ];
   }

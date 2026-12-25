@@ -57,7 +57,7 @@ export function houses(world, list, mats, looks, seen = {}, from = 0, to = Infin
       };
       const strip = (name, a, b, u1, v0, v1, shift = 0) => { const o = bin.at(hx, hz, name), Q = [[s0, a, 0, v0], [s1, a, u1, v0], [s1, b, u1, v1], [s0, b, 0, v1]]; for (const i of [0, 1, 2, 0, 2, 3]) { const [s, y, u, v] = Q[i]; bin.put(o, at(s, y), n, u + shift, v, i < 2 ? B : A); } };
       if (look?.hidden) continue;
-      if (!boxy || look || use === 1 || use === 2 || w < 1.9) { plain(q); if (look && w > .8) sides.push({ s0, s1, y0, y1, eave, at, n, w }); continue; }
+      if (!boxy || look || use === 1 || use === 2 || w < 1.9) { plain(q); if (look && w > .8) sides.push({ s0, s1, y0, y1, eave, at, n, w, q }); continue; }
       const high = eave - ground, low = y0 - .3, bays = Math.max(1, Math.round(w / BAY)), storeys = Math.max(1, Math.round(high / 3)), fh = high / storeys, shift = Math.floor(rnd(9 + (s0 | 0)) * 4) / 4;
       if (use === 5) strip('church', low, eave, Math.max(1, Math.round(w / 5)), (low - ground) / high, 1);
       else if (use === 4) { const v = Math.max(1, Math.round(high / 5.5)); strip('hall', low, eave, Math.max(1, Math.round(w / 6)), (low - ground) / high * v, v); }

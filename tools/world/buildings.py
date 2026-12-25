@@ -36,6 +36,8 @@ NUMBERS = {f"{r['street']} {r['number']}": r["g"] for r in layer("addresses")}
 FACADES = {k: v for f in sorted((Path(__file__).parents[2] / "facades").glob("*.json")) for k, v in json.loads(f.read_text()).items()}
 PICTURED = [n for n in FACADES if n in NUMBERS and "tower" not in FACADES[n]]  # houses here with a written-out front, by address
 TOWERS = [(n, shapely.Point(f["at"][:2])) for n, f in FACADES.items() if "tower" in f]; heads = {}  # highrises, all parts of them: the part that holds the middle draws the details
+PICTURED_AT = shapely.STRtree([NUMBERS[n] for n in PICTURED]); NUMBERS_AT = shapely.STRtree(list(NUMBERS.values()))
+WHOLE = {}  # building id -> address, for the lesser parts of a pictured house: they share its colours unless they have an address of their own
 hands = [(LANDMARKS[name_of(r)][0], r["g"]) for r in layer("buildings") if name_of(r) in LANDMARKS and LANDMARKS[name_of(r)][0] in BY_HAND and r["g"].area > 50]
 ROOFS = json.loads(p.read_text()) if (p := SRC / "aerial/roofs.json").exists() else {}  # roof colours seen from the air, [slopes, flat roofs], by the survey's id of the part or the building (tools/fetch_aerial.py)
 houses, survey, rises, fronts, roofs = [], [], [], [], {}  # fronts: walls a shop can stand in
@@ -77,10 +79,16 @@ def exposed(ring, foot):
         face = shapely.Polygon([(side.project(shapely.Point(v[:2])), v[2]) for v in q]).buffer(0); d = side.project(shapely.Point(p)); cut = face.intersection(shapely.LineString([(d, low - 1), (d, high + 1)]))
         bare += not cut.is_empty and cut.bounds[3] - max(roof, cut.bounds[1]) > .4
     return bare > 0
+def footprint(b):
+    ground = [np.array(f[1]).reshape(-1, 3) / 100 for f in b[5] if f[0] == 2]
+    return ground, shapely.union_all([shapely.make_valid(shapely.Polygon(p[:, :2])) for p in ground if len(p) > 3]) if ground else shapely.Polygon()
+def pictured(foot):
+    k = PICTURED_AT.query(foot.buffer(.5), predicate="contains") if foot.area > 40 else []; return PICTURED[min(k)] if len(k) else None
+for b in LOD2:
+    if b[4] and (n := pictured(footprint(b)[1])): WHOLE.setdefault(b[4], n)
 ages, closed, pylons, blocks = {}, 0, [], []  # blocks: every house as a box with a ridge, for the view from afar
 for b in LOD2:
-    ground = [np.array(f[1]).reshape(-1, 3) / 100 for f in b[5] if f[0] == 2]
-    foot = shapely.union_all([shapely.make_valid(shapely.Polygon(p[:, :2])) for p in ground if len(p) > 3]) if ground else shapely.Polygon()
+    ground, foot = footprint(b)
     if foot.is_empty or foot.area < (.05 if b[4] else 5) or not wide.contains(foot.centroid): continue  # a small part of a house stays, or the house has a hole
     low = ground[0][:, 2].min(); high = max(max(f[1][2::3]) for f in b[5]) / 100; use = use_lod2(b, foot, high - low)
     if use is None:
@@ -89,7 +97,7 @@ for b in LOD2:
     here = inside(*foot.centroid.coords[0]); pitched = any(np.ptp(np.array(f[1][2::3])) > 100 for f in b[5] if f[0] == 1); key = str(b[4] or b[0])
     if use != 1: survey.append(foot); rises.append(high - low)
     if high - low > 3.8 and foot.area > 30 and use in (0, 3, 4): fronts.append((foot,))
-    mark = next((n for n, m in hands if m.intersection(foot).area > .5 * foot.area or (foot.area < 25 and m.distance(foot) < 1)), None) or next((n for n in PICTURED if foot.area > 60 and foot.buffer(.5).contains(NUMBERS[n])), None)
+    mark = next((n for n, m in hands if m.intersection(foot).area > .5 * foot.area or (foot.area < 25 and m.distance(foot) < 1)), None) or pictured(foot) or (WHOLE[b[4]] + "~" if b[4] in WHOLE and not len(NUMBERS_AT.query(foot.buffer(.5), predicate="contains")) else None)
     if mark and fronts and fronts[-1][0] is foot: fronts.pop()  # drawn by hand, with its own signs
     if not mark:
         part = next((n for n, m in TOWERS if m.distance(foot) < 30 and high - low > 30), None)
