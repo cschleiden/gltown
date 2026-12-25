@@ -59,7 +59,7 @@ async function start() {
       const s2 = spot.copy(target).add(side), ok = car ? 1 : world.clear(target, s2); target.addScaledVector(side, Math.max(0, ok - .15));
       spot.set(target.x - Math.sin(yaw) * Math.cos(t) * far, target.y + Math.sin(t) * far + .12, target.z - Math.cos(yaw) * Math.cos(t) * far);
       const free = world.clear(target, spot); if (free < 1) spot.lerpVectors(target, spot, Math.max(.08, free - .25 / far));
-      spot.y = Math.max(spot.y, world.height(spot.x, spot.z) + .3); if (jumpCamera) eye.copy(spot); else eye.lerp(spot, 1 - Math.exp(-dt * 24)); camera.position.copy(eye);
+      spot.y = Math.min(Math.max(spot.y, world.height(spot.x, spot.z, me.y) + .3), world.levels.ceiling(spot.x, spot.z, me.y) - .3); if (jumpCamera) eye.copy(spot); else eye.lerp(spot, 1 - Math.exp(-dt * 24)); camera.position.copy(eye);
       if (tilt < t) target.y += (t - tilt) * 4;
     }
     jumpCamera = false; camera.lookAt(target); heaven.move(camera.position, me, yaw, dt);

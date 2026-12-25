@@ -34,7 +34,7 @@ const TOP = .1, ROAD = -.02, LOW = .012; // sidewalks, carriageways, dropped ker
 const SURFACE = { street: [ROAD, 8], drop: [TOP, 3.2, 'walk'], ramp: [TOP, 7, 'parking'], beside: [TOP, 7, 'parking'], stair: [.14, 1.6, 'walk'], bed: [.08, 4], band_: [TOP, 1.6], zone: [TOP, 2], square: [TOP, 2.6], walk: [TOP, 3.2], lane: [TOP, 8], drive: [TOP, 2.4, 'town'], path: [TOP, 5], parking: [TOP, 7], water: [.05, 1], grass: [.04, 0], town: [TOP, 2], earth: [0, 0], line: [TOP, 1] };
 const BLOCK = 750;
 
-function* pieces({ n, d }) { // small polygons: corners, then triangles as numbers of corners
+export function* pieces({ n, d }) { // small polygons: corners, then triangles as numbers of corners
   let x = 0, z = 0, at = 0;
   for (let i = 0; i < n.length;) {
     let c = n[i++], t; if (c < 0) { c = -c; t = n.slice(i + 1, i + 1 + n[i] * 3); i += 1 + n[i] * 3; } else { t = []; for (let k = 2; k < c; k++) t.push(0, k - 1, k); }
@@ -44,9 +44,9 @@ function* pieces({ n, d }) { // small polygons: corners, then triangles as numbe
   }
 }
 
-const slope = (world, x, z) => { const a = (world.lie(x - 2.5, z) - world.lie(x + 2.5, z)) / 5, b = (world.lie(x, z - 2.5) - world.lie(x, z + 2.5)) / 5, l = Math.hypot(a, 1, b); return [a / l, 1 / l, b / l]; };
+export const slope = (world, x, z) => { const a = (world.lie(x - 2.5, z) - world.lie(x + 2.5, z)) / 5, b = (world.lie(x, z - 2.5) - world.lie(x, z + 2.5)) / 5, l = Math.hypot(a, 1, b); return [a / l, 1 / l, b / l]; };
 
-export function areas(world, data) {
+export function areas(world, data) { // world: a tile, or a bridge or tunnel that lies on another height (levels.js)
   const edge = kerbLine(data.edge), near = edgeFinder(edge), floor = new Map(); // floor: the triangles of what lies lower, by square of 5 m
   world.dip = (x, z) => {
     for (const [a, b, c, la, lb, lc] of floor.get(Math.floor(x / 5) * 4096 + Math.floor(z / 5)) ?? []) {
@@ -56,6 +56,7 @@ export function areas(world, data) {
     return 0;
   };
   for (const [name, [lift, scale, look = name]] of Object.entries(SURFACE)) {
+    if (!data[name]) continue; // a bridge has only some
     const blocks = new Map(), whole = data[name].d.length < 3e4;
     for (const [p, t] of pieces(data[name])) {
       const k = whole ? 0 : Math.floor(p[0][0] / BLOCK) * 4096 + Math.floor(p[0][1] / BLOCK), o = blocks.get(k) ?? blocks.set(k, { p: [], n: [], u: [], i: [] }).get(k), base = o.p.length / 3;
@@ -73,7 +74,7 @@ export function areas(world, data) {
 }
 
 function add(world, o, material, far) {
-  const m = mesh(o.p, o.n, null, material, o.i); m.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(o.u, 2)); m.receiveShadow = true; world.group.add(m);
+  const m = mesh(o.p, o.n, world.tint ? Array.from({ length: o.p.length / 3 }, (_, i) => world.tint(o.p[i * 3], o.p[i * 3 + 2])).flat() : null, material, o.i); m.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(o.u, 2)); m.receiveShadow = true; world.group.add(m);
   if (far) { m.geometry.computeBoundingSphere(); m.boundingSphere = m.geometry.boundingSphere; m.userData.far = far; }
 }
 
@@ -105,7 +106,7 @@ function kerbs(world, edge, flank) { // along the carriageway: a row of setts, t
       put(g, x - nx * .3, y + ROAD + .004, z - nz * .3, up, run / 1.1, 0); put(g, x, y + ROAD + .008, z, up, run / 1.1, .3 / 1.1);
     };
     for (let i = 0; i < c; i++) {
-      const [x, z] = p[i], o = of(stones, x, z), g = of(rows, x, z); if (last?.o !== o || last.low !== low[i]) row(i, 0, low[i], o, g);
+      const [x, z] = p[i], o = of(stones, x, z), g = of(rows, x, z); if (world.open?.(p[i], p[i + 1])) { run += side[i][2]; last = null; continue; } if (last?.o !== o || last.low !== low[i]) row(i, 0, low[i], o, g);
       run += side[i][2]; row(i + 1 === c ? c : i + 1, 1, low[i], o, g); last = { o, low: low[i] };
       const A = o.p.length / 3 - 8, G = g.p.length / 3 - 4; for (const k of [A, A + 2]) o.i.push(k, k + 4, k + 1, k + 4, k + 5, k + 1); g.i.push(G, G + 2, G + 1, G + 2, G + 3, G + 1);
     }
@@ -137,10 +138,9 @@ function ribbon(world, o, pts, width, lift, square) {
   }
 }
 
-export function roads(world, { rails }) {
+export function rails(world, lines) { // each line as x, z, x, z ...
   const steel = { p: [], i: [] };
-  for (const q of rails) {
-    const pts = q.map((v) => v / 10);
+  for (const pts of lines) {
     for (const off of [-.72, .72]) {
       const o = []; for (let i = 0; i < pts.length; i += 2) { const a = Math.max(0, i - 2), b = Math.min(pts.length - 2, i + 2), dx = pts[b] - pts[a], dz = pts[b + 1] - pts[a + 1], l = Math.hypot(dx, dz) || 1; o.push(pts[i] - dz / l * off, pts[i + 1] + dx / l * off); }
       ribbon(world, steel, o, .16, (x, z) => (world.dip(x, z) < 0 ? TOP + .01 : .2));

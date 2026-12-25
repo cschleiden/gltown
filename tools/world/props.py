@@ -9,10 +9,10 @@ import shapely.affinity
 from .base import area, dump, inside, layer
 from .garages import drives
 from .ground import houses
-from .roads import road_shapes
+from .roads import clear_of, road_shapes
 
 rnd = random.Random(3); cars, bays = [], []  # bays: how long each parking place is
-shapely.prepare(houses)
+houses = shapely.union_all([houses, clear_of]); shapely.prepare(houses)
 for r in layer("infra"):
     g, c = r["g"], r["class"]
     if not area.contains(g): continue

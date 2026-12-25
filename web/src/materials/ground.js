@@ -25,6 +25,7 @@ export function ground(anisotropy, scans) {
     gutter: std(scan('setts', 1), { color: '#a3aeba', ...flat(1) }),
     kerb: std(make(kerbs()), flat(9)),
     line: std({}, { color: '#efeee8', ...flat(10) }),
+    concrete: std(scan('plaster', 1), { color: '#c9c7c1' }), railing: std({}, { color: '#59636a', roughness: .5, metalness: .4 }),
     steel: std({}, { color: '#77716b', roughness: .4, metalness: .7, ...flat(10) }),
   };
 }

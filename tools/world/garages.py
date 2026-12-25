@@ -16,7 +16,8 @@ from scipy.sparse.csgraph import dijkstra
 from . import base
 from .base import MARGIN, SRC, STEP, dump, inside, wide
 from .buildings import LOD2, function, solids
-from .roads import DRIVE, road_shapes
+from .levels import DRIVE
+from .roads import road_shapes
 from .relief import near as heights_of
 
 X0, X1, Z0, Z1 = base.X0 - MARGIN, base.X1 + MARGIN, base.Z0 - MARGIN, base.Z1 + MARGIN  # the neighbours too: a driveway may come from the next tile

@@ -32,7 +32,7 @@ def use_of(kind, g, h):
     if kind in ("retail", "commercial") or walks.intersects(g): return 3
     return 0
 # The surveyed buildings: every wall and roof as it is. File: tools/pack_lod2.py
-LOD2, function = surveyed_near()
+LOD2, function = surveyed_near(); LOD2 = [b for b in LOD2 if not (b[1] or "").startswith("53001")]  # without the bridges, which levels.py looks after
 NUMBERS = {f"{r['street']} {r['number']}": r["g"] for r in layer("addresses")}
 FACADES = {k: v for f in sorted((Path(__file__).parents[2] / "facades").glob("*.json")) for k, v in json.loads(f.read_text()).items()}
 PICTURED = [n for n in FACADES if n in NUMBERS and "tower" not in FACADES[n]]  # houses here with a written-out front, by address
@@ -45,7 +45,6 @@ houses, survey, rises, fronts, roofs = [], [], [], [], {}  # fronts: walls a sho
 churches = [r["g"] for r in layer("buildings") if r["class"] == "church"]
 def use_lod2(b, g, h):
     sort, code = map(int, (function.get(b[4] or b[0]) or b[1] or "0_0").split("_"))
-    if sort == 53001: return 1  # a bridge: only its deck, so that one can walk below
     if sort == 51002 and code in (1250, 1251): return None  # a pylon, drawn by pylons.js
     if 51000 < sort < 51009 or (sort, code) == (51009, 9999): return 2  # silos, chimneys, tanks
     if code in (1610, 1611): return 1

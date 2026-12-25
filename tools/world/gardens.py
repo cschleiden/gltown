@@ -21,8 +21,8 @@ from .buildings import parts_of_houses
 from .garages import drives
 from .greens import cell_green
 from .ground import GREEN, houses, lots, squares, town, use, wet
-from .roads import ways
 from . import sites
+from .roads import clear_of, ways
 from .surfaces import SIDEWALK
 
 HEDGE, BARS, LATTICE, PICKETS, SCREEN, WALL = range(6)  # what stands on the line, as in web/src/gardens.js
@@ -57,7 +57,7 @@ street = shapely.union_all([l.buffer(w / 2 + SIDEWALK) for l, w, kind, side in w
 lane = shapely.union_all([l.buffer(w / 2 + .35) for l, w, kind, side in ways if not side])
 woods = shapely.union_all([r["g"] for r in layer("land") if r["class"] in ("forest", "wood", "scrub") and "Polygon" in r["g"].geom_type])
 open_land = shapely.union_all([r["g"] for r in use if r["class"] in GREEN - {"garden"}] + squares + lots + wet)
-public = shapely.union_all([street, lane, town, open_land.buffer(.3), woods]); kept_free = shapely.union_all([drives.buffer(.35), shapely.union_all([l.buffer(w / 2 + .35) for l, w, *_ in ways])])
+public = shapely.union_all([clear_of, street, lane, town, open_land.buffer(.3), woods]); kept_free = shapely.union_all([clear_of, drives.buffer(.35), shapely.union_all([l.buffer(w / 2 + .35) for l, w, *_ in ways])])
 street, lane, public, kept_free, built, drive = map(Land, (street, lane, public, kept_free, houses, drives))
 
 # Homes: the parts of a house that carry the same number and touch

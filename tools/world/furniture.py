@@ -16,7 +16,8 @@ from .garages import drives
 from .ground import houses, lots, rules, squares, town
 from .gardens import fringe
 from .props import parked
-from .roads import DRIVE, streets, ways
+from .levels import DRIVE
+from .roads import clear_of, streets, ways
 from .shops import KIND_NAMES, shops
 from .surfaces import SIDEWALK, carriageway, dropped
 from .trees import trees
@@ -28,7 +29,7 @@ CLASS = dict(primary=4, secondary=3, tertiary=2, unclassified=1, residential=1)
 
 # Where there is room
 road = carriageway(ways); drops = shapely.union_all([dropped(ways, road), drives]); lane = shapely.union_all([l.buffer(w / 2) for l, w, kind, side in ways if kind == 0 and not side])
-busy = shapely.union_all([road, lane]); lot = shapely.union_all(lots)
+busy = shapely.union_all([road, lane, clear_of]); lot = shapely.union_all(lots)
 for g in (road, drops, busy, houses, town, lot): shapely.prepare(g)
 CELL = 6; held = {}
 def hold(x, z, r): held.setdefault((x // CELL, z // CELL), []).append((x, z, r))
