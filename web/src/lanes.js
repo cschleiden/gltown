@@ -1,6 +1,6 @@
 // Where cars drive by themselves: lanes over the streets of the map (the stretches that web/src/route.js uses), and the path of one car, made of lanes and the curves between them.
 const STEP = 2, HALF = 1.05, AIR = .25; // metres between the points of a lane; half a car; what it keeps from parked cars
-const SPEED = [13.6, 12.5, 8.2], NARROW = 6.4, HOLD = 2.1; // metres a second by class of street, in narrow streets, and the pull to the side that people like in a bend
+const SPEED = [13.6, 12.5, 8.2, 4, 5.5], NARROW = 6.4, HOLD = 2.1; // metres a second by class of street, in narrow streets, and the pull to the side that people like in a bend
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export class Lanes {
@@ -14,7 +14,7 @@ export class Lanes {
     const runs = []; for (const w of good) for (const ahead of [true, false]) if (w.who & (ahead ? 2 : 4)) { const n = ahead ? w.b : w.a, i = ahead ? w.q.length - 2 : 0; runs.push({ way: w, ahead, to: n, from: ahead ? w.a : w.b, exit: this.out[n].length === 1 && (w.kind < 2 || edge(w.q[i], w.q[i + 1])), x: w.q[i], z: w.q[i + 1] }); }
     this.next = []; for (const r of runs) (this.next[r.from] ??= []).push(r); let gone = true;
     while (gone) { gone = false; for (const r of runs) if (!r.dead && !r.exit && !(this.next[r.to] ?? []).some((n) => !n.dead && n.way !== r.way)) r.dead = gone = true; }
-    this.runs = runs.filter((r) => !r.dead); this.next = this.next.map((l) => l.filter((r) => !r.dead)); this.before = []; for (const r of this.runs) (this.before[r.to] ??= []).push(r);
+    this.runs = runs.filter((r) => !r.dead); this.next = this.next.map((l) => l.filter((r) => !r.dead));
     const up = [], top = (n) => { while (up[n] !== undefined) n = up[n]; return n; }; for (const w of good) if (w.long < 14 && !w.ring) { const a = top(w.a), b = top(w.b); if (a !== b) up[a] = b; } this.knot = top; // junctions a few metres apart are one
     this.#crossings();
   }
@@ -52,26 +52,31 @@ export class Lanes {
     w.slim ||= slim; return { ...run, p, long, free, speed: w.slim ? Math.min(NARROW, SPEED[w.kind]) : w.ring ? 7 : SPEED[w.kind] };
   }
 
-  serves(run) { // does a bus find a stop on this lane? As far as the tiles are loaded
-    const { world } = this; if (run.known === world.version) return run.stops; run.known = world.version; const { q } = run.way, half = run.way.wide / 2; run.stops = false;
-    for (const t of world.tiles.values()) for (const g of t.stops ?? []) for (let i = 0; i + 3 < q.length && !run.stops; i += 2) { const s = run.ahead ? 1 : -1, dx = (q[i + 2] - q[i]) * s, dz = (q[i + 3] - q[i + 1]) * s, l = Math.hypot(dx, dz) || 1, x = g.x - q[i], z = g.z - q[i + 1], along = (x * dx + z * dz) / l * s, side = (x * -dz + z * dx) / l; run.stops = along > 0 && along < l && side > 0 && side < half + 4 && (Math.sin(g.a) * dx + Math.cos(g.a) * dz) / l < -.8; }
-    return run.stops;
+  // The real bus lines (web/data/buses.json, tools/bus_ways.py) as runs over the streets. Buses may also go where cars may not: through the bus station and along the market square.
+  lines(ways, list) {
+    const made = new Map(); this.onward = new Map(); // of the runs that buses use, those that follow at each junction
+    const run = (n) => { const ahead = n >= 0, w = ways[ahead ? n : -n - 1]; if (made.has(n)) return made.get(n); if (!w.users) { const m = this.#middle(w), s = this.world.street(m[0], m[1], 5); w.wide = Math.max(5.6, s?.s.w ?? 0); w.both = (w.who & 6) === 6 || w.kind === 3; w.users = new Map(); w.slim = w.deep = false; } w.wide = Math.max(w.wide, 4.6);
+      const i = ahead ? w.q.length - 2 : 0, r = this.runs.find((r) => r.way === w && r.ahead === ahead) ?? { way: w, ahead, to: ahead ? w.b : w.a, from: ahead ? w.a : w.b, x: w.q[i], z: w.q[i + 1], own: true }; made.set(n, r); return r; };
+    const rings = new Map(); for (const r of this.runs) if (r.way.ring) rings.set(r.from, r);
+    const round = (l) => { const out = []; for (let i = 0; i < l.length; i++) { const r = l[i]; if (!r.way.ring || r.ahead === (r.way.who === 2)) { out.push(r); continue; } let j = i; while (j + 1 < l.length && l[j + 1].way.ring) j++; for (let n = r.from, k = 0; n !== l[j].to && k < 20 && rings.has(n); k++) { const q = rings.get(n); out.push(q); n = q.to; } i = j; } return out; }; // a line drawn the wrong way round a roundabout
+    this.signs = []; const lines = list.map(([name, to, trips, way, at]) => { let sign = this.signs.findIndex((s) => s[0] === name && s[1] === to); if (sign < 0) sign = this.signs.push([name, to]) - 1; return { name, to, trips, runs: round(way.map(run)), at, sign }; }).filter((l) => l.runs.every((r, i) => !i || l.runs[i - 1].to === r.from)); for (const l of lines) for (const r of l.runs) { const o = this.onward.get(r.from) ?? this.onward.set(r.from, new Set()).get(r.from); o.add(r); } return lines;
   }
-
-  towards(run, far) { // the lanes that lead to this one from about so far away, without sharp turns, for a bus
-    const out = [run], turn = (a, b) => { const p = a.way.q, q = b.way.q, i = a.ahead ? p.length - 2 : 0, j = a.ahead ? p.length - 4 : 2, k = b.ahead ? 0 : q.length - 2, m = b.ahead ? 2 : q.length - 4; return Math.abs(wrap(Math.atan2(p[i] - p[j], p[i + 1] - p[j + 1]) - Math.atan2(q[m] - q[k], q[m + 1] - q[k + 1]))); };
-    for (let long = run.way.long / 2; long < far && out.length < 14;) { const l = (this.before[out[0].from] ?? []).filter((r) => r.way !== out[0].way && !out.includes(r) && r.way.wide >= 5.4 && !r.way.slim && !r.way.deep && turn(r, out[0]) < 1.9); if (!l.length) break; const r = l[Math.floor(Math.random() * l.length)]; out.unshift(r); long += r.way.long; } return out;
+  link(run, lines) { // from the end of a line to the beginning of another: { line, runs }, or nothing
+    const seen = new Set([run]), queue = [[run, []]]; for (let n = 0; n < queue.length && n < 300; n++) { const [r, by] = queue[n], fit = by.length ? lines.filter((l) => l.runs.length > 8 && l.runs.indexOf(r) >= 0 && l.runs.indexOf(r) < 7) : [];
+      if (fit.length) { let x = Math.random() * fit.reduce((s, l) => s + l.trips, 0); const line = fit.find((l) => (x -= l.trips) < 0) ?? fit[0]; return { line, runs: [...by.slice(0, -1), ...line.runs.slice(line.runs.indexOf(r))] }; } if (by.length > 14) continue;
+      for (const o of this.onward.get(r.to) ?? []) if (o.way !== r.way && !seen.has(o)) { seen.add(o); queue.push([o, [...by, o]]); } } return null;
   }
 
   // What makes a car stop on this lane: { kind, s }, s in metres along it.
-  marks(lane) {
+  marks(lane, at = []) { // at: where the bus line stops, x and z in turn
     const { p, way } = lane, out = [], half = way.wide / 2, find = (x, z) => { let best = null; for (const o of p) { const d = Math.hypot(x - o.x, z - o.z); if (!best || d < best.d) best = { d, o }; } const { o } = best; return { s: o.s + (x - o.x) * o.dx + (z - o.z) * o.dz, side: (x - o.x) * -o.dz + (z - o.z) * o.dx, o }; };
     const mid = p[p.length >> 1], reach = lane.long / 2 + 12;
     for (const t of this.world.tiles.values()) {
       if (mid.x < t.x0 - reach || mid.x > t.x1 + reach || mid.z < t.z0 - reach || mid.z > t.z1 + reach) continue;
       for (const g of t.signals?.list ?? []) { if (g.walk || Math.hypot(g.x - mid.x, g.z - mid.z) > reach) continue; const f = find(g.x, g.z), facing = Math.sin(g.a) * f.o.dx + Math.cos(g.a) * f.o.dz; if (facing < -.8 && f.s > 0 && f.s < lane.long + 1 && f.side > 0 && f.side < half + 2 && !out.some((m) => m.kind === 'light' && Math.abs(m.s - f.s) < 6)) out.push({ kind: 'light', s: f.s - 1, signal: g }); }
-      for (const g of t.stops ?? []) { if (Math.hypot(g.x - mid.x, g.z - mid.z) > reach) continue; const f = find(g.x, g.z), facing = Math.sin(g.a) * f.o.dx + Math.cos(g.a) * f.o.dz; if (facing < -.8 && f.s > 8 && f.s < lane.long && f.side > 0 && f.side < half + 4) out.push({ kind: 'stop', s: f.s + 1.3, stop: g }); }
+      for (const g of t.stops ?? []) { if (Math.hypot(g.x - mid.x, g.z - mid.z) > reach) continue; const f = find(g.x, g.z), facing = Math.sin(g.a) * f.o.dx + Math.cos(g.a) * f.o.dz; if (facing < -.8 && f.s > 8 && f.s < lane.long && f.side > 0 && f.side < half + 4 && at.some((_, i) => i % 2 === 0 && Math.hypot(at[i] - g.x, at[i + 1] - g.z) < 45)) out.push({ kind: 'stop', s: f.s + 1.3, stop: g }); }
     }
+    for (let i = 0; i < at.length; i += 2) { const x = at[i], z = at[i + 1]; if (Math.hypot(x - mid.x, z - mid.z) > reach) continue; const f = find(x, z); if (f.s < 8 || f.s > lane.long || Math.abs(f.side) > half + 5 || f.side < -1.5 && way.kind < 3) continue; let near = false; for (const t of this.world.tiles.values()) near ||= (t.stops ?? []).some((g) => Math.hypot(g.x - x, g.z - z) < 45); if (!near) out.push({ kind: 'stop', s: f.s, stop: { x, z, a: 0 } }); } // where the game has no sign for a stop of the line
     const seen = new Set(); for (let k = 0; k < p.length; k += 10) for (const l of this.#walksNear(p[k].x, p[k].z)) { if (seen.has(l)) continue; seen.add(l); const f = find((l.ax + l.bx) / 2, (l.az + l.bz) / 2), dx = l.bx - l.ax, dz = l.bz - l.az; if (Math.abs(f.side) < half && f.s > 0 && f.s < lane.long && Math.abs(dx * f.o.dx + dz * f.o.dz) < .7 * Math.hypot(dx, dz)) out.push({ kind: 'walk', s: f.s - 2.8, over: f.s, line: l, lit: [...this.world.tiles.values()].some((t) => t.signals?.list.some((g) => g.walk && Math.min(Math.hypot(g.x - l.ax, g.z - l.az), Math.hypot(g.x - l.bx, g.z - l.bz)) < 6)) }); }
     for (const line of this.world.trains.lines) for (const c of line.crossings) { const f = find(c.x, c.z); if (Math.abs(f.side) < half + 2 && f.s > -4 && f.s < lane.long + 4) out.push({ kind: 'rail', s: f.s - c.half - 1.6, over: f.s + c.half, line, c }); }
     return out;
@@ -80,10 +85,10 @@ export class Lanes {
 
 export class Path { // of one car: points about every metre with the speed that the bend allows, and what it has to stop for
   constructor(lanes, run, from, bus = false, bike = false) {
-    this.lanes = lanes; this.bus = bus; this.x = []; this.z = []; this.v = []; this.s = []; this.marks = []; this.spans = []; this.k = 0; this.end = false; this.wide = bus ? 1.3 : bike ? .32 : HALF; this.tail = this.#open(run, from);
+    this.lanes = lanes; this.bus = bus; this.stops = bus ? bus.at : undefined; this.x = []; this.z = []; this.v = []; this.s = []; this.marks = []; this.spans = []; this.k = 0; this.end = false; this.wide = bus ? 1.3 : bike ? .32 : HALF; this.tail = this.#open(run, from);
   }
   get long() { return this.s.at(-1) ?? 0; }
-  #open(run, from) { const lane = this.lanes.lay(run, this.wide); lane.start = from; lane.marks = this.lanes.marks(lane); return lane; }
+  #open(run, from) { const lane = this.lanes.lay(run, this.wide); lane.run = run; lane.start = from; lane.marks = this.lanes.marks(lane, this.stops); return lane; }
   #put(x, z, v) { const n = this.x.length, d = n ? Math.hypot(x - this.x[n - 1], z - this.z[n - 1]) : 0; if (n && d < .25) return; this.x.push(x); this.z.push(z); this.v.push(v); this.s.push(n ? this.s[n - 1] + d : 0); }
   at(s, to) { // the point there; quick when asked again nearby
     const S = this.s, n = S.length; let k = Math.min(this.k, n - 2); while (k > 0 && S[k] > s) k--; while (k + 2 < n && S[k + 1] < s) k++; this.k = k; const d = S[k + 1] - S[k] || 1, t = (s - S[k]) / d; to.x = this.x[k] + (this.x[k + 1] - this.x[k]) * t; to.z = this.z[k] + (this.z[k + 1] - this.z[k]) * t; to.dx = (this.x[k + 1] - this.x[k]) / d; to.dz = (this.z[k + 1] - this.z[k]) / d; to.v = this.v[k]; return to;
@@ -115,7 +120,7 @@ export class Path { // of one car: points about every metre with the speed that 
   }
 
   #junction(a, b, turn, node, enter, begin) {
-    const { lanes } = this, arms = lanes.out[a.to], knot = lanes.knot(a.to), entry = () => { let far = 0; const d = a.p[Math.max(0, a.p.length - 2)]; for (const [w, , ahead] of arms) { if (w === a.way) continue; const i = ahead ? 0 : w.q.length - 2, j = ahead ? 2 : w.q.length - 4, x = w.q[j] - w.q[i], z = w.q[j + 1] - w.q[i + 1], l = Math.hypot(x, z) || 1, sin = Math.abs(x * d.dz - z * d.dx) / l; if (sin > .3) far = Math.max(far, w.wide / 2 / sin); } return Math.min(11, far) + 1; };
+    const { lanes } = this, arms = lanes.out[a.to] ?? [], knot = lanes.knot(a.to), entry = () => { let far = 0; const d = a.p[Math.max(0, a.p.length - 2)]; for (const [w, , ahead] of arms) { if (w === a.way) continue; const i = ahead ? 0 : w.q.length - 2, j = ahead ? 2 : w.q.length - 4, x = w.q[j] - w.q[i], z = w.q[j + 1] - w.q[i + 1], l = Math.hypot(x, z) || 1, sin = Math.abs(x * d.dz - z * d.dx) / l; if (sin > .3) far = Math.max(far, w.wide / 2 / sin); } return Math.min(11, far) + 1; };
     const far = arms.length > 2 ? entry() : 0, last = this.marks.findLast((m) => m.kind === 'junction'), hold = far ? node - far : enter;
     if (b.way.slim) this.marks.push({ kind: 'slim', s: hold, way: b.way, ahead: b.ahead });
     if (!far) return; const exit = this.long + Math.max(0, far - begin) + 1, end = b.p[Math.min(b.p.length - 1, 2)];
@@ -124,7 +129,7 @@ export class Path { // of one car: points about every metre with the speed that 
   }
 
   #goesOn(a) { // through streets of one class: the one that goes straight on under its name comes first
-    const d = a.p[Math.max(0, a.p.length - 2)]; return this.lanes.next[a.to].some((r) => { const { q, name } = r.way, i = r.ahead ? 0 : q.length - 2, j = r.ahead ? 2 : q.length - 4; return r.way !== a.way && name && name === a.way.name && Math.abs(wrap(Math.atan2(q[j] - q[i], q[j + 1] - q[i + 1]) - Math.atan2(d.dx, d.dz))) < .7; });
+    const d = a.p[Math.max(0, a.p.length - 2)]; return (this.lanes.next[a.to] ?? []).some((r) => { const { q, name } = r.way, i = r.ahead ? 0 : q.length - 2, j = r.ahead ? 2 : q.length - 4; return r.way !== a.way && name && name === a.way.name && Math.abs(wrap(Math.atan2(q[j] - q[i], q[j + 1] - q[i + 1]) - Math.atan2(d.dx, d.dz))) < .7; });
   }
 
   cut(s) { let n = 0; while (n + 30 < this.s.length && this.s[n] < s) n++; if (n < 60) return; for (const l of [this.x, this.z, this.v, this.s]) l.splice(0, n); this.k = 0; this.marks = this.marks.filter((m) => (m.exit ?? m.over ?? m.s) > s && m.s > s - 60); } // forgets what lies behind
