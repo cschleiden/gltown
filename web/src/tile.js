@@ -12,6 +12,7 @@ import { gather } from './gather.js';
 import { kombibad } from './kombibad.js';
 import { pools } from './pools.js';
 import { water } from './water.js';
+import { footprints } from './lawn.js';
 import { shops } from './shops.js';
 import { rails as railway } from './rails.js';
 import { joints } from './levels.js';
@@ -45,7 +46,7 @@ const SITES = { kombibad }; // places that are drawn by hand as a whole, by `loo
 export class Tile {
   constructor(city, name, data, image, day) {
     const [i, j] = name.split('_').map(Number), s = city.city.tile; Object.assign(this, { city, key: name, image, day, x0: i * s, z0: j * s + city.city.off, x1: i * s + s, z1: j * s + city.city.off + s, rim: data.ground.rim });
-    this.group = new THREE.Group(); this.mats = city.mats; this.streets = city.streets; this.walls = new Hash(); this.solids = new Hash(); this.trunks = new Hash(); this.decks = new Hash();
+    this.plots = []; this.group = new THREE.Group(); this.mats = city.mats; this.streets = city.streets; this.walls = new Hash(); this.solids = new Hash(); this.trunks = new Hash(); this.decks = new Hash();
     this.t = unstep(data.terrain); this.open = joints(data.joints);
     const own = city.city.tiles[name], put = (o) => this.group.add(o);
     this.steps = [ // each takes some milliseconds, so that walking on is smooth while a tile is built
@@ -53,14 +54,14 @@ export class Tile {
       ...Array.from({ length: Math.ceil(data.houses.length / 120) }, (_, k) => () => put(houses(this, data.houses, this.mats, { ...photographed(data.facades), ...LOOKS }, data.roofs, k * 120, k * 120 + 120))),
       () => put(shops(this, data.shops, this.mats)), () => { put(landmarks(this, this.mats)); put(garages(this, data.garages)); }, () => put(railway(this, data.rail, city.trains)), () => { put(pools(this, data.sites.pools)); for (const s of data.sites.sites) put(SITES[s.look](this, s)); }, () => { const f = furniture(this, data.props, this.mats, data.furniture, city.small); put(f); this.look = f.userData.look; city.cars.add(this, data.props.cars); },
       ...gardens(this, data.gardens, this.mats, city.greenery),
-      () => { gather(this.group); this.fading = []; this.group.traverse((o) => { if (o.userData.far < 9000) this.fading.push(o); }); },
+      () => { this.footprints = footprints(this); gather(this.group); this.fading = []; this.group.traverse((o) => { if (o.userData.far < 9000) this.fading.push(o); }); },
     ];
   }
   step() { this.steps.shift()?.(); return !this.steps.length; } // true when it is done
 
   wall(a, b, top) { this.walls.add(a[0], a[1], b[0], b[1], { ax: a[0], az: a[1], bx: b[0], bz: b[1], top }); }
   block(a, b, foot, stop, top) { this.walls.add(a[0], a[1], b[0], b[1], { ax: a[0], az: a[1], bx: b[0], bz: b[1], top, foot, stop }); } // stops only what is between these two heights, and blocks the view up to `top`
-  solid(rings) { const xs = rings[0].map((p) => p[0]), zs = rings[0].map((p) => p[1]); this.solids.add(Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), rings); }
+  solid(rings) { this.plots.push(rings); const xs = rings[0].map((p) => p[0]), zs = rings[0].map((p) => p[1]); this.solids.add(Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), rings); }
   trunk(x, z, r) { this.trunks.add(x, z, x, z, { x, z, r }); }
   deck(q) { this.decks.add(Math.min(...q.map((p) => p[0])), Math.min(...q.map((p) => p[2])), Math.max(...q.map((p) => p[0])), Math.max(...q.map((p) => p[2])), q); } // a floor above the ground, four corners [x, y, z]
   street(...a) { return this.city.street(...a); }
@@ -74,7 +75,7 @@ export class Tile {
   lie(x, z) { return lieOn(this.t, x, z); }
 
   dispose() { // gives the memory back; materials that all tiles share stay
-    this.city.cars.remove(this); this.city.greenery.remove(this); this.city.levels.remove(this); this.image.close?.(); this.day.close?.();
+    this.city.cars.remove(this); this.city.greenery.remove(this); this.city.levels.remove(this); this.footprints?.geometry.dispose(); this.image.close?.(); this.day.close?.();
     this.group.traverse((o) => { if (!o.isMesh) return; o.isBatchedMesh || o.isInstancedMesh ? o.dispose() : 0; o.geometry.dispose(); for (const m of [o.material].flat()) if (!this.city.shared.has(m) && !m.userData.shared) { if (m.userData.own) m.map?.dispose(); m.dispose(); } });
   }
 }

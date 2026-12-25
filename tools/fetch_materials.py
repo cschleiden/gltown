@@ -13,7 +13,8 @@ SURFACES = {
     "asphalt": ("asphalt_04", 1024, .5, 150), "setts": ("cobblestone_pavement", 1024, .9, 128), "slabs": ("concrete_pavement_02", 1024, .6, 165),
     "pavers": ("concrete_pavers_02", 1024, .35, 150), "tiles": ("clay_roof_tiles_03", 1024, .12, 180), "slates": ("roof_slates_03", 1024, .3, 200),
     "plaster": ("painted_plaster_wall", 512, .1, 238), "brick": ("red_brick_03", 1024, .12, 205), "stone": ("castle_wall_slates", 1024, .7, 200),
-    "gravel": ("gravel_floor_02", 512, .5, 205), "bark": ("bark_platanus", 512, .6, 140), "grass": ("leafy_grass", 1024, .3, 150),
+    "gravel": ("gravel_floor_02", 512, .5, 205), "bark": ("bark_platanus", 512, .6, 140),
+    "trail": ("grass_path_3", 1024, .6, 165), "litter": ("forest_leaves_03", 1024, .9, 100),
 }
 
 def fetch(name, kind):
@@ -34,7 +35,7 @@ def make(item):
     c = grey[..., None] + (c - grey[..., None]) * hue
     c = np.clip(c * mean / grey.mean(), 0, 255).astype("uint8")
     Image.fromarray(c).save(out / f"{ours}.webp", quality=78)
-    cut(ours, fetch(name, "nor_gl")).resize((size, size), Image.LANCZOS).save(out / f"{ours}-n.webp", quality=82)
+    if ours != "litter": cut(ours, fetch(name, "nor_gl")).resize((size, size), Image.LANCZOS).save(out / f"{ours}-n.webp", quality=82)
     return ours
 
 if __name__ == "__main__":
