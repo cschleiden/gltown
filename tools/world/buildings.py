@@ -86,7 +86,7 @@ def pictured(foot):
     k = PICTURED_AT.query(foot.buffer(.5), predicate="contains") if foot.area > 40 else []; return PICTURED[min(k)] if len(k) else None
 for b in LOD2:
     if b[4] and (n := pictured(footprint(b)[1])): WHOLE.setdefault(b[4], n)
-ages, closed, pylons, blocks = {}, 0, [], []  # blocks: every house as a box with a ridge, for the view from afar
+ages, closed, rims, pylons, blocks = {}, 0, [], [], []  # rims: every edge of every roof: which house, which roof, which edge, its two ends; blocks: every house as a box with a ridge, for the view from afar
 for b in LOD2:
     ground, foot = footprint(b)
     if foot.is_empty or foot.area < (.05 if b[4] else 5) or not wide.contains(foot.centroid): continue  # a small part of a house stays, or the house has a hole
@@ -128,7 +128,28 @@ for b in LOD2:
             if len(q) > 1 and q[0] == q[-1]: q.pop()
             if len(q) > 2: o.append(q)
         if o: faces[kind].append(o[0] if len(o) == 1 else o)
-    houses.append([use, ox, oz, oy, spots, *faces, zlib.crc32(key.encode()) % 997 + 1000 * age] + ([mark] if mark else []))
+    for k, f in enumerate(faces[1]):
+        ring = f[0] if isinstance(f[0], list) else f; at = [((ox + spots[3 * i]) / 10, (oz + spots[3 * i + 1]) / 10, (oy + spots[3 * i + 2]) / 10) for i in ring]
+        rims += [(len(houses), k, i, len(ring), *a, *at[(i + 1) % len(at)]) for i, a in enumerate(at)]
+    houses.append([use, ox, oz, oy, spots, *faces, zlib.crc32(key.encode()) % 997 + 1000 * age, mark or 0])
+# A roof stands out over the wall only where nothing joins it: just outside such an edge there is no roof at its height.
+def open_edges():
+    if not rims: return {}
+    r = np.array(rims); ids = r[:, :4].astype(int); a, b = r[:, 4:7], r[:, 7:10]; d = b - a; l = np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-6); n = np.c_[d[:, 1], -d[:, 0]] / l[:, None]
+    group = np.r_[0, np.cumsum((np.diff(ids[:, 0]) != 0) | (np.diff(ids[:, 1]) != 0))]; turn = np.bincount(group, a[:, 0] * b[:, 1] - b[:, 0] * a[:, 1]); n *= np.where(turn[group] > 0, 1, -1)[:, None]  # outward
+    A = np.array([p[:2] for p in PLANES]); C = np.array([p[2] for p in PLANES]); O = np.array([t[0, :2] for t in TOPS]); bare = np.zeros(len(r), int)
+    for k in (.2, .5, .8):
+        high = np.full(len(r), -99.)
+        for out in (.12, .4):
+            p = a[:, :2] + d[:, :2] * k + n * out; q, t = tops.query(shapely.points(p), predicate="within"); np.maximum.at(high, q, ((p[q] - O[t]) * A[t]).sum(1) + C[t])
+        bare += high < a[:, 2] + d[:, 2] * k - .55
+    masks = {}
+    for (h, k, i, _), on in zip(ids.tolist(), (bare >= 2) & (l > .25)): masks[h, k] = masks.get((h, k), 0) | int(on) << i
+    return masks
+for (h, k), m in open_edges().items():
+    if len(houses[h]) < 11: houses[h].append([0] * len(houses[h][6]))
+    houses[h][10][k] = m if m < 2 ** 31 else 0
+print("roof edges", len(rims), "open to the air", sum(bin(m).count("1") for h in houses for m in (h[10] if len(h) > 10 else [])))
 print("periods", {k: sum(h[8] // 1000 == k and h[0] == 0 for h in houses) for k in range(1, 6)})
 print("open sides closed with a wall", closed)
 print("surveyed buildings", len(houses), {u: sum(h[0] == u for h in houses) for u in range(7)})

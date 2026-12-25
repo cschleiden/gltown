@@ -12,7 +12,7 @@ export function extras({ bin, hx, hz, period, rnd, skin, wall, roof, roofs, side
   const want = WANT[period] ?? WANT[3], tileAt = (t) => [t % 4 / 4 + .001, 1 - Math.floor(t / 4) / 4 - .249];
   const quad = (name, P, c, uv) => { // corners in order round the edge, seen from outside
     const [a, b, , d] = P, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1, o = bin.at(hx, hz, name);
-    const U = uv ?? [[0, 0], [Math.hypot(...u) / 3, 0], [Math.hypot(...u) / 3, Math.hypot(...v) / 3], [0, Math.hypot(...v) / 3]];
+    const m = { tiles: 3.4, slates: 3.4, render: 3 }[name] ?? 5, U = uv ?? [[0, 0], [Math.hypot(...u) / m, 0], [Math.hypot(...u) / m, Math.hypot(...v) / m], [0, Math.hypot(...v) / m]]; // metres of a picture, as in houses.js
     for (const i of [0, 1, 2, 0, 2, 3]) bin.put(o, P[i], [n[0] / l, n[1] / l, n[2] / l], U[i][0], U[i][1], c);
   };
   const picture = (P, t, wide = 1) => { const [u, v] = tileAt(t); quad('openings', P, WHITE, [[u, v], [u + .248 * wide, v], [u + .248 * wide, v + .248], [u, v + .248]]); };

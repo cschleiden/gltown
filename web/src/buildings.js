@@ -1,12 +1,13 @@
 // Houses from their footprints: walls with windows, shops at street level, tiled or flat roofs, a front door.
 import * as THREE from 'three';
+import { storeysOf } from './houses.js';
 
 const PLASTER = ['#f1ede4', '#ece4d3', '#f0e5c8', '#e3ded4', '#e0d3bd', '#d5cfc4', '#ecd6b8', '#dcbf9d', '#cfd3cf', '#f4f2ee', '#c79a7c', '#b98468'], BRICK = ['#a8624a', '#9b5a45', '#b27257', '#8f5a48'], ROOF = ['#56565b', '#47494f', '#7a5344', '#8a5742', '#5f5852', '#6b4a3f'];
 const BAY = 2.7;
 
 export function buildings(world, list, mats) {
   const chunks = new Map(), group = new THREE.Group(), A = new THREE.Color(), B = new THREE.Color();
-  const bin = (x, z, name) => { const k = `${Math.floor(x / 250)},${Math.floor(z / 250)},${name}`; return chunks.get(k) ?? chunks.set(k, { p: [], n: [], u: [], c: [], name }).get(k); };
+  const bin = (x, z, name) => { const k = `${Math.floor(x / 250)},${Math.floor(z / 250)},${name}`; return chunks.get(k) ?? chunks.set(k, { p: [], n: [], u: [], c: [], s: [], name }).get(k); };
   const quad = (o, P, n, U, C) => { for (const i of [0, 1, 2, 0, 2, 3]) { o.p.push(...P[i]); o.n.push(...n); o.u.push(...U[i]); const c = C[i]; o.c.push(c.r, c.g, c.b); } };
   list.forEach(([ring, h, rect, use, holes], id) => {
     const rnd = (k) => { const s = Math.sin(id * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); }, pick = (l, k) => l[Math.floor(rnd(k) * l.length)];
@@ -18,15 +19,16 @@ export function buildings(world, list, mats) {
     const sides = [];
     A.set(body); B.copy(A).multiplyScalar(.8);
     const wall = (a, b, dir) => {
-      const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); if (l < .05) return; const n = [dz / l * dir, 0, -dx / l * dir], bays = Math.max(1, Math.round(l / BAY)), floors = Math.max(1, Math.round((eave - ground) / 3)), fh = (eave - ground) / floors;
-      const put = (name, y0, y1, u1, v0, v1) => {
+      const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); if (l < .05) return; const n = [dz / l * dir, 0, -dx / l * dir], bays = Math.max(1, Math.round(l / BAY)), floors = storeysOf(eave - ground), fh = (eave - ground) / floors;
+      const put = (name, y0, y1, u1, v0, v1, cell = ['home', 'shop'].includes(name) && [l / bays, fh]) => {
+        if (cell) for (let i = 0; i < 6; i++) bin(hx, hz, name).s.push(...cell);
         const P = [[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]], U = [[0, v0], [u1, v0], [u1, v1], [0, v1]], C = [B, B, A, A], s = (id * 3 + Math.round(l)) % 4 / 4; if (name === 'home') for (const q of U) q[0] += s;
         const turn = dir > 0 ? [3, 2, 1, 0] : [0, 1, 2, 3]; quad(bin(hx, hz, name), turn.map((i) => P[i]), n, turn.map((i) => U[i]), turn.map((i) => C[i]));
       };
       const blank = l < 1.9 || use === 1 || use === 2;
       if (blank) put('plain', foot, eave, l / 5, (foot - ground) / 5, (eave - ground) / 5);
       else if (use === 5) put('church', foot, eave, Math.max(1, Math.round(l / 5)), (foot - ground) / (eave - ground), 1);
-      else if (use === 4) { const n4 = Math.max(1, Math.round(l / 6)), v = Math.max(1, Math.round((eave - ground) / 5.5)); put('hall', foot, eave, n4, (foot - ground) / (eave - ground) * v, v); }
+      else if (use === 4) { const n4 = Math.max(1, Math.round(l / 6)), v = Math.max(1, Math.round((eave - ground) / 5.5)); put('hall', foot, eave, n4, (foot - ground) / (eave - ground) * v, v, [l / n4, (eave - ground) / v]); }
       else if (use === 3 && floors > 1) { put('plain', foot, ground, l / 5, 0, .2); put('shop', ground, ground + fh, bays / 4, 0, 1); put('home', ground + fh, eave, bays / 4, 0, (floors - 1) / 2); }
       else put('home', foot, eave, bays / 4, (foot - ground) / fh / 2, floors / 2);
       sides.push({ a, b, l, n, use });
@@ -56,7 +58,7 @@ export function buildings(world, list, mats) {
     }
   });
   for (const o of chunks.values()) {
-    const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', o.p, 3], ['normal', o.n, 3], ['uv', o.u, 2], ['color', o.c, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
+    const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', o.p, 3], ['normal', o.n, 3], ['uv', o.u, 2], ['color', o.c, 3], ['cell', o.s, 2]]) if (v.length) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
     const m = new THREE.Mesh(g, mats[o.name]); m.castShadow = o.name !== 'door'; m.receiveShadow = true; group.add(m);
   }
   return group;
