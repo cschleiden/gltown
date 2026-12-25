@@ -1,7 +1,7 @@
-"""Roads, paths and rails."""
+"""Roads, paths and rails. Whole streets are laid out, also where they leave the tile, so that both sides of its edge agree; the game gets what lies in the tile."""
 import shapely
 import shapely.affinity
-from .base import area, dump, layer, name_of
+from .base import area, layer, name_of, wide
 from .buildings import solids
 
 WIDTH = dict(motorway=11, trunk=9, primary=8.5, secondary=7.5, tertiary=7, residential=5.5, unclassified=5.5, living_street=5,
@@ -19,19 +19,16 @@ for r in layer("segments"):
         if whole(r["rail_flags"], "is_abandoned") or whole(r["rail_flags"], "is_tunnel"): continue
         w, kind = 3, 2
     else: continue
-    g = r["g"].intersection(area)
-    for l in getattr(g, "geoms", [g]):
-        if l.geom_type != "LineString" or l.length < 1: continue
-        l = l.simplify(.15)
-        p = [round(v * 10) for c in l.coords for v in c]
-        if kind == 2: rails.append(p); tracks.append(l); continue
+    for l in shapely.get_parts(r["g"]):
+        if l.geom_type != "LineString" or l.length < 1 or not wide.intersects(l): continue
+        l = l.simplify(.15); inner = [[round(v * 10) for c in q.coords for v in c] for q in shapely.get_parts(l.intersection(area)) if q.geom_type == "LineString" and q.length > .3]
+        if kind == 2: rails += inner; tracks.append(l); continue
         walk = 1 if r["class"] in ("primary", "secondary", "tertiary", "residential", "unclassified") else 0
         look = 2 if r["class"] in ("pedestrian", "living_street") else 3 if r["class"] == "steps" else kind
-        roads.append([p, w, look, name_of(r) or "", walk]); ways.append((l, w, look, walk))
+        roads += [[p, w, look, name_of(r) or "", walk] for p in inner]; ways.append((l, w, look, walk))
         road_shapes.append((l, w + 3 * walk, r["class"]))
 print("roads", len(roads), "rails", len(rails), "named streets", len({r[3] for r in roads if r[3]}))
 solid_tree = shapely.STRtree(solids)
 def through(l): k = solid_tree.query(l, predicate="intersects"); return l.intersection(shapely.union_all([solids[i] for i in k])).length if len(k) else 0
 hit = [(round(d), c) for l, w, c in road_shapes if c in DRIVE - {"service", "track"} and (d := through(l)) > 3]
 print("public roads running through buildings:", len(hit), hit)
-dump("roads.json", dict(roads=roads, rails=rails))

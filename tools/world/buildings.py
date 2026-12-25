@@ -1,5 +1,4 @@
 """Surveyed buildings, their use and period, written-out fronts, and buildings only the map has."""
-import gzip
 import json
 import math
 import numpy as np
@@ -7,9 +6,8 @@ import shapely
 import shapely.affinity
 import zlib
 from pathlib import Path
-from scipy.spatial import cKDTree
-from sklearn.ensemble import HistGradientBoostingRegressor
-from .base import E0, N0, SRC, X0, X1, Z0, Z1, area, dump, layer, name_of
+from .base import E0, N0, SRC, area, dump, inside, layer, name_of, survey as surveyed_near, wide
+from .heights import GUESSED, known_height
 
 LANDMARKS = {  # name in the map -> (label, height in metres where the map has none; estimates)
     "Rathaus Bergisch Gladbach": ("Altes Rathaus", 20), "Bergischer Löwe": ("Bergischer Löwe", 14),
@@ -17,7 +15,9 @@ LANDMARKS = {  # name in the map -> (label, height in metres where the map has n
     "Gnadenkirche": ("Gnadenkirche", 22), "RheinBerg Galerie": ("RheinBerg Galerie", None),
     "Zanders Kraftwerk": ("Zanders Kraftwerk", 22), "Gohrsmühle Halle": ("Gohrsmühle", 12),
     "Museum Maschinenhaus": ("Maschinenhaus", 11), "Alter Wasserturm": ("Alter Wasserturm", 17),
-    "Kulturhaus Zanders": ("Kulturhaus Zanders", None)}
+    "Kulturhaus Zanders": ("Kulturhaus Zanders", None),
+    "St. Clemens": ("St. Clemens", None), "St. Konrad Kirche": ("St. Konrad", None), "Helig-Geist-Kirche": ("Heilig-Geist-Kirche", None),  # spelled like this in the map
+    "Paffrather Mühle": ("Paffrather Mühle", None), "Haus Blegge": ("Haus Blegge", None), "Schulmuseum": ("Schulmuseum", None)}
 GUESS = dict(church=12, roof=4)
 BY_HAND = {"Altes Rathaus", "Bergischer Löwe", "Villa Zanders", "St. Laurentius", "Gnadenkirche", "Alter Wasserturm"}  # drawn by landmarks.js
 walks = shapely.union_all([r["g"] for r in layer("segments") if r["class"] == "pedestrian"]).buffer(11)
@@ -31,16 +31,14 @@ def use_of(kind, g, h):
     if kind in ("retail", "commercial") or walks.intersects(g): return 3
     return 0
 # The surveyed buildings: every wall and roof as it is. File: tools/pack_lod2.py
-LOD2 = json.load(gzip.open(SRC / "lod2.json.gz")); assert LOD2["origin"] == [E0, N0]
-function = {b[0]: b[1] for b in LOD2["buildings"]}
+LOD2, function = surveyed_near()
 NUMBERS = {f"{r['street']} {r['number']}": r["g"] for r in layer("addresses")}
 FACADES = {k: v for f in sorted((Path(__file__).parents[2] / "facades").glob("*.json")) for k, v in json.loads(f.read_text()).items()}
-PICTURED = [n for n in FACADES if n in NUMBERS]  # houses with a written-out front, by address
-if missing := set(FACADES) - set(NUMBERS): print("no such address:", missing)
+PICTURED = [n for n in FACADES if n in NUMBERS]  # houses here with a written-out front, by address
 dump("facades.json", {n: {k: v for k, v in FACADES[n].items() if k != "source"} for n in PICTURED})
 hands = [(LANDMARKS[name_of(r)][0], r["g"]) for r in layer("buildings") if name_of(r) in LANDMARKS and LANDMARKS[name_of(r)][0] in BY_HAND and r["g"].area > 50]
 ROOFS = json.loads(p.read_text()) if (p := SRC / "aerial/roofs.json").exists() else {}  # roof colours seen from the air, [slopes, flat roofs], by the survey's id of the part or the building (tools/fetch_aerial.py)
-houses, survey, fronts, roofs = [], [], [], {}  # fronts: walls a shop can stand in
+houses, survey, rises, fronts, roofs = [], [], [], [], {}  # fronts: walls a shop can stand in
 churches = [r["g"] for r in layer("buildings") if r["class"] == "church"]
 def use_lod2(b, g, h):
     code = int((function.get(b[4] or b[0]) or b[1] or "0_0").split("_")[1])
@@ -63,7 +61,7 @@ def period(key, g, h, flat):
         at -= s
     return 5
 # The survey leaves the side between two parts of a house open. Where the other part is lower, or not there, that side needs a wall.
-TOPS = [np.array(f[1]).reshape(-1, 3) / 100 for b in LOD2["buildings"] for f in b[5] if f[0] == 1 and len(f[1]) >= 9]
+TOPS = [np.array(f[1]).reshape(-1, 3) / 100 for b in LOD2 for f in b[5] if f[0] == 1 and len(f[1]) >= 9]
 tops = shapely.STRtree([shapely.Polygon(t[:, :2]) for t in TOPS])
 PLANES = [np.linalg.lstsq(np.c_[t[:, :2] - t[0, :2], np.ones(len(t))], t[:, 2], rcond=None)[0] for t in TOPS]
 def exposed(ring, foot):
@@ -76,12 +74,25 @@ def exposed(ring, foot):
         face = shapely.Polygon([(side.project(shapely.Point(v[:2])), v[2]) for v in q]).buffer(0); d = side.project(shapely.Point(p)); cut = face.intersection(shapely.LineString([(d, low - 1), (d, high + 1)]))
         bare += not cut.is_empty and cut.bounds[3] - max(roof, cut.bounds[1]) > .4
     return bare > 0
-ages, closed = {}, 0
-for b in LOD2["buildings"]:
+ages, closed, blocks = {}, 0, []  # blocks: every house as a box with a ridge, for the view from afar
+for b in LOD2:
     ground = [np.array(f[1]).reshape(-1, 3) / 100 for f in b[5] if f[0] == 2]
     foot = shapely.union_all([shapely.make_valid(shapely.Polygon(p[:, :2])) for p in ground if len(p) > 3]) if ground else shapely.Polygon()
-    if foot.is_empty or foot.area < (.05 if b[4] else 5) or not area.contains(foot.centroid): continue  # a small part of a house stays, or the house has a hole
+    if foot.is_empty or foot.area < (.05 if b[4] else 5) or not wide.contains(foot.centroid): continue  # a small part of a house stays, or the house has a hole
     low = ground[0][:, 2].min(); high = max(max(f[1][2::3]) for f in b[5]) / 100; use = use_lod2(b, foot, high - low)
+    here = inside(*foot.centroid.coords[0]); pitched = any(np.ptp(np.array(f[1][2::3])) > 100 for f in b[5] if f[0] == 1); key = str(b[4] or b[0])
+    if use != 1: survey.append(foot); rises.append(high - low)
+    if high - low > 3.8 and foot.area > 30 and use in (0, 3, 4): fronts.append((foot,))
+    mark = next((n for n, m in hands if m.intersection(foot).area > .5 * foot.area or (foot.area < 25 and m.distance(foot) < 1)), None) or next((n for n in PICTURED if foot.area > 60 and foot.buffer(.5).contains(NUMBERS[n])), None)
+    if mark and fronts and fronts[-1][0] is foot: fronts.pop()  # drawn by hand, with its own signs
+    age = ages.setdefault(key, period(key, foot, high - low, not pitched))
+    if not here: continue  # a neighbour in the next tile
+    own, whole = (ROOFS.get(str(k)) or [0, 0] for k in (b[0], key)); colour = [a or c for a, c in zip(own, whole)]
+    if any(colour): roofs[len(houses)] = colour
+    if foot.area > 30 and high - low > 2.5 and use != 1:
+        q = list(foot.minimum_rotated_rectangle.exterior.coords); (p0, p1), (r0, r1) = sorted(((q[i], q[i + 1]) for i in (0, 1)), key=lambda e: -math.dist(*e)); fill = min(1, foot.area / (math.dist(p0, p1) * math.dist(r0, r1))) ** .5
+        eave = min(min(f[1][2::3]) for f in b[5] if f[0] == 1) / 100 if pitched else high; m = foot.centroid
+        blocks += [round(m.x * 10), round(m.y * 10), round(math.dist(p0, p1) * fill * 10), round(math.dist(r0, r1) * fill * 10), round(math.atan2(p1[1] - p0[1], p1[0] - p0[0]) * 100), round(low * 10), round((max(eave, low + 1) - low) * 10), round((high - low) * 10), int((colour[0 if pitched else 1] or colour[0] or "#0")[1:], 16)]
     spots, seen, faces = [], {}, ([], [], [])
     ox, oz, oy = round(ground[0][0, 0] * 10), round(ground[0][0, 1] * 10), round(low * 10)
     for kind, *rings in b[5]:
@@ -98,14 +109,7 @@ for b in LOD2["buildings"]:
             if len(q) > 1 and q[0] == q[-1]: q.pop()
             if len(q) > 2: o.append(q)
         if o: faces[kind].append(o[0] if len(o) == 1 else o)
-    if use != 1: survey.append(foot)
-    pitched = any(np.ptp(np.array(f[1][2::3])) > 100 for f in b[5] if f[0] == 1)
-    if high - low > 3.8 and foot.area > 30 and use in (0, 3, 4): fronts.append((foot,))
-    mark = next((n for n, m in hands if m.intersection(foot).area > .5 * foot.area or (foot.area < 25 and m.distance(foot) < 1)), None) or next((n for n in PICTURED if foot.area > 60 and foot.buffer(.5).contains(NUMBERS[n])), None)
-    if mark and fronts and fronts[-1][0] is foot: fronts.pop()  # drawn by hand, with its own signs
-    own, whole = (ROOFS.get(str(k)) or [0, 0] for k in (b[0], b[4] or b[0]))
-    if any(colour := [a or c for a, c in zip(own, whole)]): roofs[len(houses)] = colour
-    houses.append([use, ox, oz, oy, spots, *faces, zlib.crc32(str(b[4] or b[0]).encode()) % 997 + 1000 * ages.setdefault(str(b[4] or b[0]), period(str(b[4] or b[0]), foot, high - low, not pitched))] + ([mark] if mark else []))
+    houses.append([use, ox, oz, oy, spots, *faces, zlib.crc32(key.encode()) % 997 + 1000 * age] + ([mark] if mark else []))
 print("periods", {k: sum(h[8] // 1000 == k and h[0] == 0 for h in houses) for k in range(1, 6)})
 print("open sides closed with a wall", closed)
 print("surveyed buildings", len(houses), {u: sum(h[0] == u for h in houses) for u in range(7)})
@@ -114,18 +118,6 @@ dump("roofs.json", roofs)  # by place in houses.json; without an entry the game 
 surveyed = shapely.STRtree(survey)
 def is_surveyed(g):
     k = surveyed.query(g, predicate="intersects"); return len(k) and shapely.union_all([survey[i] for i in k]).intersection(g).area > .25 * g.area
-# Heights the map lacks are learned from the buildings that have one: size, shape, kind and the neighbours' heights.
-houses_in = list(layer("buildings"))
-def known_height(r): return r["height"] or (r["num_floors"] * 3 + (0 if r["roof_shape"] == "flat" else 1.5) if r["num_floors"] else 0)
-size = np.array([r["g"].area for r in houses_in]); known = np.array([known_height(r) for r in houses_in], float)
-where = np.array([r["g"].centroid.coords[0] for r in houses_in]); kinds = {c: i for i, c in enumerate(sorted({r["class"] or "" for r in houses_in}))}
-span = [r["g"].minimum_rotated_rectangle.length / 2 for r in houses_in]; crowd = [len(q) for q in cKDTree(where).query_ball_point(where, 60)]
-sure = np.where(known > 0)[0]; dist, near = cKDTree(where[sure]).query(where, k=9)
-def features(q):
-    w = [(sure[b], d) for b, d in zip(near[q], dist[q]) if sure[b] != q][:8]; alike = [(known[b], d) for b, d in w if abs(math.log(size[b] / size[q])) < .5]
-    return [size[q], span[q], kinds[houses_in[q]["class"] or ""], crowd[q], np.mean([known[b] for b, _ in w]), w[0][1], np.mean([h for h, _ in alike]) if alike else np.nan, alike[0][1] if alike else np.nan]
-table = np.array([features(q) for q in range(len(houses_in))])
-fitted = HistGradientBoostingRegressor(max_iter=150, learning_rate=.06, loss="absolute_error", random_state=0).fit(table[sure], known[sure]).predict(table)
 def roof_boxes(g):
     """Rectangles that together cover most of a house: each carries its own pitched roof."""
     rect = g.minimum_rotated_rectangle
@@ -153,8 +145,9 @@ def roof_boxes(g):
         X, Z = x0 + i * s, z0 + j * s; out.append([shapely.affinity.rotate(shapely.Point(p), a, origin=(0, 0), use_radians=True).coords[0] for p in ((X, Z), (X + w * s, Z), (X + w * s, Z + h * s), (X, Z + h * s))])
     return out if left.sum() < .4 * np.count_nonzero(shapely.contains_xy(r, gx, gz)) else []
 buildings, places, solids, stats = [], [], list(survey), dict(measured=0, floors=0, guessed=0, gable=0)
-for n, r in enumerate(houses_in):
-    if r["is_underground"] or not area.contains(r["g"].centroid):
+for r in layer("buildings"):
+    here = inside(*r["g"].centroid.coords[0])
+    if r["is_underground"] or not wide.contains(r["g"].centroid):
         continue
     name = name_of(r)
     for g in getattr(r["g"], "geoms", [r["g"]]):
@@ -169,7 +162,7 @@ for n, r in enumerate(houses_in):
         if r["height"]: h = r["height"]; stats["measured"] += 1
         elif r["num_floors"]: h = r["num_floors"] * 3 + (0 if r["roof_shape"] == "flat" else 1.5); stats["floors"] += 1
         else:
-            h = (mark and mark[1]) or (GUESS[kind] if kind in ("church", "roof") else max(2.3, float(fitted[n])))
+            h = (mark and mark[1]) or (GUESS[kind] if kind in ("church", "roof") else max(2.3, GUESSED[r["id"]]))
             stats["guessed"] += 1
         ring = list(g.exterior.coords)[:-1]
         rect = g.minimum_rotated_rectangle
@@ -180,14 +173,10 @@ for n, r in enumerate(houses_in):
         b = [pts(ring), round(h, 1), [v for q in gable for v in pts(q)] or 0, use]
         holes = [pts(list(i.coords)[:-1]) for i in g.interiors if shapely.Polygon(i).area > 20]
         if holes: b.append(holes)
-        buildings.append(b)
+        if here: buildings.append(b)
         if kind != "roof": solids.append(g)
-    if mark:
+    if mark and here:
         c = r["g"].centroid
-        places.append(dict(name=mark[0], x=round(c.x), z=round(c.y), h=round(h), size=r["g"].area))
-best = {}
-for p in sorted(places, key=lambda p: p["size"]): best[p["name"]] = p  # parts of one landmark: the largest carries the sign
-places = [{k: v for k, v in p.items() if k != "size"} for p in best.values()]
+        places.append(dict(name=mark[0], x=round(c.x), z=round(c.y), h=round(max([rises[i] for i in surveyed.query(r["g"], predicate="intersects") if survey[i].intersection(r["g"]).area > .5 * survey[i].area], default=known_height(r) or mark[1] or GUESSED[r["id"]])), size=r["g"].area))
 print("buildings only the map has", len(buildings), stats, "landmarks", len(places))
 dump("buildings.json", buildings)
-dump("places.json", dict(places=places, bounds=[X0, Z0, X1, Z1], origin=[E0, N0]))

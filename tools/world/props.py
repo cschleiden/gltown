@@ -4,7 +4,7 @@ import numpy as np
 import random
 import shapely
 import shapely.affinity
-from .base import area, dump, layer
+from .base import area, dump, inside, layer
 from .ground import houses, town
 from .roads import road_shapes
 
@@ -28,7 +28,7 @@ for n, (l, w, c) in enumerate(road_shapes):
     def beside(t, off):
         p, q = l.interpolate(t), l.interpolate(min(l.length, t + .5)); o = l.interpolate(max(0, t - .5)); dx, dz = q.x - o.x, q.y - o.y; k = math.hypot(dx, dz) or 1
         return p.x - dz / k * off, p.y + dx / k * off, math.atan2(dx, dz)
-    def clear(x, z, r, own): return not houses.dwithin(shapely.Point(x, z), r) and area.contains(shapely.Point(x, z)) and all(i == n and own or road_shapes[i][0].distance(shapely.Point(x, z)) > road_shapes[i][1] / 2 + .3 for i in lanes.query(shapely.Point(x, z).buffer(9)))
+    def clear(x, z, r, own): return inside(x, z) and not houses.dwithin(shapely.Point(x, z), r) and all(i == n and own or road_shapes[i][0].distance(shapely.Point(x, z)) > road_shapes[i][1] / 2 + .3 for i in lanes.query(shapely.Point(x, z).buffer(9)))
     side = 1
     for t in np.arange(14, l.length - 6, 29):
         x, z, a = beside(t, side * (w / 2 + .9)); side = -side
