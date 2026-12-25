@@ -50,7 +50,7 @@ function bush({ square, bloom }, n) { // a round shrub, one metre across and one
 }
 
 function lump() { // the dark body inside a shrub
-  const g = new THREE.IcosahedronGeometry(.39, 1).toNonIndexed(), p = g.attributes.position, c = [], u = []; g.computeVertexNormals(); const n = g.attributes.normal;
+  const g = new THREE.IcosahedronGeometry(.39, 1), p = g.attributes.position, c = [], u = []; g.computeVertexNormals(); const n = g.attributes.normal;
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), l = Math.hypot(x, y, z), k = 1 + .16 * Math.sin(x * 17 + y * 9) * Math.sin(z * 15 + y * 13); n.setXYZ(i, x / l, y / l, z / l); p.setXYZ(i, x * k, Math.max(-.1, y * k * 1.12 + .38), z * k); const v = .45 + .5 * clamp(y / .8 + .5, 0, 1); c.push(v, v, v); u.push((Math.atan2(z, x) / TAU) * 3, y * 1.4); }
   g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); return g;
 }
