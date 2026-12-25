@@ -36,7 +36,7 @@ async function start() {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = p.sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, fog: false, toneMapped: false })); s.position.set(p.x, world.height(p.x, p.z) + p.h + 6, p.z); (picture ? signs : scene).add(s);
   }
 
-  let yaw = 0, tilt = .16, zoom = 1, own = false, walked = false, left = 0, open = false, slow = 0, seen = 0, named = '', jumpCamera = true;
+  let yaw = 0, tilt = .16, zoom = 1, own = false, walked = false, left = 0, open = false, seen = 0, named = '', jumpCamera = true;
   const go = async (x, z, reach) => { // to the nearest street; where the city is not loaded yet, you stand still until it is
     if (rail.on) { rail.drop(); own = walked; } const s = world.spot(x, z); if (ride.car && s.w > 5) { s.x -= Math.cos(s.heading) * s.w / 4; s.z += Math.sin(s.heading) * s.w / 4; } const put = (heading) => { if (ride.car) ride.place(s.x, s.z, heading); else me.place(s.x, s.z, heading); }; put(s.heading); traffic.scatter(); yaw = s.heading; tilt = own ? 0 : .16; jumpCamera = true;
     await world.arrive(s.x, s.z, reach); if (me.x === s.x && me.z === s.z) { put(me.heading); jumpCamera = true; }
@@ -82,6 +82,12 @@ async function start() {
     if ((hud += dt) > .1) { const since = hud; hud = 0; const near = world.street(me.x, me.z, 25, (q) => q.name)?.s.name; if (near && near !== named) $('street').textContent = named = near; $('street').hidden = !named; $('alt').textContent = `${Math.round(me.y + SEA)} m above sea level`; map.guide(since, me, !!ride.car); map.drawMini(me, yaw, ride.car?.speed ?? me.pace); }
     if (open) map.step(dt, me);
   }
+  const most = ratio, least = touch ? .75 : Math.min(1.3, ratio), times = []; let wait = 0, pause = 15, age = 0, tried = -99; // how sharp the picture is: less where the computer cannot keep up, and back again when it can
+  function sharpness(dt) { // looks at the usual picture of the last few seconds, so that a single hitch counts for nothing; true when it has changed
+    times.push(dt); wait -= dt; age += dt; if (times.length < 150) return false; const usual = sharpness.usual = times.sort((a, b) => a - b)[75]; times.length = 0;
+    if (usual > 1 / 36 && ratio > least && age > 8) { ratio = Math.max(least, ratio * .85); if (age - tried < 30) pause = Math.min(300, pause * 2); wait = pause; return true; }
+    if (usual < 1 / 54 && ratio < most && wait < 0) { ratio = Math.min(most, ratio * 1.1); tried = age; return true; } return false;
+  }
   function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); picture?.resize(); camera.aspect = w / h; camera.fov = w < h ? 74 : 62; camera.updateProjectionMatrix(); if (open) map.redraw(); }
   addEventListener('resize', resize); resize();
   $('note').textContent = 'Building the streets around you'; bar(1);
@@ -90,7 +96,7 @@ async function start() {
   let then = performance.now(), roamed = 1;
   const frame = (now) => {
     const dt = clamp((now - then) / 1000, .001, .1); then = now; if ((roamed += dt) > .25) { roamed = 0; const v = ride.car ?? rail.motion(), s = v ? Math.min(4, 130 / (v.speed + 1)) : 0; world.roam(me.x + (v?.vx ?? 0) * s, me.z + (v?.vz ?? 0) * s); } world.build(5); tick(dt, input.read()); if (!open) paint(); // the map covers everything
-    slow += (dt - slow) * .03; if (++seen % 90 === 0) { if (slow > 1 / 42 && ratio > .8) { ratio = Math.max(.75, ratio * .8); resize(); } $('fps').textContent = `${Math.round(1 / slow)} fps`; }
+    if (!open && !document.hidden && sharpness(dt)) resize(); if (++seen % 90 === 0 && sharpness.usual) $('fps').textContent = `${Math.round(1 / sharpness.usual)} fps, ${ratio.toFixed(2)}`;
   };
   window.game = { traffic, birds, sound, crowd, map, me, ride, rail, world, camera, renderer, scene, tick, go, show, draw: () => { world.thin(camera.position); paint(); }, look: (y, t, z = 1, first = own) => { yaw = y; tilt = t; zoom = z; own = first; jumpCamera = true; } };
   renderer.compile(scene, camera); if (!window.__still) { world.running = true; renderer.setAnimationLoop(frame); }
