@@ -7,6 +7,7 @@ import { houses } from './houses.js';
 import { LOOKS, landmarks } from './landmarks.js';
 import { photographed } from './photographed.js';
 import { garages } from './garages.js';
+import { gardens } from './gardens.js';
 import { gather } from './gather.js';
 import { shops } from './shops.js';
 import { ground, roads, areas } from './streets.js';
@@ -44,6 +45,7 @@ export class Tile {
       () => ground(this, city.anisotropy, data.areas.cut), () => areas(this, data.areas), () => roads(this, own), () => put(buildings(this, data.buildings, this.mats)),
       ...Array.from({ length: Math.ceil(data.houses.length / 120) }, (_, k) => () => put(houses(this, data.houses, this.mats, { ...photographed(data.facades), ...LOOKS }, data.roofs, k * 120, k * 120 + 120))),
       () => put(shops(this, data.shops, this.mats)), () => { put(landmarks(this, this.mats)); put(garages(this, data.garages)); }, () => { const f = furniture(this, data.props, this.mats, data.furniture, city.small); put(f); this.look = f.userData.look; city.cars.add(this, data.props.cars); },
+      ...gardens(this, data.gardens, this.mats, city.greenery),
       () => { gather(this.group); this.fading = []; this.group.traverse((o) => { if (o.userData.far < 9000) this.fading.push(o); }); },
     ];
   }
@@ -66,7 +68,7 @@ export class Tile {
   }
 
   dispose() { // gives the memory back; materials that all tiles share stay
-    this.city.cars.remove(this); this.image.close?.(); this.day.close?.();
+    this.city.cars.remove(this); this.city.greenery.remove(this); this.image.close?.(); this.day.close?.();
     this.group.traverse((o) => { if (!o.isMesh) return; o.isBatchedMesh || o.isInstancedMesh ? o.dispose() : 0; o.geometry.dispose(); for (const m of [o.material].flat()) if (!this.city.shared.has(m) && !m.userData.shared) { if (m.userData.own) m.map?.dispose(); m.dispose(); } });
   }
 }
