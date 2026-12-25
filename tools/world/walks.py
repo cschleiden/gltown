@@ -3,13 +3,13 @@ import shapely
 from .base import area, inside, wide
 from .buildings import solids
 from .ground import across, bays
-from .roads import ways
+from .roads import clear_of, ways
 from .surfaces import carriageway
 
 KERB, WALL = 1.15, .4  # metres that people keep from the carriageway and from the houses
 SIDEWALK, STREET, CROSSING = 0, 1, 2
 lines = lambda g: [l for l in shapely.get_parts(g) if l.geom_type == "LineString" and l.length > 1.5]
-houses = shapely.union_all(solids).buffer(WALL)
+houses = shapely.union_all([shapely.union_all(solids).buffer(WALL), clear_of])  # and nobody walks where a bridge or tunnel is
 road = shapely.union_all([carriageway(ways), *[g for g, _ in bays]]).buffer(KERB, quad_segs=3).simplify(.1)  # its edge runs around every block, and never over a road
 streets = shapely.union_all([l for l, w, kind, _ in ways if kind == 2]).difference(road)
 walks = []
