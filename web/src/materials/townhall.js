@@ -6,6 +6,7 @@ import { maker, sheet, grey, clouds, rnd } from './kit.js';
 const between = (a, b) => a + rnd() * (b - a), pick = (l) => l[Math.floor(rnd() * l.length)];
 export const CELL = 4; // cells along each side of the sheet of ornaments
 export const ORNAMENT = Object.fromEntries(['clock', 'arms', 'sundial', 'shield', 'scrolls', 'lattice', 'bars', 'door', 'shell', 'lion', 'tablet', 'cellar', 'oriel', 'rosette', 'gate', 'letters'].map((n, i) => [n, i]));
+export const FITTING = Object.fromEntries(['crest', 'cartouche', 'capital', 'fluting', 'portal', 'whitedoor', 'railing', 'oculus', 'greendoor', 'poster', 'poster2', 'poster3', 'title', 'cafe', 'bell', 'lamp'].map((n, i) => [n, i])); // a second sheet, for Villa Zanders and the Bergischer Löwe
 
 const roughcast = () => { // plaster thrown at the wall: lumps of one to three centimetres. 512 pixels are 1.6 metres
   const map = sheet(512, 512, '#f1f0ec'), rel = sheet(512, 512, grey(96)); clouds(map, ['214,210,200', '255,255,255'], 22, 50, 170, .2);
@@ -38,9 +39,9 @@ const panes = () => { // four kinds of old glass, seen from the street: dark roo
   return { map: c };
 };
 
-const ornaments = () => {
+const carver = (names) => { // a sheet of pictures 512 wide, and what draws in stone, iron and paint on it
   const S = 512, c = document.createElement('canvas').getContext('2d'); c.canvas.width = c.canvas.height = S * CELL;
-  const on = (name, draw) => { const n = ORNAMENT[name]; c.save(); c.translate(n % CELL * S, Math.floor(n / CELL) * S); c.beginPath(); c.rect(0, 0, S, S); c.clip(); draw(); c.restore(); };
+  const on = (name, draw) => { const n = names[name]; c.save(); c.translate(n % CELL * S, Math.floor(n / CELL) * S); c.beginPath(); c.rect(0, 0, S, S); c.clip(); draw(); c.restore(); };
   const box = (f, x, y, w, h) => { c.fillStyle = f; c.fillRect(x, y, w, h); }, path = (P, close = true) => { c.beginPath(); P.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); if (close) c.closePath(); };
   const stained = (n, a, tones = ['60,54,42', '255,250,235']) => { for (let i = 0; i < n; i++) { const x = rnd() * S, y = rnd() * S, r = between(20, 130), q = c.createRadialGradient(x, y, 0, x, y, r), t = pick(tones); q.addColorStop(0, `rgba(${t},${a})`); q.addColorStop(1, `rgba(${t},0)`); c.fillStyle = q; c.fillRect(0, 0, S, S); } for (let i = 0; i < 2600; i++) { c.fillStyle = `rgba(${rnd() < .5 ? '40,36,28' : '255,252,240'},.09)`; c.fillRect(rnd() * S, rnd() * S, between(1, 4), between(1, 4)); } };
   const carve = (draw, tone = '#b3aa97', deep = 7) => { // a raised shape in stone: its shadow, its lit edge, itself
@@ -50,7 +51,11 @@ const ornaments = () => {
   const beast = (x, y, s, flip = 1) => { c.save(); c.translate(x, y); c.scale(s * flip, s); // a lion standing up, about 100 units tall
     stroke(17, [-4, 26], [-2, -2, 9, -20]); stroke(13, [2, -12], [20, -14, 28, -24]); stroke(11, [2, -2], [20, 4, 31, -4]); stroke(13, [-6, 26], [6, 34, 4, 47]); stroke(9, [4, 47], [14, 48]); stroke(12, [-8, 24], [-24, 34, -20, 47]); stroke(9, [-20, 47], [-10, 48]); stroke(5, [-12, 24], [-36, 18, -30, -8], [-26, -22, -38, -26]); c.beginPath(); c.arc(-39, -28, 6, 0, 7); c.fill();
     c.beginPath(); c.arc(11, -32, 14, 0, 7); c.fill(); c.beginPath(); c.arc(4, -26, 13, 0, 7); c.fill(); c.beginPath(); c.arc(21, -34, 8, 0, 7); c.fill(); c.restore(); };
+  return { c, S, on, box, path, stained, carve, stroke, spiral, beast };
+};
 
+const ornaments = () => {
+  const { c, S, on, box, path, stained, carve, stroke, spiral, beast } = carver(ORNAMENT);
   on('clock', () => {
     box('#2c332c', 0, 0, S, S); box('#141715', 26, 26, 460, 460); const gold = '#d8ae48'; c.fillStyle = '#1b1f1e'; c.beginPath(); c.arc(256, 256, 212, 0, 7); c.fill(); c.strokeStyle = '#4a4a3a'; c.lineWidth = 7; for (const r of [212, 142, 96]) { c.beginPath(); c.arc(256, 256, r, 0, 7); c.stroke(); }
     c.fillStyle = gold; c.strokeStyle = gold; for (const [x, y, a] of [[70, 74, .8], [442, 74, 2.36], [70, 438, -.8], [442, 438, -2.36]]) { c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.arc(0, 0, 13, 0, 7); c.fill(); for (const s of [-1, 1]) { stroke(9, [0, s * 8], [-10, s * 26, -28, s * 34]); stroke(7, [0, s * 6], [4, s * 24, -12, s * 40]); } c.restore(); }
@@ -95,6 +100,42 @@ const ornaments = () => {
   return { map: c };
 };
 
+const fittings = () => {
+  const { c, S, on, box, path, stained, carve, stroke, spiral } = carver(FITTING), oval = (x, y, a, b, t = 0) => { c.beginPath(); c.ellipse(x, y, a, b, t, 0, 7); c.fill(); }, wood = (tone, light, dark, x, y, w, h) => { box(dark, x - 4, y - 4, w + 8, h + 8); box(light, x, y + h, w + 4, 4); box(tone, x, y, w, h); box(dark, x + 12, y + 12, w - 24, h - 24); box(tone, x + 15, y + 15, w - 30, h - 30); };
+  const scrolls = (tone) => { for (const s of [-1, 1]) for (const [x, y, r, t, w] of [[96, 250, 60, 1, 1], [170, 330, 66, 3, -1], [110, 400, 56, 2, 1], [196, 420, 42, 0, 1], [70, 330, 44, 4, -1], [60, 440, 36, 1, 1]]) carve(() => spiral(256 + s * x, y, r, s > 0 ? t : Math.PI - t, w * s, 13), tone, 4); };
+  on('crest', () => { // the arched field over the garden door: helmet, shield, tendrils
+    box('#a49c89', 0, 0, S, S); stained(18, .2); scrolls('#beb6a4'); carve(() => { path([[166, 250], [346, 250], [346, 480], [166, 480]]); c.fill(); }, '#b9b19f', 9); carve(() => { for (const x of [200, 256, 312]) { stroke(9, [x - 18, 276], [x + 18, 336]); stroke(9, [x + 18, 276], [x - 18, 336]); } box(c.fillStyle, 176, 366, 160, 9); for (const x of [206, 256, 306]) oval(x, 420, 20, 20); }, '#c6beac', 4); carve(() => { oval(256, 196, 40, 50); path([[212, 120], [300, 120], [282, 160], [230, 160]]); c.fill(); }, '#beb6a4', 8);
+  });
+  on('cartouche', () => { carve(() => oval(256, 256, 196, 236), '#aca491', 9); carve(() => oval(256, 256, 156, 196), '#9d9582', 5); carve(() => { path([[176, 170], [336, 170], [336, 300], [256, 370], [176, 300]]); c.fill(); }, '#b9b19f', 8); for (const s of [-1, 1]) for (const [y, t] of [[140, 1], [256, 2.4], [380, 4]]) carve(() => spiral(256 + s * 126, y, 40, s > 0 ? t : Math.PI - t, s, 11), '#b9b19f', 4); stained(10, .16); });
+  on('capital', () => { box('#a8a08d', 40, 0, 432, S); carve(() => box(c.fillStyle, 10, 8, 492, 60), '#b9b19f', 5); for (const [y, h, n] of [[470, 190, 5], [360, 200, 4]]) for (let i = 0; i < n; i++) { const x = 256 + (i - (n - 1) / 2) * (430 / n); carve(() => { path([[x - 44, y], [x - 50, y - h * .6], [x - 16, y - h], [x + 16, y - h], [x + 50, y - h * .6], [x + 44, y]]); c.fill(); }, '#b6ad9b', 6); stroke(5, [x, y], [x, y - h * .8]); } for (const s of [-1, 1]) carve(() => spiral(256 + s * 170, 128, 62, s > 0 ? 0 : Math.PI, s, 15), '#bdb5a3', 5); box('#978f7c', 40, 474, 432, 16); stained(10, .14); });
+  on('fluting', () => { box('#aea694', 0, 0, S, S); for (let i = 0; i < 6; i++) { const x = 34 + i * 76, q = c.createLinearGradient(x, 0, x + 62, 0); q.addColorStop(0, '#6f6756'); q.addColorStop(.55, '#9a927f'); q.addColorStop(1, '#c6beac'); c.fillStyle = q; c.fillRect(x, 0, 62, S); } stained(8, .12); });
+  on('portal', () => { // the entrance of the villa: black oak, a lattice in the arch
+    box('#17130f', 0, 0, S, S); c.strokeStyle = '#3a332a'; for (let i = 1; i < 12; i++) { const a = Math.PI + i * Math.PI / 12; stroke(7, [256, 128], [256 + Math.cos(a) * 270, 128 + Math.sin(a) * 140]); } for (const r of [60, 120, 190]) { c.lineWidth = 6; c.beginPath(); c.ellipse(256, 128, r, r * .5, 0, Math.PI, 0); c.stroke(); } box('#2c261f', 0, 124, S, 20);
+    for (const x of [30, 262]) { box('#1f1a15', x, 150, 220, 350); wood('#262019', '#4b4237', '#0c0a08', x + 26, 172, 168, 138); box('#2f3a40', x + 44, 188, 132, 106); wood('#262019', '#4b4237', '#0c0a08', x + 26, 340, 168, 116); } box('#0b0908', 250, 146, 12, 366); box('#b59655', 268, 330, 10, 40); box('#b59655', 60, 486, 170, 14); box('#b59655', 282, 486, 170, 14); });
+  on('whitedoor', () => { box('#f1efe9', 0, 0, S, S); for (const x of [16, 268]) { box('#c9c6be', x, 18, 228, 476); box('#f4f2ec', x + 4, 22, 220, 468); for (const [y, h] of [[52, 120], [184, 120]]) { box('#b7b4ac', x + 40, y - 4, 148, h + 8); const q = c.createLinearGradient(0, y, 0, y + h); q.addColorStop(0, '#4a5557'); q.addColorStop(1, '#1b1f20'); c.fillStyle = q; c.fillRect(x + 44, y, 140, h); } wood('#efede6', '#ffffff', '#bdbab2', x + 44, 340, 140, 110); } box('#9b988f', 254, 10, 5, S); box('#8d8c88', 272, 300, 26, 8); stained(4, .05); });
+  const iron = '#23272a'; on('railing', () => { box(iron, 0, 40, S, 16); box(iron, 0, 440, S, 14); for (let i = 0; i < 12; i++) box(iron, 14 + i * 43, 50, 9, 394); c.strokeStyle = iron; for (let i = 0; i < 6; i++) { c.lineWidth = 6; c.beginPath(); c.arc(40 + i * 86, 110, 34, 0, 7); c.stroke(); } });
+  on('oculus', () => { carve(() => { path([[90, 500], [70, 330], [120, 300], [120, 150], [200, 60], [312, 60], [392, 150], [392, 300], [442, 330], [422, 500]]); c.fill(); }, '#a7a9a6', 9); carve(() => oval(256, 270, 150, 150), '#b9bbb8', 8); c.fillStyle = '#6d6f6c'; oval(256, 270, 112, 112); c.fillStyle = '#20262a'; oval(256, 270, 96, 96); box('#d5d6d2', 252, 176, 8, 190); box('#d5d6d2', 162, 266, 190, 8); });
+  on('greendoor', () => { box('#163f39', 0, 0, S, S); for (const x of [14, 262]) { box('#0e2c28', x, 14, 236, 490); box('#1a4a42', x + 5, 19, 226, 480); for (const y of [44, 142, 240, 338]) { box('#0c2522', x + 30, y - 4, 170, 78); const q = c.createLinearGradient(0, y, 0, y + 70); q.addColorStop(0, '#3c4a50'); q.addColorStop(1, '#0f1416'); c.fillStyle = q; c.fillRect(x + 34, y, 162, 70); } } box('#0d2422', 253, 0, 6, S); c.strokeStyle = '#a9b1ae'; c.lineWidth = 9; for (const s of [-1, 1]) { c.beginPath(); c.arc(256 + s * 34, 262, 22, 0, 7); c.stroke(); } });
+  const poster = (ground, ink, head, lines, art) => { box('#efece3', 0, 0, S, S); box(ground, 14, 14, S - 28, S - 28); art(); c.fillStyle = ink; c.textAlign = 'center'; c.font = '700 74px Barlow, sans-serif'; c.fillText(head, 256, 96, 450); c.font = '500 38px Barlow, sans-serif'; lines.forEach((l, i) => c.fillText(l, 256, 408 + i * 44, 450)); };
+  on('poster', () => poster('#27517c', '#f4e9c8', 'KONZERT', ['Bürgerhaus', 'Großer Saal'], () => { c.fillStyle = '#e2c069'; for (let i = 0; i < 7; i++) box(c.fillStyle, 120 + i * 40, 170 + Math.abs(i - 3) * 18, 26, 180 - Math.abs(i - 3) * 36); }));
+  on('poster2', () => poster('#b93a2c', '#fff3dc', 'THEATER', ['Freitag', '20 Uhr'], () => { c.fillStyle = '#f0d9b0'; oval(200, 236, 66, 84, -.15); c.fillStyle = '#2b1512'; oval(318, 254, 62, 80, .2); c.fillStyle = '#b93a2c'; oval(178, 220, 14, 9); oval(222, 216, 14, 9); c.strokeStyle = '#b93a2c'; stroke(8, [170, 262], [200, 292, 230, 260]); }));
+  on('poster3', () => poster('#e9dcae', '#5a2017', 'KABARETT', ['im Löwen', 'Karten hier'], () => { c.fillStyle = '#c78b2e'; oval(256, 250, 110, 92); c.fillStyle = '#5a2017'; path([[206, 200], [306, 200], [286, 310], [226, 310]]); c.fill(); }));
+  on('title', () => { c.font = '500 37px Barlow, "Gill Sans", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(40,12,10,.7)'; c.fillText('BÜRGERHAUS BERGISCHER LÖWE', 259, 260, 500); c.fillStyle = '#e9ded0'; c.fillText('BÜRGERHAUS BERGISCHER LÖWE', 256, 256, 500); });
+  on('cafe', () => { c.font = '700 116px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ddd2c6'; ['C', 'A', 'F', 'É'].forEach((t, i) => c.fillText(t, 256, 66 + i * 126)); });
+  on('bell', () => { c.fillStyle = '#4d4a3a'; path([[214, 130], [298, 130], [330, 330], [386, 400], [126, 400], [182, 330]]); c.fill(); oval(256, 112, 36, 26); oval(256, 420, 26, 22); box('#77725a', 236, 150, 12, 220); });
+  on('lamp', () => { const q = c.createRadialGradient(256, 200, 10, 256, 200, 150); q.addColorStop(0, '#fffdf4'); q.addColorStop(1, '#cfcab8'); c.fillStyle = q; oval(256, 200, 140, 140); box('#2a2a28', 226, 336, 60, 170); });
+  return { map: c };
+};
+
+const ceramic = () => { // the orange tiles of the Bergischer Löwe: upright, 12.5 by 25 cm, with light joints; the sheet is two metres wide
+  const map = sheet(512, 512, '#d8c3a4'), rel = sheet(512, 512, grey(60)); for (let j = 0; j < 8; j++) for (let i = 0; i < 16; i++) { const t = between(.88, 1.1); map.fillStyle = `rgb(${232 * t | 0},${232 * t | 0},${232 * t | 0})`; map.fillRect(i * 32 + 1.5, j * 64 + 1.5, 29, 61); rel.fillStyle = grey(200); rel.fillRect(i * 32 + 1.5, j * 64 + 1.5, 29, 61); } clouds(map, ['110,90,80', '255,255,255'], 14, 40, 150, .14); return { map, bumpMap: rel };
+};
+
+const enamel = () => { // sheets of painted steel, 1.28 by .85 metres, dark in the joints and streaked below them; the picture covers 2.56 metres
+  const map = sheet(512, 512, '#e9e6e5'), rel = sheet(512, 512, grey(190)); clouds(map, ['150,132,130', '255,250,248', '120,104,104'], 26, 40, 170, .16); for (let j = 0; j < 3; j++) for (let i = 0; i < 2; i++) { const t = between(-1, 1); map.fillStyle = `rgba(${t > 0 ? '255,250,246' : '70,40,40'},${Math.abs(t) * .09})`; map.fillRect(i * 256, j * 170.7, 256, 170.7); for (let k = 0; k < 26; k++) { const x = i * 256 + rnd() * 256, h = between(20, 120), q = map.createLinearGradient(0, j * 170.7, 0, j * 170.7 + h); q.addColorStop(0, 'rgba(48,24,24,.16)'); q.addColorStop(1, 'rgba(48,24,24,0)'); map.fillStyle = q; map.fillRect(x, j * 170.7, between(1, 7), h); } }
+  for (let j = 0; j < 3; j++) { map.fillStyle = 'rgba(36,12,12,.72)'; map.fillRect(0, j * 170.7, 512, 4); rel.fillStyle = grey(40); rel.fillRect(0, j * 170.7, 512, 5); } for (const x of [0, 256]) { map.fillStyle = 'rgba(36,12,12,.6)'; map.fillRect(x, 0, 3, 512); rel.fillStyle = grey(50); rel.fillRect(x, 0, 4, 512); } return { map, bumpMap: rel };
+};
+
 export function townhall(anisotropy, scans) {
   const { scan, make, std, tint } = maker(anisotropy, scans, 9), cut = { ...tint, alphaTest: .45, side: THREE.DoubleSide };
   return {
@@ -104,5 +145,8 @@ export function townhall(anisotropy, scans) {
     blooms: std(make(blooms()), { ...cut, roughness: .8 }),
     panes: std(make(panes()), { ...tint, roughness: .07, defines: { STANDARD: '' } }),
     ornaments: std(make(ornaments()), { ...cut, roughness: .75 }),
+    fittings: std(make(fittings()), { ...cut, roughness: .75 }),
+    enamel: std(make(enamel(), [1.5625, 1.5625]), { ...tint, bumpScale: 1.4, roughness: .5, side: THREE.DoubleSide }),
+    ceramic: std(make(ceramic(), [2, 2]), { ...tint, bumpScale: 1.5, roughness: .5, side: THREE.DoubleSide }),
   };
 }

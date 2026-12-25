@@ -10,7 +10,7 @@ import { townhall } from './materials/townhall.js';
 
 export const SURFACES = ['asphalt', 'setts', 'slabs', 'pavers', 'tiles', 'slates', 'plaster', 'brick', 'stone', 'rubble', 'gravel', 'bark', 'trail', 'litter']; // scanned, from Poly Haven (tools/fetch_materials.py)
 
-const WEAR = { plaster: ['oldhome', 'newhome', 'home', 'plain', 'render', 'shop', 'roughcast'], wall: ['brickhome', 'brickwall', 'slatehome', 'slatewall', 'hall', 'church', 'stone', 'rubble', 'ashlar', 'band'], roof: ['tiles', 'slates', 'gravel'], asphalt: ['street', 'mended', 'parking', 'lane'], paving: ['square', 'walk', 'zone', 'town', 'band_', 'kerb', 'gutter', 'setts_', 'guide'] };
+const WEAR = { plaster: ['oldhome', 'newhome', 'home', 'plain', 'render', 'shop', 'roughcast'], wall: ['brickhome', 'brickwall', 'slatehome', 'slatewall', 'hall', 'church', 'stone', 'rubble', 'ashlar', 'band', 'enamel', 'ceramic'], roof: ['tiles', 'slates', 'gravel'], asphalt: ['street', 'mended', 'parking', 'lane'], paving: ['square', 'walk', 'zone', 'town', 'band_', 'kerb', 'gutter', 'setts_', 'guide'] };
 
 export const paint = (anisotropy, scans) => {
   const all = ({ ...buildings(anisotropy, scans), ...ground(anisotropy, scans), ...plants(anisotropy, scans), ...gardens(anisotropy, scans), ...rail(anisotropy, scans), ...townhall(anisotropy, scans), noise: maker(anisotropy, scans, 4).make(noise()).map });
