@@ -41,7 +41,7 @@ for n, (l, w, c) in enumerate(road_shapes):
     if c in ("residential", "living_street"):
         for t in np.arange(12, l.length - 12, 6.4):
             if rnd.random() < .24:
-                x, z, a = beside(t, w / 2 - .75)
+                x, z, a = beside(t, w / 2 - 1.05)
                 if clear(x, z, 1.3, True): cars.append((x, z, a))
 hedges = [h for h in hedges if not town.contains(shapely.Point(h[:2]))]; globes = [l[:2] for l in lamps if town.contains(shapely.Point(l[:2]))]; lamps = [l for l in lamps if not town.contains(shapely.Point(l[:2]))]
 print("hedges", len(hedges), "cars", len(cars), "lamps", len(lamps), "benches", len(benches), "signals", len(signals), "bus stops", len(stops))
