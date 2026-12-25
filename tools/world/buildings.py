@@ -88,6 +88,24 @@ def pictured(foot):
 for b in LOD2:
     if b[4] and (n := pictured(footprint(b)[1])): WHOLE.setdefault(b[4], n)
 ages, closed, rims, pylons, blocks, parts_of_houses = {}, 0, [], [], [], []  # rims: every edge of every roof: which house, which roof, which edge, its two ends; blocks: every house as a box with a ridge, for the view from afar
+# Rows and pairs: houses that share a wall and have the same size were built together. They get one period and one style.
+def rows():
+    whole = {}
+    for b in LOD2:
+        ground, foot = footprint(b)
+        if not foot.is_empty and foot.area > 5: w = whole.setdefault(str(b[4] or b[0]), [[], 1e9, -1e9]); w[0].append(foot); w[1] = min(w[1], ground[0][:, 2].min()); w[2] = max(w[2], max(max(f[1][2::3]) for f in b[5]) / 100)
+    keys = [k for k, w in whole.items() if w[2] - w[1] > 4.5]; shapes = [shapely.union_all(whole[k][0]) for k in keys]; high = [whole[k][2] - whole[k][1] for k in keys]
+    keep = [i for i, s in enumerate(shapes) if 35 < s.area < 400]; tree = shapely.STRtree([shapes[i] for i in keep]); head = {i: i for i in keep}
+    def top(i):
+        while head[i] != i: i = head[i]
+        return i
+    for a, i in enumerate(keep):
+        for j in (keep[c] for c in tree.query(shapes[i].buffer(.2), predicate="intersects") if c > a):
+            if abs(high[i] - high[j]) < .9 and .6 < shapes[i].area / shapes[j].area < 1.67 and shapes[i].buffer(.2).intersection(shapes[j]).area > .2 * 3.5: a_, b_ = sorted((top(i), top(j)), key=lambda c: keys[c]); head[b_] = a_
+    sizes = {}
+    for i in keep: sizes.setdefault(top(i), []).append(i)
+    return {keys[i]: (keys[h], shapes[h], high[h]) for h, m in sizes.items() if len(m) > 1 for i in m}
+ROWS = rows(); rowed, covers = 0, {}
 for b in LOD2:
     ground, foot = footprint(b)
     if foot.is_empty or foot.area < (.05 if b[4] else 5) or not wide.contains(foot.centroid): continue  # a small part of a house stays, or the house has a hole
@@ -105,7 +123,7 @@ for b in LOD2:
         if part and use == 1: continue  # its balconies, which the survey has as closed boxes
         if part: mark = part + "*" if heads.setdefault(part, b[0]) != b[0] else part
         if part and fronts and fronts[-1][0] is foot: fronts.pop()
-    age = ages.setdefault(key, period(key, foot, high - low, not pitched))
+    row = ROWS.get(key); age = ages.setdefault(row[0] if row else key, period(row[0], row[1], row[2], not pitched) if row else period(key, foot, high - low, not pitched))
     if use != 1: parts_of_houses.append((foot, key, use, age, b[5]))  # for the gardens, neighbours too
     if not here: continue  # a neighbour in the next tile
     own, whole = (ROOFS.get(str(k)) or [0, 0] for k in (b[0], key)); colour = [a or c for a, c in zip(own, whole)]
@@ -134,6 +152,7 @@ for b in LOD2:
     for k, f in enumerate(faces[1]):
         ring = f[0] if isinstance(f[0], list) else f; at = [((ox + spots[3 * i]) / 10, (oz + spots[3 * i + 1]) / 10, (oy + spots[3 * i + 2]) / 10) for i in ring]
         rims += [(len(houses), k, i, len(ring), *a, *at[(i + 1) % len(at)]) for i, a in enumerate(at)]
+    rowed += row is not None; covers[len(houses)] = zlib.crc32(row[0].encode()) % 996 + 1 if row else 0
     houses.append([use, ox, oz, oy, spots, *faces, zlib.crc32(key.encode()) % 997 + 1000 * age, mark or 0])
 # A roof stands out over the wall only where nothing joins it: just outside such an edge there is no roof at its height.
 def open_edges():
@@ -152,7 +171,24 @@ def open_edges():
 for (h, k), m in open_edges().items():
     if len(houses[h]) < 11: houses[h].append([0] * len(houses[h][6]))
     houses[h][10][k] = m if m < 2 ** 31 else 0
-print("roof edges", len(rims), "open to the air", sum(bin(m).count("1") for h in houses for m in (h[10] if len(h) > 10 else [])))
+# How high a neighbour covers a wall, in tenths of a metre above the foot of the house: its roof 40 cm and 2 m outside the wall. No window can be there.
+def covered():
+    asks, whose = [], []
+    for h, house in enumerate(houses):
+        house += [[0] * len(house[6])] * (len(house) < 11) + [covers[h], [0] * len(house[5])]; ox, oz, oy, s = *house[1:4], house[4]
+        for k, f in enumerate(house[5]):
+            q = np.array([s[3 * i:3 * i + 3] for i in (f[0] if isinstance(f[0], list) else f)], float); c = np.roll(q, -1, 0)
+            n = np.array([((q[:, 2] - c[:, 2]) * (q[:, 1] + c[:, 1])).sum(), ((q[:, 0] - c[:, 0]) * (q[:, 2] + c[:, 2])).sum()]); l = np.hypot(*n)
+            if l < 10: continue
+            n /= l; t = np.array([n[1], -n[0]]); d = q[:, :2] @ t; o = q[0, :2] + [ox, oz]
+            for u in (.25, .5, .75):
+                for out in (4, 20): asks.append((o + t * (d.min() + np.ptp(d) * u - d[0]) + n * out) / 10); whose.append((h, k, u, oy, q[:, 2].min()))
+    if not asks: return
+    A = np.array([p[:2] for p in PLANES]); C = np.array([p[2] for p in PLANES]); O = np.array([t[0, :2] for t in TOPS]); p = np.array(asks); high = np.full(len(p), -99.)
+    q, t = tops.query(shapely.points(p), predicate="within"); np.maximum.at(high, q, ((p[q] - O[t]) * A[t]).sum(1) + C[t]); high = high.reshape(-1, 2).max(1).reshape(-1, 3)
+    for (h, k, _, oy, foot), v in zip(whose[::6], np.median(high, 1)): houses[h][12][k] = max(0, round(v * 10 - oy)) if v * 10 - oy > foot + 5 else 0
+covered(); print("in rows", rowed, "walls behind a neighbour", sum(v > 0 for h in houses for v in h[12]), "of", sum(len(h[5]) for h in houses))
+print("roof edges", len(rims), "open to the air", sum(bin(m).count("1") for h in houses for m in h[10]))
 print("periods", {k: sum(h[8] // 1000 == k and h[0] == 0 for h in houses) for k in range(1, 6)})
 print("open sides closed with a wall", closed)
 print("surveyed buildings", len(houses), {u: sum(h[0] == u for h in houses) for u in range(7)})

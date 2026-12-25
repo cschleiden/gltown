@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { rnd, between, sheet, grey, speckle, clouds, facade, maker } from './kit.js';
 import { SUN_AT } from '../pieces.js';
+import { NEAR, glazing } from '../windows.js';
 
 const homes = (age = 'post') => facade(1024, 512, (f) => { // 4 windows wide, 2 floors high; old: tall windows in a stone frame; new: large panes down to the floor, dark frames
   if (age !== 'post') { for (let row = 0; row < 2; row++) for (let i = 0; i < 4; i++) {
@@ -9,7 +10,7 @@ const homes = (age = 'post') => facade(1024, 512, (f) => { // 4 windows wide, 2 
     if (old) { f.rect(x - 16, y - 18, wide + 32, tall + 28, '#e6dcc6', 195); f.rect(x - 24, y - 30, wide + 48, 14, '#e6dcc6', 235); f.rect(x - 22, y + tall + 4, wide + 44, 12, '#d8ceb8', 235); if (i === 0) f.rect(0, row * 256 + 240, 1024, 12, '#e6dcc6', 225); }
     f.rect(x, y, wide, tall, frame, 120); const n = old || wide < 150 ? 2 : 3, pw = (wide - 6 * (n + 1)) / n; for (let p = 0; p < n; p++) if (old) { f.glass(x + 6 + p * (pw + 6), y + 6, pw, 40); f.glass(x + 6 + p * (pw + 6), y + 54, pw, tall - 60); } else f.glass(x + 6 + p * (pw + 6), y + 6, pw, tall - 12);
     f.col.globalAlpha = .75; if (look < 2) for (const s of [0, 1]) { f.col.fillStyle = look ? '#efe9dc' : '#cfd3d4'; f.col.fillRect(s ? x + wide - 28 : x + 6, y + 6, 22, tall - 12); } if (look === 3) { f.col.fillStyle = old ? '#efe9dc' : '#a4a8ab'; f.col.fillRect(x + 6, y + 6, wide - 12, between(20, 80)); } f.col.globalAlpha = 1;
-    if (!old && wide > 150) { for (let k = 0; k <= wide; k += 11) f.rect(x + k, y + 118, 3, tall - 118, '#6a6f73', 150); f.rect(x - 4, y + 112, wide + 8, 6, '#54595d', 180); }
+    if (!old && wide > 150) { for (let k = 0; k <= wide; k += 11) f.rect(x + k, y + 118, 3, tall - 118, '#6a6f73', 150); f.rect(x, y + 112, wide, 6, '#54595d', 180); }
   } return; }
   for (let row = 0; row < 2; row++) for (let i = 0; i < 4; i++) {
     const wide = [118, 118, 150, 118][(i + row) % 4], x = i * 256 + 128 - wide / 2, y = row * 256 + 62, tall = 132;
@@ -75,17 +76,18 @@ const recessed = (m, { cols = 4, rows, metre = 'vec2(1024. / 10.8, 256. / 3.)', 
   m.defines = { ...m.defines, PANES: '' };
   m.customProgramCacheKey = () => [cols, rows, metre, need, raise, half, top, bottom, back, across, mean, plainOnly, bandless].join('|'); // three tells programs apart by the text of the function below, which is the same for all
   m.onBeforeCompile = (s) => {
-    s.uniforms.sunAt = { value: SUN }; s.uniforms.skin = { value: skin };
+    s.uniforms.sunAt = { value: SUN }; s.uniforms.built = NEAR; s.uniforms.skin = { value: skin };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 cell; varying vec2 vCell; varying vec3 wallN, wallP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCell = cell; wallN = mat3(modelMatrix) * normal; wallP = (modelMatrix * vec4(position, 1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vCell; varying vec3 wallN, wallP; uniform vec3 sunAt; uniform sampler2D skin;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vCell; varying vec3 wallN, wallP; uniform vec3 sunAt; uniform float built; uniform sampler2D skin;')
       .replace('#include <map_fragment>', `
-        vec2 spot = vMapUv; float pane = 0., reveal = 0., shadeIn = 1., wide; vec2 px, whole, gx, gy; {
-          const vec2 sheet = vec2(${cols * 256}., ${rows * 256}.); vec2 grid = vec2(fract(vMapUv.x) * ${cols}., (1. - fract(vMapUv.y)) * ${rows}.), cellAt = floor(grid), size = vCell.x > 0. ? vCell : 256. / ${metre};
+        vec2 spot = vMapUv; float pane = 0., reveal = 0., shadeIn = 1., wide; vec2 px, whole, gx, gy; bool beyond; {
+          const vec2 sheet = vec2(${cols * 256}., ${rows * 256}.); vec2 grid = vec2(fract(vMapUv.x) * ${cols}., (1. - fract(vMapUv.y)) * ${rows}.), cellAt = floor(grid), size = vCell.x > 0. ? abs(vCell) : 256. / ${metre};
           float small = min(1., min(size.x / ${need[0].toFixed(2)}, size.y / ${need[1].toFixed(2)})), lift = ${raise ? `clamp(${raise.toFixed(2)} + (size.y - 2.8) * .35, 0., .55) * step(.999, small)` : '0.'}; vec2 metre = ${metre} / small;
-          px = fract(grid); px = clamp(vec2(128. + (px.x - .5) * size.x * metre.x, 256. - ((1. - px.y) * size.y - lift) * metre.y), .5, 255.5);${bandless ? ` if (vMapUv.y < .5) px.y = min(px.y, ${bandless}.);` : ''}
+          px = fract(grid); px = vec2(128. + (px.x - .5) * size.x * metre.x, 256. - ((1. - px.y) * size.y - lift) * metre.y); beyond = px.x < 1.5 || px.x > 254.5 || px.y < 1.5 || px.y > 254.5; px = clamp(px, .5, 255.5);${bandless ? ` if (vMapUv.y < .5) px.y = min(px.y, ${bandless}.);` : ''}
           spot = whole = vec2(cellAt.x * 256. + px.x, sheet.y - cellAt.y * 256. - px.y) / sheet; vec2 stretch = size * metre / 256.; gx = dFdx(vMapUv) * stretch; gy = dFdy(vMapUv) * stretch;
           wide = ${half}; vec4 hole = vec4(128. - wide, ${top}., 128. + wide, ${bottom}.);
-          vec3 N = normalize(wallN), T = normalize(vec3(N.z, 0., -N.x)), ray = wallP - cameraPosition; float away = length(ray), deep = ${back} * smoothstep(110., 60., away);
+          vec3 N = normalize(wallN), T = normalize(vec3(N.z, 0., -N.x)), ray = wallP - cameraPosition; float away = length(ray); if (vCell.y < 0. && away < built && px.x > hole.x && px.x < hole.z && px.y > hole.y && px.y < hole.w) discard; // here stands one built from parts (windows.js)
+          float deep = ${back} * smoothstep(110., 60., away);
           if (px.x > hole.x && px.x < hole.z && px.y > hole.y && px.y < hole.w) {
             vec2 go = vec2(dot(ray, T), -ray.y) / max(.02 * away, -dot(ray, N)) * deep * metre, hit = px + go;
             pane = 1.; if (hit.x < hole.x || hit.x > hole.z || hit.y < hole.y || hit.y > hole.w) { reveal = 1.; pane = 0.; hit = clamp(hit, hole.xy, hole.zw); }
@@ -95,11 +97,11 @@ const recessed = (m, { cols = 4, rows, metre = 'vec2(1024. / 10.8, 256. / 3.)', 
             shadeIn *= mix(1., .72 + .28 * smoothstep(0., 26., hit.y - hole.y), pane);
           }
         }
-        vec4 sampledDiffuseColor = textureGrad(map, spot, gx, gy); if (reveal > .5) sampledDiffuseColor = vec4(.78, .77, .74, 1.); diffuseColor *= sampledDiffuseColor; diffuseColor.rgb *= shadeIn;
+        vec4 sampledDiffuseColor = textureGrad(map, spot, gx, gy); if (beyond && ${plainOnly ?? 'true'}) sampledDiffuseColor = vec4(.89, .89, .89, 1.); if (reveal > .5) sampledDiffuseColor = vec4(.78, .77, .74, 1.); diffuseColor *= sampledDiffuseColor; diffuseColor.rgb *= shadeIn;
         if (pane + reveal < .5 && ${plainOnly ?? 'true'}) diffuseColor.rgb *= texture2D(skin, vec2(dot(wallP, vec3(wallN.z, 0., -wallN.x)), wallP.y) / ${across}).rgb / ${mean};`)
       .replace('#include <color_fragment>', `diffuseColor.rgb *= mix(vColor.rgb, vec3(.93), max(pane, ${plainOnly ? `1. - float(${plainOnly})` : '0.'}));`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * textureGrad(roughnessMap, spot, gx, gy).g; if (reveal > .5) roughnessFactor = .9;')
-      .replace('#include <normal_fragment_maps>', '{ float h = textureGrad(bumpMap, whole, gx, gy).x; normal = perturbNormalArb(-vViewPosition, normal, bumpScale * vec2(textureGrad(bumpMap, whole + gx, gx, gy).x - h, textureGrad(bumpMap, whole + gy, gx, gy).x - h), faceDirection); }');
+      .replace('#include <normal_fragment_maps>', '{ float h = textureGrad(bumpMap, whole, gx, gy).x; if (!beyond) normal = perturbNormalArb(-vViewPosition, normal, bumpScale * vec2(textureGrad(bumpMap, whole + gx, gx, gy).x - h, textureGrad(bumpMap, whole + gy, gx, gy).x - h), faceDirection); }');
   };
   return m;
 };
@@ -109,9 +111,11 @@ const BRICKS = 1.17, SLATES = 5;
 
 export function buildings(anisotropy, scans) {
   const { picture, scan, make, std, tint } = maker(anisotropy, scans, 1);
-  const PLASTERED = { skin: picture('plaster'), across: '2.', mean: '.86' };
+  const grain = (g, much, size = 1) => { const { width: w, height: h } = g.canvas, d = g.getImageData(0, 0, w, h), p = d.data; let a = much * 7919; for (let y = 0; y < h; y += size) for (let x = 0; x < w; x += size) { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; const v = (((t ^ t >>> 14) >>> 0) / 2 ** 32 - .5) * much; for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) for (let k = 0; k < 3; k++) p[((y + j) * w + x + i) * 4 + k] += v; } g.putImageData(d, 0, 0); }; // like speckle, without the stripes that its row of chance leaves on large even walls
+  const stucco = make((() => { const map = sheet(512, 512, '#f4f4f4'), bumpMap = sheet(512, 512, grey(128)); clouds(map, ['225,223,218', '255,255,255'], 16, 60, 200, .16); grain(map, 9); grain(bumpMap, 80, 2); grain(bumpMap, 50); return { map, bumpMap }; })()); // smooth render, two metres of it
+  const PLASTERED = { skin: stucco.map, across: '2.', mean: '.9' }, render = (repeat) => { const at = (t) => { const c = t.clone(); c.repeat.set(repeat, repeat); c.needsUpdate = true; return c; }; return { map: at(stucco.map), bumpMap: at(stucco.bumpMap), bumpScale: .6 }; };
   return {
-    oldhome: recessed(std(make(homes('old')), { ...tint, bumpScale: 4 }), { rows: 2, need: [1.6, 2.9], raise: .1, half: '50.', top: 46, bottom: 204, back: .2, ...PLASTERED, plainOnly: '(abs(px.x - 128.) > 74. || px.y < 16. || px.y > 220.) && (px.y < 240. || px.y > 252.)', bandless: 236 }),
+    oldhome: recessed(std(make(homes('old')), { ...tint, bumpScale: 4 }), { rows: 2, need: [1.6, 2.9], raise: .1, half: '50.', top: 46, bottom: 204, back: .2, ...PLASTERED, plainOnly: '(abs(px.x - 128.) > (px.y < 31. ? 74. : px.y > 207. ? 72. : 66.) || px.y < 16. || px.y > 220.) && (px.y < 240. || px.y > 252.)', bandless: 236 }),
     newhome: recessed(std(make(homes('new')), { ...tint, bumpScale: 3 }), { rows: 2, need: [2.05, 2.55], raise: .02, half: 'mod(cellAt.x + cellAt.y, 2.) == 0. ? 92. : 56.', top: 42, bottom: 238, back: .22, ...PLASTERED }),
     home: recessed(std(make(homes()), { ...tint, bumpScale: 3 }), { rows: 2, need: [1.9, 2.5], raise: .1, half: 'mod(cellAt.x + cellAt.y, 4.) == 2. ? 75. : 59.', top: 62, bottom: 194, back: .17, ...PLASTERED }),
     brickhome: recessed(std(make(homes()), { ...tint, bumpScale: 3 }), { rows: 2, need: [1.9, 2.5], raise: .1, half: 'mod(cellAt.x + cellAt.y, 4.) == 2. ? 75. : 59.', top: 62, bottom: 194, back: .12, skin: picture('brick'), across: BRICKS.toFixed(2), mean: '.62' }),
@@ -120,8 +124,9 @@ export function buildings(anisotropy, scans) {
     slatewall: std(scan('slates', 5 / SLATES), { ...tint, color: new THREE.Color().setScalar(1.45) }),
     shop: recessed(std(make(shops()), { ...tint, bumpScale: 3 }), { rows: 1, need: [2.6, 2.9], half: '114.', top: 78, bottom: 256, back: .3, ...PLASTERED }),
     hall: recessed(std(make(halls()), { ...tint, bumpScale: 3 }), { cols: 1, rows: 1, metre: 'vec2(256. / 6., 256. / 5.5)', need: [4.9, 4.6], half: '97.', top: 52, bottom: 147, back: .15, skin: picture('brick'), across: BRICKS.toFixed(2), mean: '.62', plainOnly: '(abs(px.x - 128.) > 100. || px.y < 48. || px.y > 153.)' }),
+    glazing: glazing(),
     church: std(make(church()), { ...tint, bumpScale: 5 }),
-    plain: std(scan('plaster', 2.5), tint),
+    plain: std(render(2.5), tint),
     door: std(make(door()), { bumpScale: 3, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }),
     tiles: std(scan('tiles', 1.31, 1.3), { ...tint, side: THREE.DoubleSide }),
     slates: std(scan('slates', 3.4 / 7, 1.2), { ...tint, side: THREE.DoubleSide }),
@@ -129,7 +134,7 @@ export function buildings(anisotropy, scans) {
     stone: std(scan('stone', 1.6, 1.3), { ...tint, side: THREE.DoubleSide }),
     band: std(make(banded()), { ...tint, bumpScale: 2, side: THREE.DoubleSide }),
     panel: std(make(panels()), { ...tint, bumpScale: 2, roughness: .55, side: THREE.DoubleSide }),
-    render: std(scan('plaster', 2), { ...tint, side: THREE.DoubleSide }),
+    render: std(render(2), { ...tint, side: THREE.DoubleSide }),
     openings: std(make(openings()), { ...tint, alphaTest: .5, roughness: .45, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }),
   };
 }

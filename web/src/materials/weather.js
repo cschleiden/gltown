@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import '../daylight.js'; // first, its pictures are used here
 
-const N = 256, KINDS = { wall: 1, roof: 2, asphalt: 3, paving: 4, bare: 5 };
+const N = 256, KINDS = { wall: 1, roof: 2, asphalt: 3, paving: 4, bare: 5, plaster: 6 };
 const noise = (() => { // three layers of soft noise, the same on both sides of the seam
   const d = new Uint8Array(N * N * 4), smooth = (t) => t * t * (3 - 2 * t);
   [4, 8, 24].forEach((first, k) => {
@@ -32,6 +32,11 @@ THREE.ShaderChunk.lights_physical_pars_fragment += `
       c = mix(c, c * vec3(.70, .68, .64), smoothstep(.55, .85, b.b) * smoothstep(.35, .7, a.g) * .75);
       c = mix(c, c * vec3(.58, .57, .50), (1. - smoothstep(0., .35 + 1.3 * f.g, h)) * .8);
       c = mix(c, c * vec3(.80, .86, .74), smoothstep(.3, 1., -n.z) * smoothstep(.45, .8, f.r) * .6);
+    #elif WEAR == 6
+      vec2 q = vec2(dot(p, normalize(vec3(n.z, 0., -n.x) + 1e-5)), p.y); float h = p.y - texture2D(dayLie, (p.xz / 5. + .5) / 640.).r;
+      vec3 a = texture2D(wearNoise, q / 37.).rgb, b = texture2D(wearNoise, vec2(q.x / 9., q.y / 90.) + .37).rgb, f = texture2D(wearNoise, q / 4.).rgb;
+      c *= .975 + .05 * a.r; c *= 1. - .10 * smoothstep(.72, .95, b.b) * smoothstep(.45, .8, a.g);
+      c = mix(c, c * vec3(.72, .70, .64), (1. - smoothstep(0., .25 + .7 * f.g, h)) * .6);
     #elif WEAR == 2
       vec3 a = texture2D(wearNoise, p.xz / 19.).rgb, f = texture2D(wearNoise, p.xz / 3.1).rgb;
       c *= .90 + .34 * mix(a.r, f.b, .45);

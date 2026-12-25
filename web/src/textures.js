@@ -9,7 +9,7 @@ import { rail } from './materials/rail.js';
 
 export const SURFACES = ['asphalt', 'setts', 'slabs', 'pavers', 'tiles', 'slates', 'plaster', 'brick', 'stone', 'gravel', 'bark', 'grass']; // scanned, from Poly Haven (tools/fetch_materials.py)
 
-const WEAR = { wall: ['oldhome', 'newhome', 'home', 'brickhome', 'brickwall', 'slatehome', 'slatewall', 'hall', 'church', 'plain', 'stone', 'band', 'render'], roof: ['tiles', 'slates', 'gravel'], asphalt: ['street', 'parking', 'lane'], paving: ['square', 'walk', 'zone', 'town', 'band_', 'kerb', 'gutter'], bare: ['grass'] };
+const WEAR = { plaster: ['oldhome', 'newhome', 'home', 'plain', 'render', 'shop'], wall: ['brickhome', 'brickwall', 'slatehome', 'slatewall', 'hall', 'church', 'stone', 'band'], roof: ['tiles', 'slates', 'gravel'], asphalt: ['street', 'parking', 'lane'], paving: ['square', 'walk', 'zone', 'town', 'band_', 'kerb', 'gutter'], bare: ['grass'] };
 
 export const paint = (anisotropy, scans) => {
   const all = ({ ...buildings(anisotropy, scans), ...ground(anisotropy, scans), ...plants(anisotropy, scans), ...gardens(anisotropy, scans), ...rail(anisotropy, scans), noise: maker(anisotropy, scans, 4).make(noise()).map });

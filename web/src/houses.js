@@ -2,16 +2,17 @@
 import * as THREE from 'three';
 import { signboard } from './photographed.js';
 import { extras } from './extras.js';
+import { DOOR, HAS, NEAR, collector } from './windows.js';
 
 const BRICK = ['#a8624a', '#9b5a45', '#b27257', '#8f5a48'];
 const CLINKER = ['#c79a86', '#bd8f7c', '#cfae95', '#b58a7a', '#d9cdbb'];
 const AGES = [null, // what houses of a period tend to look like: shares of brick and slate fronts, window drawing, plaster and roof colours. Made up to fit the region, not measured.
   { brick: .14, slate: .34, home: 'oldhome', plaster: ['#efe6d2', '#e8d9b8', '#f4efe4', '#dcc9a6', '#d9b48c', '#c9d0c6', '#e6c8b0'], roof: ['#47494f', '#4c4c50', '#5a4238', '#56565b'] }, // before 1919
-  { brick: .2, slate: .14, home: 'oldhome', plaster: ['#e3d3b2', '#d8c6a4', '#cdb894', '#ece4d3', '#c4b79c', '#d3a989'], roof: ['#8a5742', '#7a5344', '#6b4a3f', '#56565b'] }, // to 1949
+  { brick: .2, slate: .14, home: 'oldhome', plaster: ['#ece2cc', '#e6d8bb', '#f0ebdf', '#e2d2b4', '#ead9c0', '#dfe0d8', '#e3c3a6'], roof: ['#8a5742', '#7a5344', '#6b4a3f', '#56565b'] }, // to 1949
   { brick: .14, slate: .03, home: 'home', plaster: ['#f1ede4', '#ece4d3', '#e3ded4', '#d5cfc4', '#ecd6b8', '#f0e5c8', '#cfd3cf', '#e8d3c4'], roof: ['#5f5852', '#6b4a3f', '#7a5344', '#4c4c50'] }, // to 1969
   { brick: .36, slate: .02, home: 'home', plaster: ['#f4f2ee', '#f2efe8', '#e8e4da', '#ddd8cc', '#e6dcc8'], roof: ['#4f4038', '#5a463b', '#47494f', '#5f5852'] }, // to 1989
   { brick: .1, slate: 0, home: 'newhome', plaster: ['#f6f5f2', '#f4f2ee', '#eceae6', '#d9d8d5', '#efe6d6', '#c9c6c1'], roof: ['#3f4146', '#47494f', '#4c4c50', '#7a4a3a'] }, // since 1990
-], ROOF = ['#56565b', '#47494f', '#4c4c50', '#7a5344', '#8a5742', '#5f5852', '#6b4a3f'], BAY = 2.7, SEA = 80, ZINC = new THREE.Color('#8b9194'), CAP = new THREE.Color('#8f9292');
+], ROOF = ['#56565b', '#47494f', '#4c4c50', '#7a5344', '#8a5742', '#5f5852', '#6b4a3f'], BAY = 2.7, SEA = 80, ZINC = new THREE.Color('#8b9194'), CAP = new THREE.Color('#8f9292'), STONE = new THREE.Color('#8d8880');
 const BOARD = [['#e9e4d8', '#e9e4d8', '#4c4c50'], ['#e9e4d8', '#6a5444'], ['#efece4', '#5d4a3c', '#6a5444'], ['#4f3c30', '#5d4a3c', '#efece4'], ['#efece4', '#8f9498', '#4a4e52']].map((l) => l.map((c) => new THREE.Color(c))); // boards along the roof edge, by period
 const REACH = [{ eave: .5, side: .25, top: .25, flat: .06 }, { eave: .4, side: .15, top: .15, flat: .05 }, { eave: .3, side: .12, top: .12, flat: .05 }]; // how far a roof stands out, in metres: since the war, before it, and new houses, halls and garages
 
@@ -34,6 +35,20 @@ export const bins = (size = 250) => { // triangles sorted by material and patch 
 // Storeys of a wall: as many as fit at the usual height of the time, never lower than a room can be.
 export const storeysOf = (high, old) => { let n = Math.max(1, Math.round(high / (old ? 3.2 : 2.8))); while (n > 1 && high / n < (old ? 2.7 : 2.5)) n--; return n; };
 
+// The windows of a drawing: half their width and where they begin and end above the floor, in metres, and the smallest cell they fit in (as in materials/buildings.js), with a little wall around.
+const OPENING = { oldhome: [.78, .4, 2.7, 1.6, 2.9, .1], newhome: [1.05, .15, 2.55, 2.05, 2.55, .02], home: [.95, .55, 2.45, 1.9, 2.5, .1], brickhome: [.95, .55, 2.45, 1.9, 2.5, .1], slatehome: [1.2, .55, 2.5, 2.3, 2.5, .1], shop: [1.25, .6, 2.3, 2.6, 2.9, 0], hall: [2.4, 2.1, 4.6, 4.9, 4.6, 0] };
+// The same windows in pixels of the drawing (materials/buildings.js): half the width by column and row, top, bottom, how deep they sit.
+const wideOne = (c, r) => ((c + r) % 4 === 2 ? 75 : 59), DRAWN = { oldhome: [() => 50, 46, 204, .2], newhome: [(c, r) => ((c + r) % 2 ? 56 : 92), 42, 238, .22], home: [wideOne, 62, 194, .17], brickhome: [wideOne, 62, 194, .12], slatehome: [wideOne, 62, 194, .1] }, PX = 1024 / 10.8, PY = 256 / 3;
+const FRAMES = [null, ['#f4f1e8', '#f4f1e8', '#5a4636'], ['#f4f2ec', '#e9e4d8'], ['#f6f6f3', '#f6f6f3', '#e9e6de'], ['#f6f6f3', '#6b4630', '#f6f6f3', '#4f3626'], ['#3b3f43', '#f4f5f4', '#55585b']].map((l) => l?.map((c) => new THREE.Color(c)));
+const LEAVES = [null, ['#4a2f22', '#1f4637', '#6b2a22', '#2c3e52'], ['#5a4030', '#1f4637', '#7a4a2c'], ['#6b4a32', '#d9d6cd', '#7a5a3e', '#8f9599'], ['#5a3b28', '#6b4630', '#d8d5cc', '#7a2f26'], ['#3b3f43', '#e8e8e5', '#6b3a2c', '#51606a']].map((l) => l?.map((c) => new THREE.Color(c)));
+const DOORS = [DOOR.panels, DOOR.old, DOOR.panels, DOOR.glazed, DOOR.panels, DOOR.strip];
+const PLINTH = [0, .55, .5, .4, .3, .15]; // how high the base of a house shows above the ground, by period
+
+const clip = (poly, axis, at, side) => { // what of a polygon lies on one side of a line
+  const out = [], d = (p) => (p[axis] - at) * side; poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length], u = d(a), v = d(b); if (u >= 0) out.push(a); if (u * v < 0) { const t = u / (u - v); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } }); return out;
+};
+const within = (poly, x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if (poly[i][1] > y !== poly[j][1] > y && x < (poly[j][0] - poly[i][0]) * (y - poly[i][1]) / (poly[j][1] - poly[i][1]) + poly[i][0]) c = !c; return c; };
+
 // How a roof goes on past the walls. For every edge that is open to the air (mask, one bit per edge, from the survey) gives the edge [a, b] and where it ends up [c, d], within the slope.
 // Corners meet; next to an edge that joins another slope the line of ridge, hip or valley is carried on.
 function rim(q, [nx, ny, nz], mask, reach) {
@@ -53,58 +68,98 @@ function rim(q, [nx, ny, nz], mask, reach) {
 }
 
 export function houses(world, list, mats, looks, seen = {}, from = 0, to = Infinity) { // seen: roof colours known from the air; from, to: which of the list
-  const bin = bins(), fine = bins(200), A = new THREE.Color(), B = new THREE.Color(), C = new THREE.Color(), white = new THREE.Color('#fff');
-  list.slice(from, to).forEach(([use, ox, oz, oy, spots, walls, roofs, floors, toned, mark, open], n) => {
+  if (world.city?.small) NEAR.value = 18; // phones
+  const bin = bins(), fine = bins(200), glass = collector(), A = new THREE.Color(), B = new THREE.Color(), C = new THREE.Color(), white = new THREE.Color('#fff');
+  list.slice(from, to).forEach(([use, ox, oz, oy, spots, walls, roofs, floors, toned, mark, open, row, blocked], n) => {
     const id = from + n;
     const tone = toned % 1000, age = AGES[Math.floor(toned / 1000)] ?? AGES[3];
     const rnd = (k) => { const s = Math.sin(tone * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); }, pick = (l, k) => l[Math.floor(rnd(k) * l.length)];
+    const alike = (k) => { const s = Math.sin((row || tone) * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); }, same = (l, k) => l[Math.floor(alike(k) * l.length)]; // the same for all houses that were built together as a row or a pair
     const P = []; for (let i = 0; i < spots.length; i += 3) P.push([(ox + spots[i]) / 10, (oy + spots[i + 2]) / 10 - SEA, (oz + spots[i + 1]) / 10]); // x, height, z
     const rings = (f) => (typeof f[0] === 'number' ? [f] : f).map((r) => r.map((i) => P[i])), hx = ox / 10, hz = oz / 10, base = oy / 10 - SEA, look = looks?.[mark]?.(ox / 10, oz / 10, Math.max(...spots.filter((_, i) => i % 3 === 2)) / 10);
     if (look?.lower) for (const p of P) p[1] = Math.max(base, Math.min(p[1], base + look.lower(p[0], p[2]))); // where the survey's simple roof hides the real one
-    const footings = floors.map((f) => rings(f)[0]), near = footings[0] ?? [[hx, base, hz]]; let ground = 0; for (const p of near) ground += world.height(p[0], p[2]) / near.length;
+    const footings = floors.map((f) => rings(f)[0]), near = footings[0] ?? [[hx, base, hz]]; let ground = 0, fh = 0; for (const p of near) ground += world.height(p[0], p[2]) / near.length;
     let top = base; for (const p of P) top = Math.max(top, p[1]);
     if (use !== 1) for (const f of footings) world.solid([f.map((p) => [p[0], p[2]])]);
-    A.set(look?.wall ?? (use === 4 ? pick(BRICK, 1) : use === 5 ? '#cbbfa9' : use === 2 ? '#dcd8cf' : pick(age.plaster, 1))); B.copy(A).multiplyScalar(.8);
-    const sides = [], later = [], style = use || look ? 0 : rnd(5) < age.brick ? 1 : top - base < 11.5 && rnd(5) > 1 - age.slate * 1.3 ? 2 : 0, bricks = style === 1, home = [age.home, 'brickhome', 'slatehome'][style], wall = use === 4 ? 'brickwall' : ['plain', 'brickwall', 'slatewall'][style], old = age.home === 'oldhome'; if (style === 2) { A.set('#8f959c'); B.copy(A).multiplyScalar(.7); } if (bricks) { A.set(pick(CLINKER, 1)); B.copy(A).multiplyScalar(.85); }
+    A.set(look?.wall ?? (use === 4 ? pick(BRICK, 1) : use === 5 ? '#cbbfa9' : use === 2 ? '#dcd8cf' : rnd(11) < .25 ? pick(age.plaster, 1) : same(age.plaster, 1))); if (use === 0 && !look) A.multiplyScalar(.95 + rnd(12) * .07); B.copy(A).multiplyScalar(look ? .8 : 1);
+    const sides = [], pitched = roofs.some((f) => { const h = rings(f)[0].map((p) => p[1]); return Math.max(...h) - Math.min(...h) > 1; }), style = use || look ? 0 : alike(5) < age.brick ? 1 : pitched && top - base < 11.5 && alike(5) > 1 - age.slate * 1.3 ? 2 : 0, bricks = style === 1, home = [age.home, 'brickhome', 'slatehome'][style], wall = use === 4 ? 'brickwall' : ['plain', 'brickwall', 'slatewall'][style], old = age.home === 'oldhome'; if (style === 2) { A.set('#8f959c'); B.copy(A).multiplyScalar(.7); } if (bricks) { A.set(same(CLINKER, 1)); B.copy(A); }
 
-    for (const f of walls) {
+    // First look at every wall: its outline [metres along it, height], and how high a neighbour covers it.
+    const faces = [], outside = (s, k = .5) => { const m = s.at(k, 0); return world.height(m[0] + s.n[0] * .5, m[2] + s.n[2] * .5); };
+    for (const [k, f] of walls.entries()) {
       const [q] = rings(f); let nx = 0, nz = 0; q.forEach((a, i) => { const b = q[(i + 1) % q.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); nz += (a[0] - b[0]) * (a[1] + b[1]); });
       const l = Math.hypot(nx, nz); if (l < .1) continue; nx /= l; nz /= l; const n = [nx, 0, nz];
       const along = (p) => p[0] * nz - p[2] * nx; let s0 = Infinity, s1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const p of q) { const s = along(p); s0 = Math.min(s0, s); s1 = Math.max(s1, s); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
       const w = s1 - s0, foot = y0 < base + 1.5, at = (s, y) => { const p = q[0], d = s - along(p); return [p[0] + nz * d, y, p[2] - nx * d]; };
       if (foot && use !== 1) { const a = at(s0, y0), b = at(s1, y0); world.wall([a[0], a[2]], [b[0], b[2]], y1); }
-      // The upright part up to the lowest top edge carries windows; what rises above it is plain gable.
-      let eave = y1; for (const s of [s0, s1]) { let h = -Infinity; for (const p of q) if (Math.abs(along(p) - s) < .15) h = Math.max(h, p[1]); if (h > y0 + .3) eave = Math.min(eave, h); }
-      const boxy = q.length < 6 && foot && eave > y0 + 1 && q.every((p) => p[1] < y0 + .15 || p[1] > eave - .15), plain = (r, lift) => {
-        const o = bin.at(hx, hz, look?.cloth ?? wall), m = look?.scale ?? 5; for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(r.map((p) => new THREE.Vector2(along(p), p[1])), [])) { const t = [r[i], r[j], r[k]], cr = (along(t[1]) - along(t[0])) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (along(t[2]) - along(t[0])); for (const p of cr > 0 ? t : [t[0], t[2], t[1]]) bin.put(o, p, n, along(p) / m, p[1] / m, p[1] < ground + .5 ? B : A); }
-      };
-      const strip = (name, a, b, u1, v0, v1, { shift = 0, cell, l = s0, r = s1 } = {}) => { const o = bin.at(hx, hz, name), at1 = (s) => (s - s0) / w * u1, Q = [[l, a, at1(l), v0], [r, a, at1(r), v0], [r, b, at1(r), v1], [l, b, at1(l), v1]]; for (const i of [0, 1, 2, 0, 2, 3]) { const [s, y, u, v] = Q[i]; bin.put(o, at(s, y), n, u + shift, v, i < 2 ? B : A); if (cell) o.s.push(...cell); } };
-      if (look?.hidden) continue;
-      if (!boxy || look || use === 1 || use === 2 || w < 1.9 || eave - ground < (use === 4 ? 3 : 2.2) || (use === 4 && w < 3.5)) { plain(q); if (look && w > .8) sides.push({ s0, s1, y0, y1, eave, at, n, w, q }); continue; }
-      const high = eave - ground, low = y0 - .3, bays = Math.max(1, Math.round(w / BAY)), storeys = storeysOf(high, old), fh = high / storeys, shift = Math.floor(rnd(9 + (s0 | 0)) * 4) / 4;
-      if (use === 5) strip('church', low, eave, Math.max(1, Math.round(w / 5)), (low - ground) / high, 1);
-      else if (use === 4) { const v = Math.max(1, Math.round(high / 5.5)); const k = Math.max(1, Math.round(w / 6)); strip('hall', low, eave, k, (low - ground) / high * v, v, { cell: [w / k, high / v] }); }
-      else if (use === 3 && storeys > 1) { const cell = [w / bays, fh]; strip('plain', low, ground, w / 5, 0, .2); strip('shop', ground, ground + fh, bays / 4, 0, 1, { cell }); strip(age.home, ground + fh, eave, bays / 4, 0, (storeys - 1) / 2, { shift, cell }); }
-      else later.push((way) => { // way: which bay of this wall has the front door instead of a window
-        const o = { shift, cell: [w / bays, fh] }, v = (y) => (y - ground) / fh / 2, up = ground + fh; if (way === undefined) return strip(home, low, eave, bays / 4, v(low), v(eave), o);
-        const l = s0 + way * w / bays, r = l + w / bays; if (way) strip(home, low, up, bays / 4, v(low), .5, { ...o, r: l }); if (way < bays - 1) strip(home, low, up, bays / 4, v(low), .5, { ...o, l: r }); if (storeys > 1) strip(home, up, eave, bays / 4, .5, v(eave), o);
-        plain([at(l, low), at(r, low), at(r, up), at(l, up)]);
-      });
-      if (y1 > eave + .15) plain([at(s0, eave), at(s1, eave), ...q.filter((p) => p[1] > eave + .1)].sort((a, b) => { const c = [(s0 + s1) / 2, eave + .1], g = (p) => Math.atan2(p[1] - c[1], along(p) - c[0]); return g(a) - g(b); }));
-      if (use === 0) sides.push({ s0, s1, y0, at, n, w, bays, storeys, fh, draw: later.at(-1) });
+      let eave = y1; for (const s of [s0, s1]) { let h = -Infinity; for (const p of q) if (Math.abs(along(p) - s) < .15) h = Math.max(h, p[1]); if (h > y0 + .3) eave = Math.min(eave, h); } // above it is the gable
+      const cover = blocked?.[k] ? base + blocked[k] / 10 : -Infinity, boxy = q.length < 6 && foot && eave > y0 + 1 && q.every((p) => p[1] < y0 + .15 || p[1] > eave - .15);
+      if (!look?.hidden) faces.push({ q, n, s0, s1, y0, y1, eave, at, w, foot, cover, boxy, poly: q.map((p) => [along(p), foot && !look && use !== 1 && p[1] < y0 + .15 ? p[1] - .3 : p[1]]) });
     }
-    let door = null; const slopes = [];
-    if (use === 0 && !look && ground - base > -2 && top - ground > 3.5) { // the front door goes on the wall that is nearest to a street
-      let best = null; for (const s of sides) if (s.w > 3) { const way = Math.floor((s.bays - 1) / 2 + rnd(6) * .99), c = s.s0 + (way + .5) * s.w / s.bays, m = s.at(c, 0), r = world.street(m[0] + s.n[0] * 2, m[2] + s.n[2] * 2, 40); if (r && (!best || r.d < best.d)) best = { d: r.d, s, m, way, c }; }
-      if (best) { const { s, m, way, c } = best, y = Math.max(ground - .1, world.height(m[0], m[2])); door = { s, m, y, way }; const o = bin.at(hx, hz, 'door'), Q = [[-.58, 0, 0, 0], [.58, 0, 1, 0], [.58, 2.25, 1, 1], [-.58, 2.25, 0, 1]].map(([d, h, u, v]) => { const p = s.at(c + d, y + h); return [[p[0] + s.n[0] * .05, p[1], p[2] + s.n[2] * .05], u, v]; }); for (const i of [0, 1, 2, 0, 2, 3]) bin.put(o, Q[i][0], s.n, Q[i][1], Q[i][2], white); }
+    // The ground floor lies a few steps above the ground at the front door, which is on the wall nearest to a street; storeys follow from there up to the eaves. Downhill a basement shows, uphill the earth covers the lowest windows.
+    const bare = faces.filter((f) => f.foot && f.cover < f.y0 + 2 && f.w > 2.5), period = Math.floor(toned / 1000), lived = (use === 0 || use === 3) && !look; let door = null, front = null; const slopes = [];
+    if (lived && top - ground > 3.5) {
+      for (const s of bare) if (s.w > 3 && s.eave - ground > 2.4) { const bays = Math.max(1, Math.round(s.w / BAY)), way = Math.floor((bays - 1) / 2 + rnd(6) * .99), c = s.s0 + (way + .5) * s.w / bays, m = s.at(c, 0), r = world.street(m[0] + s.n[0] * 2, m[2] + s.n[2] * 2, 40); if (r && (!front || r.d < front.d)) front = { d: r.d, s, m, way, c }; }
+      if (front) { const y = outside(front.s, front.c), up = use === 3 ? .08 : (PLINTH[period] ?? .3) * (.6 + rnd(13) * .5); if (front.s.eave - y - up > 2.3) { ground = y + up; if (use === 0) door = { s: front.s, m: front.m, way: front.way, y: ground, below: y }; } }
     }
+    if (use === 0 || use === 3) { const wide = bare.reduce((a, b) => (!a || b.w > a.w ? b : a), null), high = Math.max(2.2, (front?.s ?? wide)?.eave - ground || top - ground); fh = Math.min(high / storeysOf(high, old), old ? 3.5 : 3.1); } // what is left below the eaves stays wall
 
-    for (const draw of later) draw(door?.s.draw === draw ? door.way : undefined);
+    const frame = lived ? same(FRAMES[period] ?? FRAMES[3], 15) : null, railed = rnd(16) < .8, blinds = period > 2 && style !== 2 ? .45 : 0, rim_ = style === 1 ? A.clone().multiplyScalar(.75) : style === 2 ? new THREE.Color('#e9e6dc') : A;
+    const window3 = (at, n, half, high, deep, wide, k, chance, floor) => { // one window from parts
+      const old_ = home === 'oldhome', parts = (home === 'newhome' ? wide : wide && !old_) ? HAS.three : HAS.two, blind = blinds && chance > 1 - blinds ? .12 + ((chance * 97) % 1) ** 2 * .8 : 0;
+      glass.add('window', at, n, half, high, deep, parts + (old_ ? HAS.transom + HAS.surround : HAS.sill) + (style === 2 ? HAS.trim + (wide ? 0 : HAS.shutters) : 0) + (home === 'newhome' && wide && k > 0 && railed ? HAS.rail : 0) + (blind ? HAS.blind : 0), chance, blind, floor, rim_, frame);
+    };
+    for (const f of faces) {
+      const { q, n, s0, s1, y0, y1, eave, at, w, foot, cover, boxy, poly } = f;
+      const sheet = (name, shape, uv, cell) => { if (shape.length < 3) return; const o = bin.at(hx, hz, name); for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(shape.map((p) => new THREE.Vector2(p[0], p[1])), [])) { const t = [shape[i], shape[j], shape[k]], cr = (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]); if (Math.abs(cr) < 1e-5) continue; for (const p of cr > 0 ? t : [t[0], t[2], t[1]]) { bin.put(o, at(p[0], p[1]), n, ...uv(p[0], p[1]), p[1] < ground + .5 ? B : A); if (cell) o.s.push(...cell); } } };
+      const m = look?.scale ?? 5, plain = (shape) => sheet(look?.cloth ?? wall, shape, (s, y) => [s / m, y / m]);
+      if (look || use === 1 || use === 2 || w < 1.9 || (use === 4 && w < 3.5)) { plain(poly); if (look && w > .8) sides.push({ s0, s1, y0, y1, eave, at, n, w, q }); continue; }
+      if (use === 5) { if (!boxy || eave - ground < 2.2) plain(poly); else { const lie = [clip(poly, 1, eave, -1), clip(poly, 1, eave, 1)], u = Math.max(1, Math.round(w / 5)); sheet('church', lie[0], (s, y) => [(s - s0) / w * u, (y - ground) / (eave - ground)]); plain(lie[1]); } continue; }
+      // Rows and columns of cells. A cell gets a window where the whole window lies in the wall, above the ground and above a neighbour's roof; the others are bare wall.
+      const works = use === 4, bays = Math.max(1, Math.round(w / (works ? 6 : BAY))), cw = w / bays, tall = works ? (eave - ground) / Math.max(1, Math.round((eave - ground) / 5.5)) : fh, shift = Math.floor(rnd(9 + (s0 | 0)) * 4) / 4;
+      if (tall < 2.2) { plain(poly); continue; }
+      const earth = Array.from({ length: bays }, (_, i) => (foot ? outside(f, s0 + (i + .5) * cw) : -Infinity)), first = Math.floor((y0 - ground) / tall), last = Math.ceil((y1 - ground) / tall), glazed = use === 3 && foot && storeysOf(eave - ground, old) > 1 && cover < y0 + 1 && (f === front?.s || world.street(...[0, 2].map((i) => at((s0 + s1) / 2, 0)[i] + n[i] * 2), 14)), groups = [];
+      // The opening of a drawing in a cell cw by tall whose floor is at the height given: half its width, lower and upper edge.
+      const opening = (name, cw, tall, floor) => { const [half, lo, hi, nx, ny, raise] = OPENING[name], small = Math.min(1, cw / nx, tall / ny), lift = raise && small > .999 ? Math.max(0, Math.min(.55, raise + (tall - 2.8) * .35)) : 0; return { small, lift, h: Math.min(half * small, cw / 2 - .02), a: floor + lo * small + lift, b: Math.min(floor + tall + .3, floor + hi * small + lift) }; };
+      const fits = ({ h, a, b }, c, e) => a > e + .15 && a > cover + .2 && [[-h, a], [0, a], [h, a], [-h, (a + b) / 2], [h, (a + b) / 2], [-h, b], [0, b], [h, b]].every(([d, y]) => within(poly, c + d, y)), even = Array.from({ length: bays + 1 }, (_, i) => s0 + i * cw);
+      for (let k = first; k < last; k++) {
+        const name = works ? 'hall' : glazed && k === 0 ? 'shop' : home, floor = ground + k * tall, o = opening(name, cw, tall, floor), on = earth.map((e, i) => !(door?.s === f && k === 0 && i === door.way) && fits(o, s0 + (i + .5) * cw, e));
+        if (!works && floor > eave - 1.8 && y1 > eave + 1 && w > 1.9 && !on.some((v) => v)) { // in the gable, where no whole row fits: one window under the ridge, smaller if need be
+          const top = q.reduce((b, p) => (p[1] > b[1] ? p : b), q[0]), ridge = top[0] * n[2] - top[2] * n[0]; let done = false;
+          for (const f of [1, .85, .7, .58]) { const c = OPENING[name][3] * f, high = OPENING[name][4] * f, m = Math.max(s0 + c / 2 + .1, Math.min(s1 - c / 2 - .1, ridge)); if (!fits(opening(name, c, high, floor), m, -Infinity)) continue; groups.push({ name, on: [false, true, false], edges: [s0, m - c / 2, m + c / 2, s1], from: floor, to: floor + high, k, cw: c, tall: high, alone: true }, { name, on: [false], edges: [s0, s1], from: floor + high, to: 1e4, k, cw, tall, alone: true }); done = true; break; }
+          if (done) break;
+        }
+        const g = groups.at(-1); if (g && g.name === name && g.on.every((v, i) => v === on[i])) g.to = floor + tall; else groups.push({ name, on, edges: even, from: floor, to: floor + tall, k, cw, tall });
+      }
+      for (const [j, g] of groups.entries()) {
+        let part = poly; if (j) part = clip(part, 1, g.from, 1); if (j < groups.length - 1) part = clip(part, 1, g.to, -1);
+        const cols = g.name === 'hall' ? 1 : 4, rows = g.name === 'hall' || g.name === 'shop' ? 1 : 2, count = g.on.length, { edges, cw, tall, k } = g, built = DRAWN[g.name] && frame;
+        for (let i = 0; i < count;) {
+          let e = i + 1; while (e < count && g.on[e] === g.on[i]) e++; let bit = part; if (i) bit = clip(bit, 0, edges[i], 1); if (e < count) bit = clip(bit, 0, edges[e], -1);
+          if (g.on[i]) sheet(g.name, bit, (s, y) => [((s - edges[i]) / cw + i) / cols + shift, ((y - g.from) / tall + k) / rows], [cw, built ? -tall : tall]);
+          else if (door?.s === f && k <= 0 && g.to > ground + .1 && door.way >= i && door.way < e) { const c = front.c, y = ground; for (const cuts of [[[0, c - .62, -1]], [[0, c + .62, 1]], [[0, c - .62, 1], [0, c + .62, -1], [1, y + 2.3, 1]], [[0, c - .62, 1], [0, c + .62, -1], [1, y, -1]]]) plain(cuts.reduce((b, k) => clip(b, ...k), bit)); } // the hole for the door
+          else plain(bit);
+          i = e;
+        }
+        if (built) for (let i = 0; i < count; i++) if (g.on[i]) for (let r = k, floor = g.from; floor < g.to - .1; r++, floor += tall) {
+          const [half, t, b, deep] = DRAWN[g.name], { small, lift } = opening(g.name, cw, tall, floor), px = half((i + shift * 4) % 4, r % 2 ? 0 : 1), s = (edges[i] + edges[i + 1]) / 2, y = floor + lift + (256 - b) / PY * small, h = Math.sin((s + s0) * 12.9 + r * 78.2 + tone) * 43758.5; window3(at(s, y), n, px / PX * small, (b - t) / PY * small, deep, px > 70 && g.name !== 'oldhome', r, h - Math.floor(h), y - floor);
+        }
+      }
+      if (lived && foot && cover < y0 + 1) { // the base: a band of darker render that follows the ground
+        const parts = Math.max(1, Math.round(w / 4)), h = (PLINTH[period] ?? .3) * .9, over = Array.from({ length: parts + 1 }, (_, i) => { const s = s0 + w * i / parts; return [s, Math.min(Math.max(outside(f, s) + .12, Math.min(ground - .04, outside(f, s) + h)), eave - .3)]; }), o = fine.at(hx, hz, 'render'), set = (s, y, out) => { const p = at(s, y); return [p[0] + n[0] * out, y, p[2] + n[2] * out]; };
+        for (let i = 0; i < parts; i++) { const [a, b] = [over[i], over[i + 1]], down = y0 - .4, quad = (P, N) => { for (const k of [0, 1, 2, 0, 2, 3]) fine.put(o, P[k], N, (P[k][0] + P[k][2]) / 2, P[k][1] / 2, STONE); }; if (Math.max(a[1], b[1]) < down + .2) continue; quad([set(a[0], down, .035), set(b[0], down, .035), set(b[0], b[1], .035), set(a[0], a[1], .035)], n); quad([set(a[0], a[1], .035), set(b[0], b[1], .035), set(b[0], b[1], 0), set(a[0], a[1], 0)], [0, 1, 0]); }
+      }
+      if (use === 0 && boxy && cover < y0 + 1) sides.push({ s0, s1, y0, at, n, w, bays, storeys: Math.max(1, Math.floor((eave - ground + .4) / fh)), fh, wall: f });
+    }
+    if (door) { door.wall = door.s; const { s, y, c = front.c } = door, o = bin.at(hx, hz, 'door'), Q = [[-.62, 0, 0, 0], [.62, 0, 1, 0], [.62, 2.3, 1, 1], [-.62, 2.3, 0, 1]].map(([d, h, u, v]) => { const p = s.at(c + d, y + h); return [[p[0] - s.n[0] * .2, p[1], p[2] - s.n[2] * .2], u, v]; }); for (const i of [0, 1, 2, 0, 2, 3]) bin.put(o, Q[i][0], s.n, Q[i][1], Q[i][2], white);
+      const leaf = pick(LEAVES[period] ?? LEAVES[3], 17), jamb = (a, b, y0, y1, N) => { const P = [[a, y0, 0], [a, y0, 1], [b, y1, 1], [b, y1, 0]].map(([d, h, k]) => { const p = s.at(c + d, y + h); return [p[0] - s.n[0] * .2 * k, p[1], p[2] - s.n[2] * .2 * k]; }), o = bin.at(hx, hz, wall); for (const i of N[3] ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) bin.put(o, P[i], N.slice(0, 3), P[i][0] + P[i][2], P[i][1] / 5, A); };
+      const T = [s.n[2], 0, -s.n[0]]; jamb(-.62, -.62, 0, 2.3, [...T, 1]); jamb(.62, .62, 0, 2.3, [-T[0], 0, -T[2], 0]); jamb(-.62, .62, 2.3, 2.3, [0, -1, 0, 1]);
+      glass.add('door', s.at(c, y), s.n, .615, 2.295, .185, DOORS[(period || 3) - (rnd(18) < .35 ? 1 : 0)] || DOOR.panels, rnd(19), 0, 0, leaf, rnd(20) < .5 ? leaf : frame); }
 
     const [pitch, flatly] = seen[id] ?? [], real = !look?.roof && pitch; // from the air: the true colour, so it is divided by how light the scanned surface is
     C.set(look?.roof ?? (pitch || pick(use ? ROOF : age.roof, 2))); const flat = new THREE.Color(flatly || (use === 1 ? '#d8d8d6' : '#a5a29b')); if (flatly) flat.multiplyScalar(1.6);
     const slate = real ? C.r < C.b * 1.35 : C.getHSL({}).s < .13; C.multiplyScalar(!real ? 1.5 : slate ? 1.7 : 2.1);
-    const board = pick(BOARD[Math.floor(toned / 1000) - 1] ?? BOARD[2], 3);
+    const board = same(BOARD[Math.floor(toned / 1000) - 1] ?? BOARD[2], 3);
     for (const [k, f] of look?.bald || look?.hidden ? [] : roofs.entries()) {
       const rs = rings(f), q = rs[0]; let nx = 0, ny = 0, nz = 0; q.forEach((a, i) => { const b = q[(i + 1) % q.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); });
       const l = Math.hypot(nx, ny, nz); if (l < .05) continue; if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; } nx /= l; ny /= l; nz /= l; const n = [nx, ny, nz], level = ny > .985 || use === 1, h = Math.hypot(nx, nz) || 1;
@@ -130,11 +185,11 @@ export function houses(world, list, mats, looks, seen = {}, from = 0, to = Infin
         flat4(fine, 'render', [P(-.045, .12, neck), P(.045, .12, neck), P(.045, r + .05, c[1] - .12), P(-.045, r + .05, c[1] - .12)], [ox * .7, -.7, oz * .7], ZINC);
       }
     }
-    if ((use === 0 || use === 3) && !look && top - ground > 4.5) extras({ bin, hx, hz, period: Math.floor(toned / 1000), rnd, skin: wall, wall: A, roof: { name: slate ? 'slates' : 'tiles', colour: C }, roofs: slopes, sides, door, ground, storeys: Math.max(0, ...sides.map((s) => s.storeys)) });
+    if ((use === 0 || use === 3) && !look && top - ground > 4.5) extras({ bin, hx, hz, period: Math.floor(toned / 1000), rnd, skin: wall, wall: A, roof: { name: slate ? 'slates' : 'tiles', colour: C }, roofs: slopes, sides, door, ground, frame, glass, storeys: Math.max(0, ...sides.map((s) => s.storeys)) });
     if (look?.details) look.details({ bin, sides, hx, hz, base, ground, white, world });
   });
   if (looks) mats.boards ??= new THREE.MeshStandardMaterial({ map: Object.assign(new THREE.CanvasTexture(signboard().canvas), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }), roughness: .7, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, userData: { shared: true } });
   if (looks && list.some((h) => h[9])) mats.boards.map.needsUpdate = true; // new names may have been painted on the sheet
-  const group = bin.meshes(mats), trim = fine.meshes(mats); for (const m of [...trim.children]) { m.castShadow = false; m.userData.far = 140; m.geometry.computeBoundingSphere(); m.boundingSphere = m.geometry.boundingSphere; group.add(m); } // edges, gutters and pipes: too thin to see from afar
+  const group = bin.meshes(mats), trim = fine.meshes(mats); for (const m of [...trim.children]) { m.castShadow = false; m.userData.far = 140; m.geometry.computeBoundingSphere(); m.boundingSphere = m.geometry.boundingSphere; group.add(m); } for (const m of glass.meshes(mats.glazing, world)) group.add(m); // edges, gutters and pipes: too thin to see from afar
   return group;
 }

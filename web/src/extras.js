@@ -1,6 +1,7 @@
 // What stands out from a plain house: dormers, roof windows, chimneys, balconies, a step and a canopy at the door.
 // Which house gets what is a guess from its period and shape; the survey only has the walls and roofs.
 import * as THREE from 'three';
+import { HAS } from './windows.js';
 
 const WHITE = new THREE.Color('#fff'), CONCRETE = new THREE.Color('#c9c6bf'), IRON = new THREE.Color('#3b4043'), CLINKER = new THREE.Color('#9a6450'), LEAD = new THREE.Color('#6d7377'), GLASS = new THREE.Color('#26313a');
 const WINDOW = 13, RAILING = 15, WANT = [null, // shares by period: dormers, roof windows, chimney, balconies
@@ -8,7 +9,7 @@ const WINDOW = 13, RAILING = 15, WANT = [null, // shares by period: dormers, roo
 
 const inside = (q, x, z) => { let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) if (q[i][2] > z !== q[j][2] > z && x < (q[j][0] - q[i][0]) * (z - q[i][2]) / (q[j][2] - q[i][2]) + q[i][0]) c = !c; return c; };
 
-export function extras({ bin, hx, hz, period, rnd, skin, wall, roof, roofs, sides, door, ground, storeys }) {
+export function extras({ bin, hx, hz, period, rnd, skin, wall, roof, roofs, sides, door, ground, frame: paint, glass, storeys }) {
   const want = WANT[period] ?? WANT[3], tileAt = (t) => [t % 4 / 4 + .001, 1 - Math.floor(t / 4) / 4 - .249];
   const quad = (name, P, c, uv) => { // corners in order round the edge, seen from outside
     const [a, b, , d] = P, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1, o = bin.at(hx, hz, name);
@@ -42,7 +43,7 @@ export function extras({ bin, hx, hz, period, rnd, skin, wall, roof, roofs, side
       const w = .75, o0 = -.7 / t, y0 = e.y + .7, y1 = Math.min(y0 + 1.5, top - .55), rise = Math.min(.55, top - y1 - .05), back = (y) => -(y - e.y) / t; if (y1 - y0 < 1.1 || !ok(s - w - .15, o0) || !ok(s + w + .15, o0) || !ok(s - w - .1, back(y1)) || !ok(s + w + .1, back(y1)) || !ok(s, back(y1 + rise) + .05)) continue;
       quad(skin, [at(s - w, o0, y0), at(s + w, o0, y0), at(s + w, o0, y1), at(s - w, o0, y1)], wall); quad(skin, [at(s - w, o0, y1), at(s + w, o0, y1), at(s, o0, y1 + rise), at(s, o0, y1 + rise)], wall); // front and its small gable
       quad(skin, [at(s + w, o0, y0), at(s + w, back(y1), y1), at(s + w, back(y1), y1), at(s + w, o0, y1)], wall); quad(skin, [at(s - w, back(y1), y1), at(s - w, o0, y0), at(s - w, o0, y1), at(s - w, back(y1), y1)], wall);
-      picture([at(s - .55, o0 + .02, y0 + .12), at(s + .55, o0 + .02, y0 + .12), at(s + .55, o0 + .02, y1 - .06), at(s - .55, o0 + .02, y1 - .06)], WINDOW);
+      picture([at(s - .55, o0 + .02, y0 + .12), at(s + .55, o0 + .02, y0 + .12), at(s + .55, o0 + .02, y1 - .06), at(s - .55, o0 + .02, y1 - .06)], WINDOW); if (paint) glass.add('window', at(s, o0 + .03, y0 + .12), [nx / h, 0, nz / h], .55, y1 - y0 - .18, .001, HAS.two + HAS.sill, rnd(60 + i + k * 7) * .5, 0, .8, wall, paint);
       const f = o0 + .22, v = w + .17, d = .17 * rise / w; // its roof
       quad(roof.name, [at(s + v, f, y1 - d), at(s + v, back(y1 - d), y1 - d), at(s, back(y1 + rise), y1 + rise), at(s, f, y1 + rise)], roof.colour); quad(roof.name, [at(s - v, back(y1 - d), y1 - d), at(s - v, f, y1 - d), at(s, f, y1 + rise), at(s, back(y1 + rise), y1 + rise)], roof.colour);
     }
@@ -54,7 +55,7 @@ export function extras({ bin, hx, hz, period, rnd, skin, wall, roof, roofs, side
   }
 
   // Balconies hang on the widest wall that has no front door, one above the other.
-  const walls = sides.filter((s) => s !== door?.s && s.w > 6.5 && s.storeys > 1), wide = walls.sort((a, b) => b.w - a.w)[0];
+  const walls = sides.filter((s) => s.wall !== door?.wall && s.w > 6.5 && s.storeys > 1), wide = walls.sort((a, b) => b.w - a.w)[0];
   if (wide && storeys > 1 && rnd(25) < want.balconies * (storeys > 2 ? 1 : .55)) {
     const { s0, w, n, bays } = wide, bay = w / bays, p = wide.at(s0 + w / 2, 0), at = frame(p[0], p[2], n[0], n[2]), pairs = Math.max(1, Math.floor(bays / (storeys > 2 ? 3 : 4))), solid = rnd(26) < .45, c = solid ? wall.clone().multiplyScalar(.93) : IRON;
     for (let i = 0; i < pairs; i++) {
@@ -71,7 +72,7 @@ export function extras({ bin, hx, hz, period, rnd, skin, wall, roof, roofs, side
   }
 
   if (door) { // a step, and on some houses a small roof over it
-    const { s: side, m, y } = door, at = frame(m[0], m[2], side.n[0], side.n[2]); block('render', at, -.85, .85, 0, .75, y - .5, y + .02, CONCRETE);
+    const { s: side, m, y, below } = door, at = frame(m[0], m[2], side.n[0], side.n[2]); for (let i = 0, count = Math.max(1, Math.ceil((y - below) / .18)); i < count; i++) block('render', at, -.8, .8, i ? .72 + i * .28 : 0, 1 + i * .28, below - .4, y + .01 - i * (y - below) / count, CONCRETE);
     if (rnd(27) < (period > 2 ? .6 : .25)) block('render', at, -.95, .95, 0, .95, y + 2.45, y + 2.55, period > 3 ? LEAD : CONCRETE, true);
   }
 }

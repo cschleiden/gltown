@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { MIRROR, mirrored } from './reflections.js';
 import { bins } from './houses.js';
+import { behind } from './windows.js';
 
 // awning, frame, board, lettering, font, floor, wall behind the counter
 const LOOK = {
@@ -84,7 +85,7 @@ export function shops(world, { kinds, shops: list }, mats) {
     const at = (s, y, out) => [x + T[0] * (s - w / 2) + n[0] * out, base + y, z + T[2] * (s - w / 2) + n[2] * out];
     const quad = (m, P, N, hex, uv) => { const o = bin.at(x, z, m); C.set(hex); for (const i of [0, 1, 2, 0, 2, 3]) bin.put(o, at(...P[i]), N, ...(uv ? uv[i] : [P[i][0] / 2, P[i][1] / 2]), C); };
     const slab = (hex, a, b, y0, y1, out) => { quad('render', [[a, y0, out], [b, y0, out], [b, y1, out], [a, y1, out]], n, hex); quad('render', [[a, y1, out], [b, y1, out], [b, y1, 0], [a, y1, 0]], [0, 1, 0], hex); quad('render', [[a, y0, 0], [b, y0, 0], [b, y0, out], [a, y0, out]], [0, -1, 0], hex); quad('render', [[b, y0, out], [b, y0, 0], [b, y1, 0], [b, y1, out]], T, hex); quad('render', [[a, y0, 0], [a, y0, out], [a, y1, out], [a, y1, 0]], T.map((v) => -v), hex); };
-    const top = 2.5, frame = look[1], door = id % 2 ? .12 : w - 1.17; // glass from wall to wall, then the woodwork on it
+    behind(world, x, z, n, w, base, base + 3.1); const top = 2.5, frame = look[1], door = id % 2 ? .12 : w - 1.17; // glass from wall to wall, then the woodwork on it
     for (const [s, y] of [[0, 0], [w, 0], [w, top], [0, 0], [w, top], [0, top]]) { pane.p.push(...at(s, y, .06)); pane.n.push(...n); pane.u.push(s, y); pane.r.push(kind, w, top, id); }
     slab(frame, 0, .12, low, top, .14); slab(frame, w - .12, w, low, top, .14); slab(frame, 0, w, top - .06, top + .04, .16); if (low < -.02) slab('#8b8883', 0, w, low, .02, .12);
     const a = id % 2 ? 1.25 : .12, b = id % 2 ? w - .12 : w - 1.25; slab(frame, a, b, 0, .38, .13); slab(frame, door - .06, door + 1.11, 2.1, 2.17, .12); slab(frame, id % 2 ? 1.17 : w - 1.25, id % 2 ? 1.25 : w - 1.17, 0, top, .13);
