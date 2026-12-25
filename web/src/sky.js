@@ -77,6 +77,7 @@ export function sky(renderer, scene, photo, few) {
 
   const light = (size, span, far, normalBias) => { const l = new THREE.DirectionalLight(new THREE.Color(1, .83, .6), 6.2); l.castShadow = true; l.shadow.mapSize.set(size, size); Object.assign(l.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far }); l.shadow.bias = -.0004; l.shadow.normalBias = normalBias; scene.add(l, l.target); return l; };
   const SPAN = 85, size = few ? 1024 : 4096, near = light(size, SPAN, 420, .06), wide = few ? null : light(4096, 620, 2400, .5), last = new THREE.Vector3(1e9, 0, 0);
+  if (!few) near.shadow.bias = -.00012; // 5 cm, so that ledges and sills throw a shadow
   if (wide) { wide.shadow.autoUpdate = false; wide.shadow.bias = -.0006; }
   // The map moves by whole points only, as the sun sees it, or the edges of all shadows would tremble while you move.
   const right = new THREE.Vector3(0, 1, 0).cross(SUN).normalize(), up = SUN.clone().cross(right), at = new THREE.Vector3();
