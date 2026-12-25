@@ -51,7 +51,7 @@ export class Tile {
     this.steps = [ // each takes some milliseconds, so that walking on is smooth while a tile is built
       () => ground(this, city.anisotropy, data.areas.cut), () => areas(this, data.areas), () => put(water(this, data.water)), () => rails(this, own.rails.map((q) => q.map((v) => v / 10))), () => city.levels.add(this, data.levels), () => put(buildings(this, data.buildings, this.mats)),
       ...Array.from({ length: Math.ceil(data.houses.length / 120) }, (_, k) => () => put(houses(this, data.houses, this.mats, { ...photographed(data.facades), ...LOOKS }, data.roofs, k * 120, k * 120 + 120))),
-      () => put(shops(this, data.shops, this.mats)), () => { put(landmarks(this, this.mats)); put(garages(this, data.garages)); }, () => put(railway(this, data.rail, city.trains)), () => { put(pools(this, data.sites.pools)); for (const s of data.sites.sites) put(SITES[s.look](this, s)); }, () => { const f = furniture(this, data.props, this.mats, data.furniture, city.small); put(f); this.look = f.userData.look; city.cars.add(this, data.props.cars); },
+      () => put(shops(this, data.shops, this.mats)), () => { put(landmarks(this, this.mats)); put(garages(this, data.garages)); }, () => put(railway(this, data.rail, city.trains)), () => { put(pools(this, data.sites.pools)); for (const s of data.sites.sites) put(SITES[s.look](this, s)); }, () => { const f = furniture(this, data.props, this.mats, data.furniture, city.small); put(f); this.look = f.userData.look; this.signals = f.userData.signals; city.cars.add(this, data.props.cars); },
       ...gardens(this, data.gardens, this.mats, city.greenery),
       () => { gather(this.group); this.fading = []; this.group.traverse((o) => { if (o.userData.far < 9000) this.fading.push(o); }); },
     ];

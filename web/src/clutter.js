@@ -24,9 +24,8 @@ const slab = (outline, w, h, z, hex, fin, at, back) => { // a flat sheet with an
 };
 
 const GREY = '#7f8587', ZINC = '#a3a8a9', DARK = '#3a3f41', WOOD = '#9a7148', STEEL = '#b4b8b9';
-const head = (x, y, z, lit, walk) => { // a signal's lamps, with their shades
-  const l = walk ? [['#e02a1c', '#35100d'], ['#1fae5a', '#0c2b1a']] : [['#e02a1c', '#35100d'], ['#f0a21c', '#33260d'], ['#1fae5a', '#0c2b1a']], h = l.length * .3 + .04;
-  return [box(.3, h, .16, x, y, z, '#191c1d'), ...l.flatMap(([on, off], i) => { const Y = y + h - .17 - i * .3; return [part(new THREE.CircleGeometry(.1, 14).translate(x, Y, z + .082), lit === i ? on : off, 'shine'), part(new THREE.CylinderGeometry(.115, .115, .13, 12, 1, true, Math.PI * 1.5, Math.PI).rotateX(-Math.PI / 2).translate(x, Y, z + .14), '#191c1d')]; })];
+const head = (x, y, z, n) => { // the box of a signal and the shades of its lamps; what is lit is in signals.js
+  const h = n * .3 + .04; return [box(.3, h, .16, x, y, z, '#191c1d'), ...Array.from({ length: n }, (_, i) => part(new THREE.CylinderGeometry(.115, .115, .13, 12, 1, true, Math.PI * 1.5, Math.PI).rotateX(-Math.PI / 2).translate(x, y + h - .17 - i * .3, z + .14), '#191c1d'))];
 };
 const post = (h) => () => [rod(.03, .03, h + .3, 0, -.3, 0, ZINC, 'metal', 8), rod(.034, .034, .03, 0, h, 0, DARK, 'dull', 8)];
 const table = (cloth) => () => [part(new THREE.CylinderGeometry(.36, .36, .03, 18).translate(0, .73, 0), cloth, 'paint'), rod(.025, .025, .72, 0, 0, 0, DARK, 'metal', 6), rod(.21, .19, .03, 0, 0, 0, DARK, 'metal', 12), rod(.04, .03, .09, .1, .745, .05, '#f4f1ea', 'shine', 8), rod(.035, .035, .07, -.12, .745, -.04, '#c56a3a', 'shine', 8)];
@@ -49,16 +48,21 @@ const bike = (hex) => () => { const y = .34, f = .52, r = -.52; return [hoop(.32
   ...bars([[0, .3, .02], [0, .62, .36], [0, .82, .33], [0, .66, -.13], [0, .3, .02], [0, y, r], [0, .66, -.13]], .015, hex, 'shine', 5), bar([0, .84, .33], [0, y, f], .013, hex, 'shine', 5), bar([0, .3, .02], [0, .95, -.2], .014, hex, 'shine', 5), bar([0, .82, .33], [0, 1.02, .28], .012, STEEL, 'metal', 5), ...bars([[-.29, 1.04, .14], [-.2, 1.04, .28], [.2, 1.04, .28], [.29, 1.04, .14]], .012, '#26292a', 'dull', 5), box(.15, .06, .26, 0, .94, -.22, '#26201c', 'dull'), box(.13, .015, .4, 0, .72, -.52, DARK, 'metal'), box(.03, .16, .008, 0, .28, .04, STEEL, 'metal'), box(.09, .06, .05, 0, .8, .42, '#e9e9e4', 'shine')]; };
 const lowBike = (hex) => () => [hoop(.325, .02, 0, .34, .52, '#1b1c1d', 'dull', 8), hoop(.325, .02, 0, .34, -.52, '#1b1c1d', 'dull', 8), ...bars([[0, .3, .02], [0, .62, .36], [0, .66, -.13], [0, .3, .02]], .02, hex, 'shine', 3), box(.5, .02, .03, 0, 1.03, .25, '#26292a'), box(.15, .06, .26, 0, .94, -.22, '#26201c')];
 
+const weed = (k) => () => { // what grows in the joint of a kerb: a rosette of blades, k: how it grows
+  let s = k * 7.3; const chance = () => (s = (s * 16807 + 11) % 2147483647) / 2147483647, out = [], n = [16, 22, 12][k - 1], tall = [.11, .2, .07][k - 1], wide = [.016, .009, .03][k - 1]; chance(); chance();
+  for (let i = 0; i < n; i++) { const a = i / n * 6.28 + chance(), r = .04 + chance() * .12, h = tall * (.5 + chance() * .8), x = (chance() - .5) * .3, z = (chance() - .5) * .03, c = Math.cos(a), q = Math.sin(a), g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([x - q * wide, -.01, z + c * wide, x + q * wide, -.01, z - c * wide, x + c * r, h, z + q * r], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(6), 2)); out.push(part(g, ['#5d7a35', '#7f8d4a', '#4b6a2f'][(i + k) % 3], 'dull')); }
+  return out;
+};
+
 // name: [parts, how far it is drawn in metres, what stops the walker: radius of a post, or [width, depth, height] of a block, simpler parts for farther away and from where]
 const FRUIT = ['apples', 'oranges', 'greens', 'tomatoes', 'potatoes'];
 export const THINGS = {
   lamp: [() => [rod(.085, .045, 7.6, 0, -.3, 0, ZINC, 'metal'), rod(.1, .1, .75, 0, 0, 0, ZINC, 'metal'), bar([0, 7.2, 0], [0, 7.55, .85], .03, ZINC, 'metal'), box(.24, .07, .62, 0, 7.52, 1.05, '#8c9294', 'metal'), box(.17, .012, .46, 0, 7.51, 1.05, '#fff8df', 'shine')], 260, .1],
   homelamp: [() => [rod(.06, .038, 4.3, 0, -.3, 0, '#5d6a62', 'paint'), rod(.075, .075, .6, 0, 0, 0, '#5d6a62', 'paint'), rod(.1, .17, .3, 0, 4, 0, '#e9e8df', 'shine', 14), part(new THREE.CylinderGeometry(.06, .34, .13, 16).translate(0, 4.36, 0), '#5d6a62', 'paint')], 240, .08],
   globe: [() => [rod(.09, .06, 3.4, 0, -.3, 0, '#2c3234', 'paint'), rod(.12, .1, .5, 0, 0, 0, '#2c3234', 'paint'), ...[0, 1, 2, 3].flatMap((i) => { const x = Math.cos(i * Math.PI / 2) * .55, z = Math.sin(i * Math.PI / 2) * .55; return [bar([0, 3.02, 0], [x, 3.02, z], .022, '#2c3234'), bar([x, 3, z], [x, 3.3, z], .025, '#2c3234'), ball(.24, x, 3.5, z, '#efeee8', 'shine', 1, 14, 10)]; }), rod(.03, .03, .7, 0, 3.05, 0, '#2c3234', 'paint', 6), ball(.24, 0, 3.95, 0, '#efeee8', 'shine', 1, 14, 10)], 260, .12],
-  ...Object.fromEntries([['stop', 0], ['go', 2]].flatMap(([n, lit]) => [
-    [`signal${n}`, [() => [rod(.06, .06, 3.75, 0, -.3, 0, GREY, 'paint'), box(.46, 1.1, .02, 0, 2.38, .12, '#f2f2ee', 'sign'), box(.42, 1.06, .025, 0, 2.4, .122, '#191c1d'), ...head(0, 2.46, .19, lit)], 220, .09]],
-    [`walk${n}`, [() => [rod(.05, .05, 3.2, 0, -.3, 0, GREY, 'paint'), ...head(0, 2.15, .13, lit / 2, true), box(.13, .22, .09, .09, 1, 0, '#f0c419'), pic('request', .11, .18, .09, 1.11, .047)], 180, .08]],
-  ])),
+  signal: [() => [rod(.06, .06, 3.75, 0, -.3, 0, GREY, 'paint'), box(.46, 1.1, .02, 0, 2.38, .12, '#f2f2ee', 'sign'), box(.42, 1.06, .025, 0, 2.4, .122, '#191c1d'), ...head(0, 2.46, .19, 3)], 220, .09],
+  walklight: [() => [rod(.05, .05, 3.2, 0, -.3, 0, GREY, 'paint'), ...head(0, 2.15, .13, 2), box(.13, .22, .09, .09, 1, 0, '#f0c419'), pic('request', .11, .18, .09, 1.11, .047)], 180, .08],
   post26: [post(2.65), 160, .06], post30: [post(3.15), 160, .06], post34: [post(3.65), 160, .06],
   busstop: [() => [rod(.04, .04, 3.25, 0, -.3, 0, ZINC, 'metal'), box(.42, .6, .05, 0, 1.15, .06, '#d7dada', 'metal'), pic('times', .38, .56, 0, 1.45, .087)], 170, .07],
   shelter: [() => [...[-1.9, 1.9].flatMap((x) => [box(.08, 2.65, .08, x, -.3, -.7, DARK, 'metal'), box(.08, 2.65, .08, x, -.3, .45, DARK, 'metal'), box(.05, .05, 1.1, x, 1.0, -.12, DARK, 'metal')]), box(4.2, .1, 1.7, 0, 2.35, 0, '#4b5254', 'metal'), box(4.1, .02, 1.6, 0, 2.335, 0, '#c9cdcd'), box(3.8, .06, .05, 0, .25, -.7, DARK, 'metal'), box(3.8, .06, .05, 0, 1.35, -.7, DARK, 'metal'), box(.05, 2.1, .05, 0, .25, -.7, DARK, 'metal'),
@@ -87,9 +91,10 @@ export const THINGS = {
   tub: [() => [part(new THREE.CylinderGeometry(.52, .4, .6, 16).translate(0, .25, 0), '#a7a296', 'dull'), part(new THREE.SphereGeometry(.5, 14, 7, 0, 7, 0, 1.6).scale(1, .75, 1).translate(0, .5, 0), '#fff', 'dull', (u, v) => cell('blooms', u, v))], 170, .52],
   stall1: [stall('#c8433d', '#f3eee2', FRUIT), 260, [3.1, 1.9, 2]], stall2: [stall('#4d8a5b', '#f3eee2', ['greens', 'potatoes', 'tomatoes', 'apples']), 260, [3.1, 1.9, 2]], stall3: [stall('#4a76ad', '#f3eee2', ['cheese', 'bread']), 260, [3.1, 1.9, 2]], stall4: [stall('#e2b14a', '#f3eee2', ['blooms']), 260, [3.1, 1.9, 2]],
   // flat, in the ground
-  cover: [() => [part(new THREE.CircleGeometry(.36, 20).rotateX(-Math.PI / 2), '#fff', 'metal', (u, v) => cell('cover', u, v))], 70, null], drain: [() => [part(new THREE.PlaneGeometry(.5, .32).rotateX(-Math.PI / 2), '#fff', 'metal', (u, v) => cell('drain', u, v))], 60, null], hatch: [() => [part(new THREE.PlaneGeometry(.8, .5).rotateX(-Math.PI / 2), '#fff', 'metal', (u, v) => cell('hatch', u, v))], 60, null],
+  cover: [() => [part(new THREE.CircleGeometry(.43, 24).rotateX(-Math.PI / 2), '#fff', 'dull', (u, v) => cell('cover', u, v))], 70, null], drain: [() => [part(new THREE.PlaneGeometry(.5, .32).rotateX(-Math.PI / 2), '#fff', 'metal', (u, v) => cell('drain', u, v))], 60, null], hatch: [() => [part(new THREE.PlaneGeometry(.8, .5).rotateX(-Math.PI / 2), '#fff', 'metal', (u, v) => cell('hatch', u, v))], 60, null], cap: [() => [part(new THREE.CircleGeometry(.1, 10).rotateX(-Math.PI / 2), '#fff', 'metal', (u, v) => cell('cap', u, v))], 35, null],
+  ...Object.fromEntries([1, 2, 3].map((k) => [`weed${k}`, [weed(k), 38, null]])),
 };
-export const FLAT = new Set(['cover', 'drain', 'hatch']);
+export const FLAT = new Set(['cover', 'drain', 'hatch', 'cap']);
 const plate = ({ outline, w, h }, name) => [slab(outline, w, h, .05, '#fff', 'sign', (u, v) => cell(name, u, v)), slab(outline, w, h, .036, '#9ba0a1', 'metal', null, true), box(.05, .04, .05, 0, h * .2, .012, ZINC, 'metal'), box(.05, .04, .05, 0, -h * .2 - .04, .012, ZINC, 'metal')];
 
 const skinOf = (map) => {

@@ -89,7 +89,7 @@ export class World {
   #changed() { this.version = (this.version ?? 0) + 1; this.fading = [...this.tiles.values()].flatMap((t) => t.fading); this.thinAt = null; }
 
   // Small things far away are not drawn. A group with userData.look(p), or a tile with look(p), picks for itself what to draw from here.
-  thin(p) { for (const o of this.group.children) o.userData.look?.(p); for (const t of this.tiles.values()) t.look?.(p); for (const o of this.fading ?? []) o.visible = o.boundingSphere.center.distanceTo(p) - o.boundingSphere.radius < o.userData.far; }
+  thin(p) { const now = Date.now() / 1000; for (const o of this.group.children) o.userData.look?.(p); for (const t of this.tiles.values()) { t.look?.(p); t.signals?.step(now); } for (const o of this.fading ?? []) o.visible = o.boundingSphere.center.distanceTo(p) - o.boundingSphere.radius < o.userData.far; }
 
   // Where things stand: the ground, or the carriageway, which lies lower (streets.js sets dip). Without its tile, a place only has a rough height.
   // y: how high up something is, to tell whether it is on a bridge or below it; Infinity for the topmost. Without y it is the ground, or the platform of a station.

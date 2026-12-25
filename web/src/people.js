@@ -1,5 +1,6 @@
 // People: Microsoft Rocketbox avatars (MIT) with their own walk, run and rest, for the walker and for passers-by.
 import * as THREE from 'three';
+import { mayWalk } from './signals.js';
 
 const NAMES = ['Male_Adult_20', 'Male_Adult_04', 'Female_Adult_01', 'Female_Adult_09', 'Male_Adult_08', 'Female_Adult_06', 'Male_Adult_11', 'Female_Adult_12', 'Business_Male_03', 'Female_Adult_03', 'Male_Adult_15', 'Male_Adult_01'];
 const KINDS = { Int8Array, Uint8Array, Int16Array, Uint16Array, Float32Array };
@@ -79,7 +80,8 @@ export class Crowd {
     if (o.line.kind === CROSSING) return;
     for (const l of this.close) {
       if (l.kind !== CROSSING) continue; const p = l.p, e = Math.hypot(p[0] - o.x, p[1] - o.z) < 1.3 ? 0 : Math.hypot(p.at(-2) - o.x, p.at(-1) - o.z) < 1.3 ? p.length - 2 : -1; if (e < 0 || o.passed === l) continue;
-      o.passed = l; if (Math.random() < .5) { o.line = l; o.way = e ? -1 : 1; o.next = e ? p.length - 4 : 2; o.off = this.#off(l); o.pause = 0; } return;
+      if (o.wait !== l) { if (Math.random() < .5) { o.passed = l; return; } o.wait = l; } if (!mayWalk(this.world.tiles.values(), l, Date.now() / 1000)) { o.pause = .4; return; } // they wait for green
+      o.passed = l; o.wait = null; o.line = l; o.way = e ? -1 : 1; o.next = e ? p.length - 4 : 2; o.off = this.#off(l); o.pause = 0; return;
     }
   }
 
