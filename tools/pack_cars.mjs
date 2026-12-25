@@ -1,7 +1,6 @@
 // Makes the parked cars: of each model only what can be seen from outside, in three levels of detail, all in one file.
 // usage: CHROME=... node pack_cars.mjs MODULES SOURCES OUT [id,id]   MODULES: a folder after `npm i three meshoptimizer playwright`; SOURCES: from fetch_cars.sh
-// Each corner has a colour and a finish (see FINISH in web/src/cars.js), so that a car needs no pictures and all cars are drawn at once.
-// Then run find_wheels.mjs, or the cars cannot be driven.
+// How a car drives (drive) is copied along. Each corner has a colour and a finish, plus 8 where it rolls with its wheel and 16 where it only steers with it (see FINISH in web/src/cars.js), so that a car needs no pictures and all cars are drawn at once.
 import { createServer } from 'node:http'; import { readFileSync, writeFileSync } from 'node:fs'; import { createRequire } from 'node:module'; import { join, resolve } from 'node:path'; import { gzipSync } from 'node:zlib';
 const [modules, sources, out, only] = process.argv.slice(2), { chromium } = createRequire(resolve(modules, 'x.js'))('playwright');
 const list = JSON.parse(readFileSync(new URL('cars.json', import.meta.url))).models.filter((m) => !only || only.split(',').includes(m.id));
@@ -17,8 +16,9 @@ async function pack(car) { // runs in the page
   root.rotation.y = { '+z': 0, '-z': Math.PI, '+x': -Math.PI / 2, '-x': Math.PI / 2 }[car.front]; root.updateMatrixWorld(true);
 
   // What each surface is: 0 dull, 1 paint, 2 glass, 3 metal, 4 lamp; null is left out.
-  const finish = (m) => {
-    const n = m.name; if (car.tyres && /rubber/i.test(n)) return 9; const see = m.transparent || m.transmission > 0;
+  const tyre = new RegExp(car.tyre), still = /caliper|brakes_0|mesh_Brake[FR]|brake tr/i; // still: what sits at a wheel and does not roll
+  const finish = (m, node) => {
+    const n = m.name; if (tyre.test(`${node}/${n}`)) return 9; const see = m.transparent || m.transmission > 0;
     if (/^plate|BD_plate|BD_indicator/i.test(n)) return null; // plates of our own; indicators that were stuck on later
     if (/glass2|backglass|red_lens/i.test(n)) return 4;
     if (/lights_glass|BD_lens|hl front/i.test(n)) return null;
@@ -31,30 +31,34 @@ async function pack(car) { // runs in the page
     return 0;
   };
   const pictures = new Map(), picture = (t) => { if (!t?.image) return null; if (!pictures.has(t)) { const c = new OffscreenCanvas(t.image.width, t.image.height), g = c.getContext('2d'); g.drawImage(t.image, 0, 0); pictures.set(t, g.getImageData(0, 0, c.width, c.height)); } return pictures.get(t); };
-  const uv3 = new V(), P = [], N = [], C = [], K = [], srgb = new THREE.Color(), p = [new V(), new V(), new V()], n = new V(), flat = new V(), uv = new THREE.Vector2(), mid = new THREE.Vector2();
+  const uv3 = new V(), P = [], N = [], C = [], K = [], H = [], srgb = new THREE.Color(), p = [new V(), new V(), new V()], n = new V(), flat = new V(), uv = new THREE.Vector2(), mid = new THREE.Vector2();
   root.traverse((o) => {
     if (!o.isMesh) return; const g = o.geometry, a = g.attributes, ix = g.index, count = ix ? ix.count : a.position.count, turn = new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
     for (const s of g.groups.length ? g.groups : [{ start: 0, count, materialIndex: 0 }]) {
-      const m = [o.material].flat()[s.materialIndex], k = finish(m); if (k === null) continue; const image = picture(m.map); if (m.map?.matrixAutoUpdate) m.map.updateMatrix();
+      const m = [o.material].flat()[s.materialIndex], k = finish(m, o.name); if (k === null) continue; const image = picture(m.map); if (m.map?.matrixAutoUpdate) m.map.updateMatrix();
       for (let t = s.start; t < s.start + s.count; t += 3) {
         const v = [0, 1, 2].map((i) => (ix ? ix.getX(t + i) : t + i)); v.forEach((i, j) => p[j].fromBufferAttribute(a.position, i).applyMatrix4(o.matrixWorld)); flat.crossVectors(n.subVectors(p[1], p[0]), uv3.subVectors(p[2], p[0])); if (flat.lengthSq() === 0) continue; flat.normalize();
         if (image) { mid.set(0, 0); for (const i of v) mid.add(uv.fromBufferAttribute(a.uv, i)); mid.divideScalar(3); }
         const cols = []; let clear = 0;
         for (const i of v) { srgb.copy(m.color); if (image) { uv.fromBufferAttribute(a.uv, i).lerp(mid, .35).applyMatrix3(m.map.matrix); const x = Math.floor((uv.x - Math.floor(uv.x)) * image.width) % image.width, y = Math.floor((uv.y - Math.floor(uv.y)) * image.height) % image.height, q = (y * image.width + x) * 4, d = image.data; if (d[q + 3] < 40) clear++; const l = new THREE.Color().setRGB(d[q] / 255, d[q + 1] / 255, d[q + 2] / 255, THREE.SRGBColorSpace); srgb.multiply(l); } if (k === 1 && !image) srgb.set('#fff'); if (k === 2) srgb.set('#0d1215'); if (k === 3) srgb.multiplyScalar(.62); srgb.convertLinearToSRGB(); cols.push(...[srgb.r, srgb.g, srgb.b].map((c) => Math.round(Math.min(1, c) * 31) / 31)); }
         if (clear === 3 && k !== 2) continue;
-        v.forEach((i, j) => { P.push(p[j].x, p[j].y, p[j].z); if (a.normal) { n.fromBufferAttribute(a.normal, i).applyMatrix3(turn).normalize(); if (n.lengthSq() < .5) n.copy(flat); } else n.copy(flat); N.push(n.x, n.y, n.z); }); C.push(...cols); K.push(k);
+        v.forEach((i, j) => { P.push(p[j].x, p[j].y, p[j].z); if (a.normal) { n.fromBufferAttribute(a.normal, i).applyMatrix3(turn).normalize(); if (n.lengthSq() < .5) n.copy(flat); } else n.copy(flat); N.push(n.x, n.y, n.z); }); C.push(...cols); K.push(k); H.push(still.test(`${o.name}/${m.name}`));
       }
     }
   });
   const box = new THREE.Box3().setFromArray(P), scale = car.length / (box.max.z - box.min.z), cz = (box.max.z + box.min.z) / 2; // the wing mirrors are alike, so the middle is the middle of the car
   const cx = (box.max.x + box.min.x) / 2; for (let i = 0; i < P.length; i += 3) { P[i] = (P[i] - cx) * scale; P[i + 1] = (P[i + 1] - box.min.y) * scale; P[i + 2] = (P[i + 2] - cz) * scale; }
 
-  if (car.tyres) { // the model's own tyres are in shreds: a plain one takes the place of each
-    const wheel = new Map(); K.forEach((k, t) => { if (k !== 9) return; for (let j = 0; j < 9; j += 3) { const [x, y, z] = [P[t * 9 + j], P[t * 9 + j + 1], P[t * 9 + j + 2]]; if (y < .8) { const q = `${x > 0},${z > 0}`; (wheel.get(q) ?? wheel.set(q, new THREE.Box3()).get(q)).expandByPoint(new V(x, y, z)); } } P.fill(0, t * 9, t * 9 + 9); K[t] = 0; });
-    const mid = (f) => [...wheel.values()].map(f).sort((a, b) => a - b)[1], R = mid((b) => b.max.y - b.min.y) / 2, w = mid((b) => b.max.x - b.min.x) / 2, out = mid((b) => Math.max(b.max.x, -b.min.x)) - w; // all four alike
-    for (const b of wheel.values()) { const c = b.getCenter(new V()); const pair = [...wheel.values()].filter((o) => o.min.z * b.min.z > 0).sort((o, q) => o.max.z - o.min.z - q.max.z + q.min.z)[0]; c.x = Math.sign(c.x) * out; c.y = R; c.z = (pair.min.z + pair.max.z) / 2; // scraps lying about widen the box on one side
-      const g = new THREE.LatheGeometry([[.74, -.86], [.8, -1], [.94, -1], [1, -.82], [1, .82], [.94, 1], [.8, 1], [.74, .86]].map(([u, v]) => new THREE.Vector2(u * R, v * w)), 36).rotateZ(Math.PI / 2).translate(c.x, c.y, c.z).toNonIndexed(), a = g.attributes; P.push(...a.position.array); N.push(...a.normal.array); for (let i = 0; i < a.position.count; i++) C.push(.13, .13, .14); for (let i = 0; i < a.position.count / 3; i++) K.push(0); }
-  }
+  // Wheels: a round tyre takes the place of the model's own, which come torn or half hidden, and the rim is kept apart from the body, so that both can roll.
+  const quarter = (x, z) => (z > 0 ? 0 : 2) + (x > 0 ? 0 : 1), boxes = [0, 1, 2, 3].map(() => new THREE.Box3()), W = new Uint8Array(4e6); // W: 0 the body, 1 to 4 a rim (front left, front right, rear left, rear right), 5 to 8 what stands still beside it, 9 a tyre
+  K.forEach((k, t) => { if (k === 9) for (let j = 0; j < 9; j += 3) { const [x, y, z] = P.slice(t * 9 + j, t * 9 + j + 3); if (y < .85) boxes[quarter(x, z)].expandByPoint(new V(x, y, z)); } });
+  const whole = boxes.filter((b) => !b.isEmpty()), middle = (f) => whole.map(f).sort((a, b) => a - b)[Math.floor((whole.length - 1) / 2)], R0 = middle((b) => b.max.y - b.min.y) / 2, half0 = middle((b) => b.max.x - b.min.x) / 2, out = middle((b) => Math.max(b.max.x, -b.min.x)) - half0, low = middle((b) => b.min.y); // all four alike
+  const axles = [1, -1].map((s) => { const b = whole.filter((b) => (b.min.z + b.max.z) * s > 0).sort((o, q) => o.max.z - o.min.z - q.max.z + q.min.z)[0]; return (b.min.z + b.max.z) / 2; }), hub = { R: R0, half: half0, out, y: low + R0, front: axles[0], rear: axles[1] }; // scraps lying about widen the box on one side
+  const from = (x, y, z) => Math.hypot(y - hub.y, z - (z > 0 ? hub.front : hub.rear)), inner = []; K.forEach((k, t) => { if (k === 9) for (let j = 0; j < 9; j += 3) { const r = from(P[t * 9 + j], P[t * 9 + j + 1], P[t * 9 + j + 2]); if (r < R0 * 1.05) inner.push(r); } });
+  hub.rim = car.rim ? car.rim * R0 : inner.sort((a, b) => a - b)[Math.floor(inner.length * .03)]; const edge = hub.rim + (car.rim ? 0 : .025);
+  K.forEach((k, t) => { const v = [0, 3, 6].map((j) => P.slice(t * 9 + j, t * 9 + j + 3)), near = v.every(([x, y, z]) => Math.abs(x) > out - half0 - .03 && from(x, y, z) < edge); if (near && (k !== 9 || car.rim)) { W[t] = 1 + quarter(v[0][0], v[0][2]) + (H[t] ? 4 : 0); if (k === 9) K[t] = 3; else if (k === 1) K[t] = 0; } else if (k === 9 || near) { P.fill(0, t * 9, t * 9 + 9); K[t] = 0; } });
+  const round = (h, seg, points) => { const g = new THREE.LatheGeometry(points.map(([u, v]) => new THREE.Vector2(u < 0 ? h.rim - .012 : h.rim + (h.R - h.rim) * u, v * h.half)), seg).rotateZ(-Math.PI / 2); return g; }; // points: from the rim (0) to the tread (1), and across from inside (-1) to outside (1)
+  for (const i of [0, 1, 2, 3]) { const g = round(hub, 36, [[0, -.8], [.5, -1], [1, -.8], [1, .8], [.5, 1], [0, .8]]).toNonIndexed(), a = g.translate(i % 2 ? -out : out, hub.y, i < 2 ? hub.front : hub.rear).attributes; W.fill(9, K.length, K.length + a.position.count / 3); P.push(...a.position.array); N.push(...a.normal.array); for (let k = 0; k < a.position.count; k++) C.push(.13, .13, .14); for (let k = 0; k < a.position.count / 3; k++) K.push(0); } // for now, so that they hide what lies behind
   // Clear covers over lamps are low; a window reaches up to the roof. The covers go, so that the lamps show.
   const spot = (i) => `${Math.round(P[i] * 300)},${Math.round(P[i + 1] * 300)},${Math.round(P[i + 2] * 300)}`, group = new Map(), top = new Map(), find = (k) => { while (group.get(k) !== k) k = group.get(k); return k; };
   K.forEach((k, t) => { if (k !== 2) return; const [a, b, c] = [0, 3, 6].map((j) => spot(t * 9 + j)); for (const q of [a, b, c]) if (!group.has(q)) group.set(q, q); for (const q of [b, c]) group.set(find(q), find(a)); });
@@ -70,17 +74,22 @@ async function pack(car) { // runs in the page
     const h = up * Math.PI / 180, a = (i + up / 40) / around * Math.PI * 2; eye.position.set(Math.cos(h) * Math.sin(a), Math.sin(h), Math.cos(h) * Math.cos(a)).multiplyScalar(12); eye.position.y += .8; eye.lookAt(0, .8, 0); renderer.render(scene, eye); renderer.readRenderTargetPixels(target, 0, 0, R, R, px);
     for (let q = 0; q < px.length; q += 4) if (px[q + 3]) { const t = px[q] + px[q + 1] * 256 + px[q + 2] * 65536 - 1; if (px[q + 3] > 200) seen[t]++; else behind[t]++; }
   }
+  // The rims once more without the body, since they turn: what the wing hides now is seen later. Each side from its own side only.
+  const all = Float32Array.from(P); for (const side of [1, -1]) { const at = geo.attributes.position; for (let t = 0; t < T; t++) for (let j = 0; j < 9; j++) at.array[t * 9 + j] = W[t] && P[t * 9] * side > 0 ? all[t * 9 + j] : 0; at.needsUpdate = true;
+    for (const up of [-.35, 0, .4]) for (const turn of [-1, -.5, 0, .5, 1]) { eye.position.set(side * 12 * Math.cos(turn), 12 * up, 12 * Math.sin(turn)); eye.lookAt(0, .4, 0); renderer.render(scene, eye); renderer.readRenderTargetPixels(target, 0, 0, R, R, px); for (let q = 0; q < px.length; q += 4) if (px[q + 3]) { const t = px[q] + px[q + 1] * 256 + px[q + 2] * 65536 - 1; if (px[q + 3] > 200) seen[t]++; else behind[t]++; } } }
   // Slivers fall between the pixels: a triangle also stays if two of its corners belong to seen ones of the same finish.
   const real = new THREE.Box3(), corner = new V(); for (let t = 0; t < T; t++) if (seen[t] + behind[t] > 2) for (let j = 0; j < 9; j += 3) real.expandByPoint(corner.fromArray(P, t * 9 + j)); // hidden leftovers of a model do not count for its size
   const again = car.length / (real.max.z - real.min.z), mz = (real.max.z + real.min.z) / 2, mx = (real.max.x + real.min.x) / 2; for (let i = 0; i < P.length; i += 3) { P[i] = (P[i] - mx) * again; P[i + 1] = (P[i + 1] - real.min.y) * again; P[i + 2] = (P[i + 2] - mz) * again; }
+  for (const k of ['R', 'half', 'out', 'rim']) hub[k] *= again; hub.y = (hub.y - real.min.y) * again; for (const k of ['front', 'rear']) hub[k] = (hub[k] - mz) * again;
   const at = (i, k) => `${Math.round(P[i] * 500)},${Math.round(P[i + 1] * 500)},${Math.round(P[i + 2] * 500)},${k}`, touched = new Set(); for (let t = 0; t < T; t++) if (seen[t] + behind[t] > 2) for (let j = 0; j < 3; j++) touched.add(at(t * 9 + j * 3, K[t]));
-  const pos = [], att = [], index = [], known = new Map(); let kept = 0;
+  const pos = [], att = [], index = [], rims = [0, 1, 2, 3].map(() => []), stays = [0, 1, 2, 3].map(() => []), known = new Map(); let kept = 0;
   for (let t = 0; t < T; t++) {
+    if (W[t] === 9) continue; const into = W[t] ? W[t] < 5 ? rims[W[t] - 1] : stays[W[t] - 5] : index;
     if (seen[t] + behind[t] <= 2 && [0, 3, 6].filter((j) => touched.has(at(t * 9 + j, K[t]))).length < 2) continue; kept++;
     const o = t * 9, flip = behind[t] > seen[t], a = new V(P[o + 3] - P[o], P[o + 4] - P[o + 1], P[o + 5] - P[o + 2]).cross(new V(P[o + 6] - P[o], P[o + 7] - P[o + 1], P[o + 8] - P[o + 2])); if (flip) a.negate();
     for (const j of flip ? [0, 6, 3] : [0, 3, 6]) {
       const i = o + j, s = a.x * N[i] + a.y * N[i + 1] + a.z * N[i + 2] < 0 ? -1 : 1, e = [Math.round(P[i] * 1000), Math.round(P[i + 1] * 1000), Math.round(P[i + 2] * 1000), ...[0, 1, 2].map((q) => Math.round(N[i + q] * s * 24)), ...[0, 1, 2].map((q) => Math.round(C[i + q] * 31)), K[t]], key = e.join();
-      let v = known.get(key); if (v === undefined) { known.set(key, v = pos.length / 3); pos.push(e[0] / 1000, e[1] / 1000, e[2] / 1000); att.push(e[3] / 24, e[4] / 24, e[5] / 24, e[6] / 31, e[7] / 31, e[8] / 31, e[9]); } index.push(v);
+      let v = known.get(key); if (v === undefined) { known.set(key, v = pos.length / 3); pos.push(e[0] / 1000, e[1] / 1000, e[2] / 1000); att.push(e[3] / 24, e[4] / 24, e[5] / 24, e[6] / 31, e[7] / 31, e[8] / 31, e[9]); } into.push(v);
     }
   }
   const positions = Float32Array.from(pos), attributes = Float32Array.from(att), size = [2, 1, 0].map((k) => { let m = 0; for (let i = k; i < pos.length; i += 3) m = Math.max(m, Math.abs(pos[i])); return m; });
@@ -100,23 +109,26 @@ async function pack(car) { // runs in the page
 
   // Three levels of detail, and a dark floor so that nobody looks through the car.
   const [half, high, long] = [size[2], size[1], size[0]], levels = [];
-  for (const [triangles, flags, [positions, attributes, index]] of [[11000, ['Permissive'], fine], [2600, ['Prune', 'Permissive'], fine], [900, ['Permissive'], coarse]]) {
+  for (const [triangles, flags, [positions, attributes, index], spokes, seg, profile] of [[8200, ['Permissive'], fine, 900, 40, [[-1, -.75], [0, -.86], [.3, -1], [.72, -.97], [.94, -.84], [1, -.62], [1, .62], [.94, .84], [.72, .97], [.3, 1], [0, .86], [-1, .75]]], [2200, ['Prune', 'Permissive'], fine, 130, 18, [[0, -.8], [.5, -1], [1, -.75], [1, .75], [.5, 1], [0, .8]]], [850, ['Permissive'], coarse, 18, 9, [[1, -1], [1, 1], [0, 1]]]]) {
     const slim = (l, n) => [...S.simplifyWithAttributes(Uint32Array.from(l), positions, 3, attributes, 7, [.4, .4, .4, .5, .5, .5, .6], null, Math.min(l.length, n * 3), 1, flags)[0]], pane = (v) => attributes[v * 7 + 6] === 2;
     const panes = [], rest = []; for (let t = 0; t < index.length; t += 3) (pane(index[t]) ? panes : rest).push(index[t], index[t + 1], index[t + 2]);
     const forGlass = Math.min(panes.length / 3, Math.round(triangles * .18)), ix = [...slim(panes, forGlass), ...slim(rest, triangles - forGlass)]; // windows on their own, or they would be the first to go
-    const slot = new Map(), order = [], ind = []; for (const v of ix) { if (!slot.has(v)) { slot.set(v, order.length); order.push(v); } ind.push(slot.get(v)); }
-    const f = order.length, w = half * .74, l = long * .9, count = f + 4, X = new Int16Array(count * 3), Q = new Int8Array(count * 4), L = new Uint8Array(count * 4);
-    order.forEach((v, i) => { for (let k = 0; k < 3; k++) { X[i * 3 + k] = Math.round(positions[v * 3 + k] * 1000); Q[i * 4 + k] = Math.round(attributes[v * 7 + k] * 127); L[i * 4 + k] = Math.round(attributes[v * 7 + 3 + k] * 255); } L[i * 4 + 3] = attributes[v * 7 + 6]; });
-    [[-w, -l], [-w, l], [w, l], [w, -l]].forEach(([x, z], i) => { X.set([x * 1000, 230, z * 1000], (f + i) * 3); Q.set([0, 127, 0, 0], (f + i) * 4); L.set([8, 8, 9, 0], (f + i) * 4); }); ind.push(f, f + 1, f + 2, f, f + 2, f + 3);
-    levels.push({ count, triangles: ind.length / 3, X: [...X], Q: [...Q], L: [...L], I: ind });
+    // Corners in the order they are used. mark: 0 the body, 8 rolls with its wheel, 16 only steers with it; it is added to the finish.
+    const slot = new Map(), X = [], Q = [], L = [], ind = [], add = (list, [pos, att], mark) => { for (const v of list) { const key = `${mark}/${v}`; if (!slot.has(key)) { slot.set(key, X.length / 3); for (let k = 0; k < 3; k++) X.push(Math.round(pos[v * 3 + k] * 1000)); Q.push(...[0, 1, 2].map((k) => Math.round(att[v * 7 + k] * 127)), 0); L.push(...[0, 1, 2].map((k) => Math.round(att[v * 7 + 3 + k] * 255)), att[v * 7 + 6] + mark); } ind.push(slot.get(key)); } };
+    add(ix, [positions, attributes], 0); const thin = (l, n) => (l.length <= n * 3 ? l : [...S.simplifyWithAttributes(Uint32Array.from(l), fine[0], 3, fine[1], 7, [.15, .15, .15, .3, .3, .3, .3], null, n * 3, 1, ['Permissive', 'Prune'])[0]]);
+    for (const l of rims) add(thin(l, spokes), fine, 8); if (spokes > 100) for (const l of stays) add(thin(l, spokes >> 3), fine, 16);
+    for (const i of [0, 1, 2, 3]) { const s = i % 2 ? -1 : 1, g = round(hub, seg, profile.map(([u, v]) => [u, v * s])), a = g.translate(s * hub.out, hub.y, i < 2 ? hub.front : hub.rear).attributes, at = X.length / 3, p = a.position, m = a.normal; for (let k = 0; k < p.count; k++) { X.push(...[p.getX(k), p.getY(k), p.getZ(k)].map((v) => Math.round(v * 1000))); Q.push(...[m.getX(k), m.getY(k), m.getZ(k)].map((v) => Math.round(v * 127)), 0); L.push(34, 34, 36, 8); } for (const k of g.index.array) ind.push(at + k); }
+    const f = X.length / 3, w = half * .74, l = long * .9, count = f + 4;
+    [[-w, -l], [-w, l], [w, l], [w, -l]].forEach(([x, z]) => { X.push(Math.round(x * 1000), 230, Math.round(z * 1000)); Q.push(0, 127, 0, 0); L.push(8, 8, 9, 0); }); ind.push(f, f + 1, f + 2, f, f + 2, f + 3);
+    levels.push({ count, triangles: ind.length / 3, X, Q, L, I: ind });
   }
-  renderer.dispose(); renderer.forceContextLoss(); return { size: [half * 2, high, long * 2], plates, levels, from: T, kept };
+  renderer.dispose(); renderer.forceContextLoss(); return { size: [half * 2, high, long * 2], plates, levels, from: T, kept, wheels: { front: hub.front, rear: hub.rear, radius: hub.R, track: hub.out * 2, inside: hub.out - hub.half, outside: hub.out + hub.half, rim: hub.rim } };
 }
 const source = pack.toString(), done = []; let next = 0;
 await Promise.all(Array.from({ length: 3 }, async () => { while (next < list.length) { const i = next++, p = await browser.newPage(), t = Date.now(); p.on('pageerror', (e) => console.log(list[i].id, e.message)); await p.goto(`http://127.0.0.1:${server.address().port}/`); done[i] = await p.evaluate(`(${source})(${JSON.stringify(list[i])})`); await p.close(); const d = done[i]; console.log(list[i].id, d.from, 'triangles, seen', d.kept, '→', d.levels.map((l) => l.triangles).join(' '), 'size', d.size.map((v) => v.toFixed(2)).join(' '), 'plates', JSON.stringify(d.plates), Date.now() - t, 'ms'); } }));
 await browser.close(); server.close();
 
 const parts = []; let at = 0; const put = (a) => { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength), pad = (4 - b.length % 4) % 4, o = at; parts.push(b, Buffer.alloc(pad)); at += b.length + pad; return o; };
-const models = list.map(({ id, name, share, colours, author, from, licence }, i) => ({ id, name, share, colours, size: done[i].size.map((v) => Math.round(v * 100) / 100), plates: done[i].plates, author, from, licence, levels: done[i].levels.map((l) => [l.count, l.I.length, put(Int16Array.from(l.X)), put(Int8Array.from(l.Q)), put(Uint8Array.from(l.L)), put(Uint16Array.from(l.I))]) }));
+const models = list.map(({ id, name, share, colours, author, from, licence, drive }, i) => ({ id, name, share, colours, size: done[i].size.map((v) => Math.round(v * 100) / 100), plates: done[i].plates, author, from, licence, wheels: Object.fromEntries(Object.entries(done[i].wheels).map(([k, v]) => [k, Math.round(v * 1000) / 1000])), drive, levels: done[i].levels.map((l) => [l.count, l.I.length, put(Int16Array.from(l.X)), put(Int8Array.from(l.Q)), put(Uint8Array.from(l.L)), put(Uint16Array.from(l.I))]) }));
 const all = JSON.stringify(gzipSync(Buffer.concat(parts), { level: 9 }).toString('base64')); // zipped inside a json file, since shared pages do not serve .bin files
 if (!only) { writeFileSync(join(out, 'shapes.json'), all); writeFileSync(join(out, 'cars.json'), JSON.stringify({ models })); } console.log((all.length / 1e6).toFixed(2), 'MB');
