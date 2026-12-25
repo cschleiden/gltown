@@ -7,6 +7,7 @@ p.on('console', (m) => m.type() === 'error' && !/ERR_/.test(m.text()) && console
 p.on('pageerror', (e) => console.log('pageerror', e.stack));
 await p.route(/googleapis/, (r) => r.abort()); await p.addInitScript(() => { window.__still = true; });
 await p.goto(url); await p.waitForFunction(() => window.game, null, { timeout: 25000 });
+await p.evaluate(() => Promise.all(game.world.group.children.map((o) => o.userData.ready))); // the cars come a moment later
 for (const [n, c] of Object.entries(JSON.parse(views))) {
   await p.evaluate((c) => {
     const { me, camera: k } = game, still = { right: 0, up: 0, lookX: 0, lookY: 0, zoom: 0 };
