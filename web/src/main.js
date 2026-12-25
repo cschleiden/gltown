@@ -23,7 +23,7 @@ async function start() {
   scene.environmentIntensity = .88;
   const signs = new THREE.Scene(), picture = touch ? null : finish(renderer, scene, camera, signs), reflect = touch ? null : mirror(renderer, scene), paint = () => { reflect?.(ride.car ? ride : me); if (picture) { const train = world.trains.at; if (ride.car || !train) picture.follow(ride.car && ride.object, ride.half); else picture.follow(train.box, train.half); picture.draw(); } else renderer.render(scene, camera); };
   const world = new World(data, { small: touch, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), renderer }); scene.add(world.group);
-  const me = new Walker(world), map = new CityMap(world, $('mini'), $('big')), input = new Input($('view'), $('stick'), document.querySelectorAll('[data-do]')); const crowd = new Crowd(world, data.city.tiles, touch); scene.add(me.object, crowd.group); me.dress('Male_Adult_20'); const ride = new Driving(world, me, scene, $);
+  const me = new Walker(world), map = new CityMap(world, $, { jump: (p) => jump(p), close: () => show(false) }), input = new Input($('view'), $('stick'), document.querySelectorAll('[data-do]')); const crowd = new Crowd(world, data.city.tiles, touch); scene.add(me.object, crowd.group); me.dress('Male_Adult_20'); const ride = new Driving(world, me, scene, $);
   for (const p of world.places) { // signs over the landmarks
     const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 512; c.height = 96; g.font = '600 52px Barlow, sans-serif'; const w = Math.min(500, g.measureText(p.name).width + 44);
     g.fillStyle = '#7a3b22'; g.beginPath(); g.roundRect(256 - w / 2, 6, w, 80, 12); g.fill(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.name, 256, 48, 460);
@@ -35,18 +35,10 @@ async function start() {
     const s = world.spot(x, z); if (ride.car && s.w > 5) { s.x -= Math.cos(s.heading) * s.w / 4; s.z += Math.sin(s.heading) * s.w / 4; } const put = (heading) => { if (ride.car) ride.place(s.x, s.z, heading); else me.place(s.x, s.z, heading); }; put(s.heading); yaw = s.heading; tilt = own ? 0 : .16; jumpCamera = true;
     await world.arrive(s.x, s.z, reach); if (me.x === s.x && me.z === s.z) { put(me.heading); jumpCamera = true; }
   };
-  const show = (v) => { open = v; $('atlas').hidden = !v; if (v) { document.exitPointerLock?.(); map.drawBig(me); if (!touch) $('where').focus(); } else document.activeElement?.blur(); };
-  $('big').style.setProperty('--wide', (world.x1 - world.x0) / (world.z1 - world.z0));
-  $('mini').onclick = () => show(true); $('shut').onclick = () => show(false);
-  $('big').onclick = (e) => { const p = map.fromBig(e); go(p.x, p.z); show(false); };
+  const show = (v) => { open = v; $('atlas').hidden = !v; if (v) document.exitPointerLock?.(); else document.activeElement?.blur(); map.show(v, me); };
+  const jump = (p) => { go(p.x, p.z); if (p.face) yaw = me.heading = Math.atan2(p.x - me.x, p.z - me.z); show(false); }; // map.js
+  $('mini').onclick = () => show(true);
   if (!touch) $('view').addEventListener('click', () => { if (!document.pointerLockElement) $('view').requestPointerLock?.()?.catch?.(() => {}); });
-  $('streets').append(...[...world.names.keys(), ...world.places.map((p) => p.name)].sort((a, b) => a.localeCompare(b, 'de')).map((n) => new Option(n)));
-  $('find').onsubmit = (e) => {
-    e.preventDefault(); const q = $('where').value.trim().toLowerCase(); if (!q) return;
-    const all = [...world.names.keys()], place = world.places.find((p) => p.name.toLowerCase() === q) ?? world.places.find((p) => p.name.toLowerCase().includes(q)), n = all.find((s) => s.toLowerCase() === q) ?? (place ? null : all.find((s) => s.toLowerCase().includes(q)));
-    if (n) { const l = world.names.get(n), s = l[l.length >> 1]; go((s.ax + s.bx) / 2, (s.az + s.bz) / 2); } else if (place) { go(place.x, place.z); yaw = me.heading = Math.atan2(place.x - me.x, place.z - me.z); } else { $('none').hidden = false; return; }
-    $('none').hidden = true; $('where').value = ''; show(false);
-  };
 
   const target = new THREE.Vector3(), eye = new THREE.Vector3(), spot = new THREE.Vector3(), side = new THREE.Vector3(); let thinned = 1;
   function view(dt, i) {
@@ -75,20 +67,21 @@ async function start() {
     const s = Math.sin(yaw), c = Math.cos(yaw); let jump = i.jump;
     if (ride.car) { ride.step(dt, i); ride.settle(dt); } else for (left = Math.min(left + dt, .1); left >= STEP; left -= STEP) { me.step(STEP, { x: s * i.up - c * i.right, z: c * i.up + s * i.right, run: i.run, jump }); jump = false; }
     world.trains.step(dt, me, ride.car); if (!ride.car) { me.settle(dt); ride.search(dt); } if (!open) crowd.step(Math.min(dt, .1), ride.car ? ride : me); view(dt, i);
-    if ((hud += dt) > .1) { hud = 0; const near = world.street(me.x, me.z, 25, (q) => q.name)?.s.name; if (near && near !== named) $('street').textContent = named = near; $('street').hidden = !named; $('alt').textContent = `${Math.round(me.y + SEA)} m above sea level`; map.drawMini(me, yaw); }
+    if ((hud += dt) > .1) { const since = hud; hud = 0; const near = world.street(me.x, me.z, 25, (q) => q.name)?.s.name; if (near && near !== named) $('street').textContent = named = near; $('street').hidden = !named; $('alt').textContent = `${Math.round(me.y + SEA)} m above sea level`; map.guide(since, me, !!ride.car); map.drawMini(me, yaw, ride.car?.speed ?? me.pace); }
+    if (open) map.step(dt, me);
   }
-  function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); picture?.resize(); camera.aspect = w / h; camera.fov = w < h ? 74 : 62; camera.updateProjectionMatrix(); if (open) map.drawBig(me); }
+  function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); picture?.resize(); camera.aspect = w / h; camera.fov = w < h ? 74 : 62; camera.updateProjectionMatrix(); if (open) map.redraw(); }
   addEventListener('resize', resize); resize();
   $('note').textContent = 'Building the streets around you';
   const s = window.claude?.hot?.data; if (s?.x !== undefined) await go(s.x, s.z, 160); else { await go(-28, -30, 160); yaw = me.heading = 2.1; } world.drawn = true;
   window.claude?.hot?.snapshot?.(() => ({ x: me.x, z: me.z }));
   let then = performance.now(), roamed = 1;
   const frame = (now) => {
-    const dt = clamp((now - then) / 1000, .001, .1); then = now; if ((roamed += dt) > .25) { roamed = 0; const v = ride.car, s = v ? Math.min(4, 130 / (v.speed + 1)) : 0; world.roam(me.x + (v?.vx ?? 0) * s, me.z + (v?.vz ?? 0) * s); } world.build(5); tick(dt, input.read()); paint();
+    const dt = clamp((now - then) / 1000, .001, .1); then = now; if ((roamed += dt) > .25) { roamed = 0; const v = ride.car, s = v ? Math.min(4, 130 / (v.speed + 1)) : 0; world.roam(me.x + (v?.vx ?? 0) * s, me.z + (v?.vz ?? 0) * s); } world.build(5); tick(dt, input.read()); if (!open) paint(); // the map covers everything
     slow += (dt - slow) * .03; if (++seen % 90 === 0) { if (slow > 1 / 42 && ratio > .8) { ratio = Math.max(.75, ratio * .8); resize(); } $('fps').textContent = `${Math.round(1 / slow)} fps`; }
   };
-  window.game = { me, ride, world, camera, renderer, scene, tick, go, show, draw: () => { world.thin(camera.position); paint(); }, look: (y, t, z = 1, first = own) => { yaw = y; tilt = t; zoom = z; own = first; jumpCamera = true; } };
+  window.game = { map, me, ride, world, camera, renderer, scene, tick, go, show, draw: () => { world.thin(camera.position); paint(); }, look: (y, t, z = 1, first = own) => { yaw = y; tilt = t; zoom = z; own = first; jumpCamera = true; } };
   renderer.compile(scene, camera); if (!window.__still) { world.running = true; renderer.setAnimationLoop(frame); }
-  $('load').remove(); document.body.classList.add('ready');
+  $('load').remove(); document.body.classList.add('ready'); map.load();
 }
 start().catch((e) => { console.error(e); $('note').textContent = `The city could not be loaded (${e.message}). Reload the page to try again.`; });

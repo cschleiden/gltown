@@ -23,6 +23,7 @@ async function load(url, onBytes = () => {}) {
 }
 const bytesOf = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 const unzip = (text) => new Response(new Blob([bytesOf(text)]).stream().pipeThrough(new DecompressionStream('gzip'))), unpack = async (blob) => unzip(JSON.parse(await blob.text())).json(); // zipped inside a json file, since shared pages do not serve .bin files
+export const fetchPacked = async (url) => unpack(await load(url));
 const picture = (blob, how) => createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...how }), UP = { imageOrientation: 'flipY' };
 
 export async function loadCity(progress) {

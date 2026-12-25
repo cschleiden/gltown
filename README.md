@@ -7,7 +7,7 @@ Work happens in the repository (see the end); `/mnt/project-files/bgl-game/` is 
 
     pip install pyarrow shapely pyproj scipy pillow mapbox_earcut scikit-learn pmtiles rasterio
     mkdir -p DATA/overture DATA/aerial
-    python tools/fetch_overture.py theme=base/type=water DATA/overture/water.parquet   # also land, land_use, infra (type=infrastructure), buildings (theme=buildings/type=building), segments (theme=transportation/type=segment), places (theme=places/type=place), addresses (theme=addresses/type=address)
+    python tools/fetch_overture.py theme=base/type=water DATA/overture/water.parquet   # also divisions (theme=divisions/type=division), land, land_use, infra (type=infrastructure), buildings (theme=buildings/type=building), segments (theme=transportation/type=segment), places (theme=places/type=place), addresses (theme=addresses/type=address)
     python tools/fetch_terrain.py DATA/terrain-nrw
     bash tools/fetch_horizon.sh DATA/terrain-tiles
     python tools/fetch_canopy.py DATA/canopy.tif   # tree heights
@@ -37,6 +37,16 @@ The ground is the NRW 1 m survey, cut to a 5 m grid. `world/surfaces.py` cuts ev
 Tree species come from the map for the few trees it names; the others are drawn by chance from what usually grows in woods, streets, parks, gardens or by water.
 
 Made up, not mapped: façades, wall colours, roofs hidden under trees, most tree species, plot boundaries, hedges, fences, garden walls and beds, street lamps, road signs, power boxes, covers in the road, what stands in front of shops, and cars along the kerb.
+
+## The map
+
+`tools/build_map.py DATA web/data` writes `map.json` (about 1 MB, fetched after the first picture): outlines of woods, water, streets and houses, names, and the stretches between junctions for finding the way. A full `build_world.py` runs it at the end; alone it takes 15 seconds. It needs `DATA/overture/divisions.parquet` (`theme=divisions/type=division`) and takes landmarks and shops from the built tiles, so that the map names what stands in the street.
+
+- `web/src/paper.js` draws the map in squares, sharp at every zoom, for the large map and the small one. Colours are at its top.
+- `web/src/symbols.js`: the kinds of places, their symbols and from which zoom on they show.
+- `web/src/map.js`: zoom, drag, pinch, search, names, the card of a place, the small map, and the directions under it. `aim(place)` sets a destination, `guide()` follows it.
+- `web/src/route.js` finds the way: on foot over everything, by car over streets, along one-way streets the right way only. Bans on turning are not in it. Times are for the game's walking pace and assumed speeds by class of street.
+- `tests/map.mjs URL OUTDIR [touch]` uses all of it like a person would.
 
 ## Bridges and tunnels
 
@@ -115,7 +125,8 @@ Each piece changes its own files only:
 | `furniture` | `web/src/furniture.js`, `clutter.js`, `signs.js`, `tools/world/furniture.py`, `tools/markets.json` |
 | `aerial` | `tools/fetch_aerial.*`, `DATA/aerial/` (ground colours for `streets` to use) |
 | `facades` | `facades/*.json`, `web/src/photographed.js` |
-| `districts` | `web/src/world.js`, `tile.js`, `backdrop.js`, `map.js`, `towers.js`, `pylons.js`, `pools.js`, `kombibad.js`, `sites/`, `world/sites.py`, `tools/build_world.py`, `world/base.py`, `far.py`, `heights.py`, `relief.py`, `areas.json`, `tools/box.py`, `fetch_*` |
+| `map` | `web/src/map.js`, `paper.js`, `symbols.js`, `route.js`, `tools/build_map.py`, `tests/map.mjs`, the map's part of `index.html` |
+| `districts` | `web/src/world.js`, `tile.js`, `backdrop.js`, `towers.js`, `pylons.js`, `pools.js`, `kombibad.js`, `sites/`, `world/sites.py`, `tools/build_world.py`, `world/base.py`, `far.py`, `heights.py`, `relief.py`, `areas.json`, `tools/box.py`, `fetch_*` |
 | `main` | everything else: `main.js`, `pieces.js`, `materials/kit.js`, `textures.js`, `index.html`, `README.md`, merging, the preview |
 
 - Need a change in a shared file? Make it small, in a commit of its own, and say so when you hand over.
