@@ -7,7 +7,7 @@ from .buildings import solids
 WIDTH = dict(motorway=11, trunk=9, primary=8.5, secondary=7.5, tertiary=7, residential=5.5, unclassified=5.5, living_street=5,
              service=3.6, pedestrian=5, track=2.6, cycleway=2, footway=1.8, path=1.4, steps=2, bridleway=1.6, unknown=3)
 DRIVE = {"primary", "secondary", "tertiary", "residential", "unclassified", "living_street", "service", "pedestrian", "track"}
-roads, rails, road_shapes = [], [], []
+roads, rails, road_shapes, ways, tracks = [], [], [], [], []  # ways: (line, width, kind, has sidewalks)
 for r in layer("segments"):
     whole = lambda flags, what: any(what in (f["values"] or []) and not f["between"] for f in flags or [])
     if r["subtype"] == "road":
@@ -24,9 +24,10 @@ for r in layer("segments"):
         if l.geom_type != "LineString" or l.length < 1: continue
         l = l.simplify(.15)
         p = [round(v * 10) for c in l.coords for v in c]
-        if kind == 2: rails.append(p); continue
+        if kind == 2: rails.append(p); tracks.append(l); continue
         walk = 1 if r["class"] in ("primary", "secondary", "tertiary", "residential", "unclassified") else 0
-        roads.append([p, w, 2 if r["class"] in ("pedestrian", "living_street") else 3 if r["class"] == "steps" else kind, name_of(r) or "", walk])
+        look = 2 if r["class"] in ("pedestrian", "living_street") else 3 if r["class"] == "steps" else kind
+        roads.append([p, w, look, name_of(r) or "", walk]); ways.append((l, w, look, walk))
         road_shapes.append((l, w + 3 * walk, r["class"]))
 print("roads", len(roads), "rails", len(rails), "named streets", len({r[3] for r in roads if r[3]}))
 solid_tree = shapely.STRtree(solids)

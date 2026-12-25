@@ -46,9 +46,10 @@ export async function loadCity(progress) {
   const total = Number(await (await fetch('./data/size.json')).text()); let got = 0; // written by tools/build_world.py
   const bytes = (n) => { got += n; progress(Math.min(1, got / total)); };
   const json = async (n) => JSON.parse(await (await load(`./data/${n}.json`, bytes)).text());
+  const unpacked = async (n) => new Response(new Blob([Uint8Array.from(atob(await json(n)), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).json(); // zipped inside a json file, since shared pages do not serve .bin files
   const picture = async (name, url) => [name, await createImageBitmap(await load(url, bytes), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' })];
   const [terrain, horizon, buildings, roads, trees, places, areas, props, houses, facades, shops, roofs, ground, ...scans] = await Promise.all([
-    json('terrain'), json('horizon'), json('buildings'), json('roads'), json('trees'), json('places'), json('areas'), json('props'), json('houses'), json('facades'), json('shops'), json('roofs'),
+    json('terrain'), json('horizon'), json('buildings'), json('roads'), json('trees'), json('places'), unpacked('areas'), json('props'), json('houses'), json('facades'), json('shops'), json('roofs'),
     load('./data/ground.webp', bytes), picture('leaves', './trees/leaves.webp'), ...SURFACES.flatMap((n) => [n, `${n}-n`]).map((n) => picture(n, `./textures/${n}.webp`))]);
   const { cols, cm } = terrain; for (let i = 0; i < cm.length; i++) if (i % cols) cm[i] += cm[i - 1]; // stored as steps along each row
   const image = await createImageBitmap(ground);
@@ -62,8 +63,8 @@ export class World {
     this.t = data.terrain; this.image = data.image; this.roads = data.roads.roads;
     this.places = data.places.places; [this.x0, this.z0, this.x1, this.z1] = data.places.bounds;
     this.walls = new Hash(); this.streets = new Hash(); this.trunks = new Hash(); this.solids = new Hash(); this.mats = paint(anisotropy, data.scans);
-    ground(this, anisotropy); this.#horizon(data.horizon);
-    roads(this, data.roads); areas(this, data.areas);
+    ground(this, anisotropy, data.areas.cut); this.#horizon(data.horizon);
+    areas(this, data.areas); roads(this, data.roads);
     this.group.add(buildings(this, data.buildings, this.mats), houses(this, data.houses, this.mats, { ...photographed(data.facades), ...LOOKS }, data.roofs), shops(this, data.shops, this.mats), landmarks(this, this.mats), trees(this, data.trees, this.mats, small ? 5000 : 16000), cars(this, data.props.cars, small), furniture(this, data.props, this.mats));
     this.fading = []; this.group.traverse((o) => { if (o.userData.far < 9000) this.fading.push(o); });
   }
@@ -75,8 +76,11 @@ export class World {
   // Small things far away are not drawn. A group with userData.look(p) picks for itself what to draw from here.
   thin(p) { for (const o of this.group.children) o.userData.look?.(p); for (const o of this.fading) o.visible = o.boundingSphere.center.distanceTo(p) - o.boundingSphere.radius < o.userData.far; }
 
+  // Where things stand: the ground, or the carriageway, which lies lower (streets.js sets dip).
+  height(x, z) { return this.lie(x, z) + (this.dip?.(x, z) ?? 0); }
+
   // Same triangles as the drawn ground, so nothing floats or sinks.
-  height(x, z) {
+  lie(x, z) {
     const { x0, z0, step, cols, rows, cm } = this.t;
     const u = Math.min(cols - 1.001, Math.max(0, (x - x0) / step)), v = Math.min(rows - 1.001, Math.max(0, (z - z0) / step));
     const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * cols + i;
