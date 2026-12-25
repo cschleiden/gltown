@@ -5,17 +5,16 @@ import { skin } from './cars.js';
 
 const REACH = 1.6, UP = .1, clamp = THREE.MathUtils.clamp; // how near you must stand to a car; streets are drawn this much above world.height
 
-// The one mesh of a car, taken apart into its body and four wheels that turn.
+// The one mesh of a car, taken apart into its body, four wheels that turn, and the brakes beside them that only steer. tools/pack_cars.mjs has marked which is which.
 function assemble({ shape, colour, signs }, { wheels: w, size }, stop) {
-  const at = shape.attributes.position, ix = shape.index.array, sets = [[], [], [], [], []], R = w.radius * 1.06, tint = new Float32Array(at.count * 3); for (let i = 0; i < at.count; i++) colour.toArray(tint, i * 3); shape.setAttribute('color', new THREE.BufferAttribute(tint, 3));
-  const wheelOf = (i) => { const x = at.getX(i), y = at.getY(i), z = at.getZ(i), front = z > 0; return Math.abs(x) > w.inside - .1 && Math.abs(x) < w.outside + .03 && Math.hypot(y - w.radius, z - (front ? w.front : w.rear)) < R ? (front ? 1 : 3) + (x > 0 ? 0 : 1) : 0; }; // left, right, left, right
-  for (let t = 0; t < ix.length; t += 3) { const k = wheelOf(ix[t]); sets[k && k === wheelOf(ix[t + 1]) && k === wheelOf(ix[t + 2]) ? k : 0].push(ix[t], ix[t + 1], ix[t + 2]); }
+  const at = shape.attributes.position, look = shape.attributes.look, ix = shape.index.array, sets = Array.from({ length: 9 }, () => []), tint = new Float32Array(at.count * 3); for (let i = 0; i < at.count; i++) colour.toArray(tint, i * 3); shape.setAttribute('color', new THREE.BufferAttribute(tint, 3));
+  for (let t = 0; t < ix.length; t += 3) { const i = ix[t], mark = look.getW(i) >> 3; sets[mark ? mark * 4 - 3 + (at.getZ(i) > 0 ? 0 : 2) + (at.getX(i) > 0 ? 0 : 1) : 0].push(i, ix[t + 1], ix[t + 2]); } // wheels: left, right, left, right
   const material = skin(stop), group = new THREE.Group(), body = new THREE.Group(), part = (list, x = 0, y = 0, z = 0) => { const g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(shape.attributes)) g.setAttribute(n, a); g.setIndex(list); const m = new THREE.Mesh(g, material); m.position.set(-x, -y, -z); m.castShadow = m.receiveShadow = true; return m; };
   body.add(part(sets[0]), ...signs); group.add(body);
   const dark = new THREE.MeshStandardMaterial({ color: '#070808', roughness: 1 }), span = w.inside * 2 - .16; for (const z of [w.front, w.rear]) { const m = new THREE.Mesh(new THREE.BoxGeometry(span, w.radius * 1.5, w.radius * 2.1), dark); m.position.set(0, w.radius * 1.15, z); body.add(m); } // nobody looks through the wheel arches
-  const hubs = [0, 1, 2, 3].map((i) => { const x = (i % 2 ? -1 : 1) * w.track / 2, z = i < 2 ? w.front : w.rear, steer = new THREE.Group(), spin = new THREE.Group(); spin.add(part(sets[i + 1], x, w.radius, z)); steer.add(spin); steer.position.set(x, w.radius, z); steer.rotation.order = 'YXZ'; group.add(steer); return { steer, spin }; });
+  const hubs = [0, 1, 2, 3].map((i) => { const x = (i % 2 ? -1 : 1) * w.track / 2, z = i < 2 ? w.front : w.rear, steer = new THREE.Group(), spin = new THREE.Group(); spin.add(part(sets[i + 1], x, w.radius, z)); steer.add(spin); if (sets[i + 5].length) steer.add(part(sets[i + 5], x, w.radius, z)); steer.position.set(x, w.radius, z); steer.rotation.order = 'YXZ'; group.add(steer); return { steer, spin }; });
   // The driver looks out from just before the windscreen, so that the bonnet is in view.
-  const look = shape.attributes.look, eyeY = Math.min(size[1] * .83, 1.95); let glass = -9; for (let i = 0; i < at.count; i++) if (look.getW(i) === 2 && Math.abs(at.getX(i)) < size[0] * .3 && Math.abs(at.getY(i) - eyeY) < .12) glass = Math.max(glass, at.getZ(i));
+  const eyeY = Math.min(size[1] * .83, 1.95); let glass = -9; for (let i = 0; i < at.count; i++) if (look.getW(i) === 2 && Math.abs(at.getX(i)) < size[0] * .3 && Math.abs(at.getY(i) - eyeY) < .12) glass = Math.max(glass, at.getZ(i));
   return { group, body, hubs, material, dark, eye: new THREE.Vector3(.32, eyeY, (glass > -9 ? glass : size[2] * .1) + .2) };
 }
 
