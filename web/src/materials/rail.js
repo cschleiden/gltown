@@ -21,7 +21,8 @@ function stones() { // broken stone, seen from above: 2 m of it, its colour and 
 const timber = () => { const c = sheet(512, 256, '#5e5044'); for (let i = 0; i < 420; i++) { const y = rnd() * 256, x = rnd() * 512, l = between(40, 420); c.fillStyle = rnd() < .55 ? `rgba(24,18,14,${between(.08, .4)})` : `rgba(150,134,116,${between(.05, .24)})`; for (const o of [0, -512]) c.fillRect(x + o, y, l, between(.6, 2.6)); } for (let i = 0; i < 9; i++) { c.fillStyle = 'rgba(12,9,7,.8)'; const x = rnd() * 512, l = between(60, 240), y = rnd() * 256; for (const o of [0, -512]) c.fillRect(x + o, y, l, 2.4); } speckle(c, 22); return { map: c }; }; // tarred beech, split along the grain
 
 // lane: metres across and along the track, and how much it is used (track.js). Far away, where sleepers are no longer drawn, the ground takes on their colour.
-function trodden(material) {
+// ragged: the strip beside it, which ends where it likes.
+function trodden(material, ragged) {
   material.onBeforeCompile = (p) => {
     p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 lane; varying vec3 vLane;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLane = lane;');
     p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLane;').replace('#include <color_fragment>', `#include <color_fragment>
@@ -34,14 +35,14 @@ function trodden(material) {
         c = mix(c, c * vec3(.86, .66, .50), dust * (.45 + .55 * run.g) * (.55 + .45 * use)); // iron worn off brakes and rails
         c *= 1. - .62 * use * smoothstep(.62, .1, a) * smoothstep(.45, .75, run.r) * (.6 + .4 * fine.g); // oil and grease
         float soil = smoothstep(.34, .66, mid.r * .5 + fine.g * .3 + wide.b * .2 + gap * .22) * mix(.95, .16, use) + smoothstep(1.7, 2.8, a) * (.3 + .6 * fine.r);
-        if (a > 2.5 && (a - 2.4) / (abs(vLane.z - .5) < .1 ? 3.6 : 1.7) > .25 + mid.g * .6 + (fine.g - .5) * .9) discard; // the trodden strip beside the track ends where it likes
+        ${ragged ? '' : '//'}if (a > 2.5 && (a - 2.4) / (abs(vLane.z - .5) < .1 ? 3.6 : 1.7) > .25 + mid.g * .6 + (fine.g - .5) * .9) discard; // the trodden strip beside the track ends where it likes
         c = mix(c, vec3(.108, .090, .068) * (.55 + .9 * fine.b), clamp(soil, 0., 1.) * mix(.68, .92, smoothstep(2.3, 3., a)));
         float moss = smoothstep(.55, .75, mid.b * .6 + fine.r * .4) * (1. - use) * .7; c = mix(c, vec3(.075, .095, .032) * (.6 + .8 * fine.b), moss);
         float bar = smoothstep(.18, .10, abs(fract(vLane.y / .6 + .5) - .5) * .6), blur = smoothstep(90., 170., away), there = vLane.z > 1.5 ? 1. : smoothstep(78., 96., away);
         c = mix(c, mix(vec3(.10, .078, .06), vec3(.27, .25, .22), step(.7, use)), mix(bar, .42, blur) * there * step(a, 1.3) * .8);
         diffuseColor.rgb = c; }`);
   };
-  overgrown(material, .7); material.customProgramCacheKey = () => 'ballast'; return material;
+  overgrown(material, .7); material.customProgramCacheKey = () => `ballast${ragged ? 1 : 0}`; return material;
 }
 
 export function rail(anisotropy, scans) {
@@ -51,7 +52,7 @@ export function rail(anisotropy, scans) {
     railtop: std({}, { color: '#b5b1aa', roughness: .3, metalness: .85 }),
     sleeper: std(scan('plaster', .8), { ...tint, color: '#a5a29c', roughness: .95 }),
     timber: std(make(timber()), { ...tint, color: '#c9bcae' }),
-    ballast: trodden(std(heap, { color: '#c4bbb0' })),
+    ballast: trodden(std(heap, { color: '#c4bbb0' })), brim: trodden(std(heap, { color: '#c4bbb0' }), true),
     bed: overgrown(std(low, { color: new THREE.Color('#d2c6b4').multiplyScalar(1.15), side: THREE.DoubleSide }), .8), // the flat ground below a siding, seen where it crosses a street
     stones: std({}, { color: '#b9b1a6', flatShading: true }),
     growth: std({}, { ...tint, side: THREE.DoubleSide }),

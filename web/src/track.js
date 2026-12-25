@@ -49,26 +49,30 @@ class Heap { // the ballast: rows of corners along the track. lane: metres acros
 }
 
 export class Tracks {
-  constructor(world) { Object.assign(this, { world, heap: new Heap(), tops: new Shape(), sides: new Shape(), concrete: [], wooden: [], stones: [], plants: [[], [], []] }); }
+  constructor(world) { Object.assign(this, { world, heap: new Heap(), brim: [new Heap(), new Heap()], tops: new Shape(), sides: new Shape(), concrete: [], wooden: [], stones: [], plants: [[], [], []] }); }
 
   // points: { x, z, y (top of the rails), s (metres along the line), h (heading) }. flush: from where to where, in s, the track lies in a street. lie: how high the ground is, if known.
   // use: 1 where the S-Bahn runs, .5 in its yard, 0 on a siding, 2 beyond the city, where only the ballast and the rails are drawn. ends: whether the heap runs out at the first and the last point.
   add(points, { flush = [], lie, deep = .7, use = 1, ends = [false, false] }) {
-    const across = (p, o, y) => [p.x - Math.cos(p.h) * o, y, p.z + Math.sin(p.h) * o], open = (s) => { for (let i = 0; i < flush.length; i += 2) if (s > flush[i] && s < flush[i + 1]) return false; return true; }, { heap, tops, sides } = this, busy = Math.min(1, use);
+    const across = (p, o, y) => [p.x - Math.cos(p.h) * o, y, p.z + Math.sin(p.h) * o], open = (s) => { for (let i = 0; i < flush.length; i += 2) if (s > flush[i] && s < flush[i + 1]) return false; return true; }, { heap, brim, tops, sides } = this;
     const cut = [points[0]], sorted = [...flush].sort((a, b) => a - b); // points every few steps, and where a street begins and ends
-    for (let i = 1; i < points.length; i++) { const a = points[i - 1], b = points[i], n = use > 1 ? 1 : Math.max(1, Math.round((b.s - a.s) / 1.7)), at = [...Array.from({ length: n - 1 }, (_, k) => a.s + (b.s - a.s) * (k + 1) / n), ...sorted.filter((s) => s > a.s + .01 && s < b.s - .01)].sort((p, q) => p - q); for (const s of at) { const t = (s - a.s) / (b.s - a.s), l = (u, v) => u + (v - u) * t; cut.push({ x: l(a.x, b.x), z: l(a.z, b.z), y: l(a.y, b.y), h: l(a.h, b.h), s }); } cut.push(b); }
+    for (let i = 1; i < points.length; i++) { const a = points[i - 1], b = points[i], n = use > 1 ? 1 : Math.max(1, Math.round((b.s - a.s) / (use > .7 ? 1.7 : 2.2))), at = [...Array.from({ length: n - 1 }, (_, k) => a.s + (b.s - a.s) * (k + 1) / n), ...sorted.filter((s) => s > a.s + .01 && s < b.s - .01)].sort((p, q) => p - q); for (const s of at) { const t = (s - a.s) / (b.s - a.s), l = (u, v) => u + (v - u) * t; cut.push({ x: l(a.x, b.x), z: l(a.z, b.z), y: l(a.y, b.y), h: l(a.h, b.h), s }); } cut.push(b); }
     const wide = use === .5 ? 5.6 : 4.1, ridge = use > .7 ? .05 : .075, rows = cut.map((p, i) => { // how the ballast lies here: tamped between the sleepers' ends, heaped or sunk by a few centimetres, its foot ragged
       const gone = (ends[0] && !i) || (ends[1] && i === cut.length - 1) ? .3 : 0, top = p.y - BED - gone, ground = (f, most) => { const l = lie ? lie(f[0], f[2]) + (use === .5 ? .145 : .045) : -99; return Math.max(top - most, l > top - .06 ? Math.min(l, top + .3) : l); }, foot = (e) => { const q = across(p, 0, 0), wild = noise(q[0] / 1.9 + e * 17, q[2] / 1.9), o = e * (2.02 + deep * .5 + (wild - .4) * .55), f = across(p, o, 0); f[1] = ground(f, deep); return [...f, o]; };
       const lump = (o) => { const [x, , z] = across(p, o, 0); return (noise(x / 1.3, z / 1.3) * .6 + noise(x / 4.7 + 5, z / 4.7) * .6 - .36) * ridge - (Math.abs(o) > 1.5 ? .025 : o ? 0 : .02); }, beside = (e) => { const f = across(p, e * wide, 0); f[1] = ground(f, lie ? 9 : deep + 1) - gone; return [...f, e * wide]; }; // beside it a strip without grass, where people of the railway walk
-      return [beside(-1), foot(-1), ...PROFILE.map((o) => [...across(p, o, top + lump(o)), o]), foot(1), beside(1)];
+      const f = [foot(-1), foot(1)]; return [[f[0], ...PROFILE.map((o) => [...across(p, o, top + lump(o)), o]), f[1]], [beside(-1), f[0]], [f[1], beside(1)]];
     });
     let joined = false;
     for (let i = 1; i < cut.length; i++) {
-      const a = cut[i - 1], b = cut[i], free = open((a.s + b.s) / 2), ra = rust(a.x, a.z), rb = rust(b.x, b.z), four = (k = 1) => [ra, rb, rb, ra].map((c) => c.clone().multiplyScalar(k));
-      if (free) { if (!joined) heap.row(rows[i - 1], a.s, busy === use ? use : 2, false); heap.row(rows[i], b.s, busy === use ? use : 2, true); joined = true; } else {
+      const a = cut[i - 1], b = cut[i], free = open((a.s + b.s) / 2);
+      if (free) { [heap, ...brim].forEach((l, k) => { if (!joined) l.row(rows[i - 1][k], a.s, use, false); l.row(rows[i][k], b.s, use, true); }); joined = true; } else {
         joined = false; const boards = use > 0 ? [[-1.75, -HALF - .05], [-HALF + .09, HALF - .09], [HALF + .05, 1.75]] : [[-HALF + HEAD, -HALF + .085], [HALF - .085, HALF - HEAD]]; // rubber boards, or just the groove for the wheels
         for (const [u, v] of boards) sides.up(across(a, u, a.y - .004), across(b, u, b.y - .004), across(b, v, b.y - .004), across(a, v, a.y - .004), use > 0 ? '#4a4947' : '#2b2927');
       }
+    }
+    for (let i = 0, j; i < cut.length - 1; i = j) { // the rails, in pieces as long as they are straight
+      const a = cut[i], free = open((a.s + cut[i + 1].s) / 2); for (j = i + 1; j < cut.length - 1; j++) { const p = cut[j], q = cut[j + 1], t = (p.s - a.s) / (q.s - a.s); if (q.s - a.s > 6 || Math.abs(q.h - a.h) > .012 || Math.abs(a.y + (q.y - a.y) * t - p.y) > .006 || open((p.s + q.s) / 2) !== free) break; }
+      const b = cut[j], ra = rust(a.x, a.z), rb = rust(b.x, b.z), four = (k = 1) => [ra, rb, rb, ra].map((c) => c.clone().multiplyScalar(k));
       for (const o of [-HALF, HALF]) { // the wheels polish the inner part of the head; on a siding there is little left of that
         const e = Math.sign(o), bright = use > .7 ? .05 : use > 0 ? .026 : 0, inner = o - e * HEAD, seam = inner + e * (bright + .004), strip = (l, u, v, c) => l.up(across(a, u, a.y), across(b, u, b.y), across(b, v, b.y), across(a, v, a.y), c);
         if (bright) { strip(tops, inner, seam, '#ffffff'); strip(sides, seam, o + e * HEAD, four(.95)); } else strip(sides, inner, o + e * HEAD, four(1.25));
@@ -99,7 +103,7 @@ export class Tracks {
     for (const [l, geo] of [[this.concrete, g.clips], [this.wooden, g.plates]]) if (l.length) spread(group, this.world, l, [[geo, mats.railway, { shadow: false, far: 28 }]], lay, NEAR);
     if (this.stones.length) spread(group, this.world, this.stones, [[STONE, mats.stones, { shadow: false, far: 22, color: ([, , , , a, b]) => c.setRGB(1, .95 + b * .05, .86 + b * .14).multiplyScalar(.55 + a * .75) }]], (o, [x, z, y, size, a, b]) => { o.position.set(x, y, z); o.rotation.set(a * 6, b * 6, a * 9); o.scale.setScalar(size * 1.25); }, NEAR);
     this.plants.forEach((l, k) => { if (l.length) spread(group, this.world, l, [[g.plants[k], mats.growth, { shadow: false, far: k === 2 ? 110 : 55, color: ([, , , , a, b]) => (a > .8 ? c.setRGB(1.5, 1.15, .8) : c.setRGB(.8 + b * .4, .85 + a * .4, .8)) }]], (o, [x, z, y, size, a, b]) => { o.position.set(x, y, z); o.rotation.set(0, a * 6.28, 0); o.scale.set(size, size * (.7 + b * .6), size); }, k === 2 ? 110 : NEAR); });
-    if (this.heap.p.length) group.add(this.heap.mesh(mats.ballast));
-    if (this.tops.p.length) group.add(this.tops.mesh(mats.railtop)); if (this.sides.p.length) { const o = this.sides.mesh(mats.railway, true); o.castShadow = true; group.add(o); }
+    if (this.heap.p.length) { const o = this.heap.mesh(mats.ballast); o.renderOrder = -1; group.add(o); for (const l of this.brim) { const b = l.mesh(mats.brim); b.renderOrder = 1; group.add(b); } } // the ballast is drawn before all that lies below it, its ragged brim after
+    if (this.tops.p.length) group.add(this.tops.mesh(mats.railtop)); if (this.sides.p.length) { group.add(this.sides.mesh(mats.railway, true)); }
   }
 }

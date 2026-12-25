@@ -41,7 +41,7 @@ async function start() {
   $('mini').onclick = () => show(true);
   if (!touch) $('view').addEventListener('click', () => { if (!document.pointerLockElement) $('view').requestPointerLock?.()?.catch?.(() => {}); });
 
-  const target = new THREE.Vector3(), eye = new THREE.Vector3(), spot = new THREE.Vector3(), side = new THREE.Vector3(); let thinned = 1;
+  const target = new THREE.Vector3(), eye = new THREE.Vector3(), spot = new THREE.Vector3(), side = new THREE.Vector3(), last = new THREE.Vector3(), from = new THREE.Vector3(); let thinned = 1, glide = 0; // glide: on the way from one view to another, 1 at its start
   function view(dt, i) {
     const { car } = ride; if (car) yaw = ride.look(dt, i.lookX, own); else yaw += rail.turned - i.lookX * .0032; tilt = clamp(tilt + i.lookY * .0028, own ? -1.4 : -.6, 1.4); zoom = clamp(zoom * Math.exp(i.zoom * .001), .5, 6);
     const bob = own ? Math.abs(Math.cos(me.phase)) * .035 * Math.min(1, me.pace / 3) : 0; me.object.visible = !own && !car && !rail.on; if (car && own && ride.looked > 1.2 && car.speed > 1.5) tilt *= Math.exp(-dt * 2.5);
@@ -58,7 +58,7 @@ async function start() {
       spot.y = Math.min(Math.max(spot.y, world.surface(spot.x, spot.z, me.y) + .3), world.levels.ceiling(spot.x, spot.z, me.y) - .3); if (jumpCamera) eye.copy(spot); else eye.lerp(spot, 1 - Math.exp(-dt * 24)); camera.position.copy(eye);
       if (tilt < t) target.y += (t - tilt) * 4;
     }
-    jumpCamera = false; camera.lookAt(target); heaven.move(camera.position, me, yaw, dt);
+    jumpCamera = false; if (glide > 0) { glide = Math.max(0, glide - dt / .4); camera.position.lerp(from, glide * glide * (3 - 2 * glide)); } last.copy(camera.position); camera.lookAt(target); heaven.move(camera.position, me, yaw, dt);
     if ((thinned += dt) > .3) { thinned = 0; world.thin(camera.position); }
     for (const p of world.places) { const d = Math.hypot(p.x - eye.x, p.z - eye.z), s = Math.max(6, d * .16); p.sign.scale.set(s, s * .1875, 1); p.sign.material.opacity = clamp((500 - d) / 150, 0, .92) * clamp((d - 25) / 20, 0, 1); p.sign.visible = p.sign.material.opacity > 0; }
   }
@@ -70,10 +70,10 @@ async function start() {
     if (i.call && !ride.car) rail.call();
     if (i.enter && rail.on) { if (rail.leave()) { own = walked; yaw = me.heading; tilt = own ? 0 : .16; jumpCamera = true; } } else if (i.enter && !ride.car && rail.enter()) { walked = own; own = true; yaw = me.heading; tilt = 0; zoom = 1; jumpCamera = true; }
     else if (i.enter) { if (ride.car ? ride.leave() : ride.enter()) { tilt = own && ride.car ? 0 : .16; if (!ride.car) yaw = me.heading; jumpCamera = own || !ride.car; zoom = 1; } else if (ride.car?.speed > 1.5) ride.say('Stop first to get out'); }
-    const s = Math.sin(yaw), c = Math.cos(yaw); let jump = i.jump;
-    if (ride.car) { ride.step(dt, i); ride.settle(dt); } else if (rail.on) rail.step(dt, { x: s * i.up - c * i.right, z: c * i.up + s * i.right, run: i.run }); else for (left = Math.min(left + dt, .1); left >= STEP; left -= STEP) { me.step(STEP, { x: s * i.up - c * i.right, z: c * i.up + s * i.right, run: i.run, jump }); jump = false; }
+    const s = Math.sin(yaw), c = Math.cos(yaw); let jump = i.jump; const wish = { x: s * i.up - c * i.right, z: c * i.up + s * i.right, run: i.run }, change = () => { from.copy(last); glide = 1; jumpCamera = true; };
+    if (ride.car) { ride.step(dt, i); ride.settle(dt); } else if (rail.on) { if (rail.step(dt, wish)) { own = walked; if (!own) tilt = .16; change(); } } else if (rail.through(wish)) { walked = own; own = true; if (!walked) tilt = 0; change(); } else for (left = Math.min(left + dt, .1); left >= STEP; left -= STEP) { me.step(STEP, { ...wish, jump }); jump = false; }
     world.trains.inside = own; world.trains.step(dt, me, ride.car); rail.follow(); const edge = rail.border(); if (edge) { go(edge.x, edge.z).then(() => { yaw = me.heading; }); rail.say('This is the edge of the city. The train goes on to Köln without you.'); }
-    if (!ride.car) { if (!rail.on) { me.settle(dt); ride.search(dt); } else if (ride.near) { ride.near = null; ride.show(); } rail.search(dt); } if (!open) crowd.step(Math.min(dt, .1), ride.car ? ride : me); view(dt, i);
+    if (!ride.car) { if (!rail.on) { me.settle(dt); ride.search(dt); } else if (ride.near) { ride.near = null; ride.show(); } } rail.search(dt, !!ride.car); if (!open) crowd.step(Math.min(dt, .1), ride.car ? ride : me); view(dt, i);
     if ((hud += dt) > .1) { const since = hud; hud = 0; const near = world.street(me.x, me.z, 25, (q) => q.name)?.s.name; if (near && near !== named) $('street').textContent = named = near; $('street').hidden = !named; $('alt').textContent = `${Math.round(me.y + SEA)} m above sea level`; map.guide(since, me, !!ride.car); map.drawMini(me, yaw, ride.car?.speed ?? me.pace); }
     if (open) map.step(dt, me);
   }
