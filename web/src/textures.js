@@ -2,8 +2,15 @@
 import { noise, maker } from './materials/kit.js';
 import { buildings } from './materials/buildings.js';
 import { ground } from './materials/ground.js';
+import { weathered } from './materials/weather.js';
 import { plants } from './materials/plants.js';
 
 export const SURFACES = ['asphalt', 'setts', 'slabs', 'pavers', 'tiles', 'slates', 'plaster', 'brick', 'stone', 'gravel', 'bark', 'grass']; // scanned, from Poly Haven (tools/fetch_materials.py)
 
-export const paint = (anisotropy, scans) => ({ ...buildings(anisotropy, scans), ...ground(anisotropy, scans), ...plants(anisotropy, scans), noise: maker(anisotropy, scans, 4).make(noise()).map });
+const WEAR = { wall: ['oldhome', 'newhome', 'home', 'brickhome', 'brickwall', 'slatehome', 'slatewall', 'hall', 'church', 'plain', 'stone', 'band', 'render'], roof: ['tiles', 'slates', 'gravel'], asphalt: ['street', 'parking', 'lane'], paving: ['square', 'walk', 'zone', 'town', 'band_', 'kerb', 'gutter'], bare: ['grass'] };
+
+export const paint = (anisotropy, scans) => {
+  const all = ({ ...buildings(anisotropy, scans), ...ground(anisotropy, scans), ...plants(anisotropy, scans), noise: maker(anisotropy, scans, 4).make(noise()).map });
+  for (const [kind, names] of Object.entries(WEAR)) for (const n of names) weathered(all[n], kind);
+  return all;
+};
