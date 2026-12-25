@@ -13,7 +13,7 @@ for (const [n, c] of Object.entries(JSON.parse(views))) {
     await game.world.arrive(c[0], c[2], 320); // the tiles around, too
     const { me, camera: k } = game, still = { right: 0, up: 0, lookX: 0, lookY: 0, zoom: 0 };
     me.place(c[0], c[2], 0); for (let i = 0; i < 6; i++) game.tick(1 / 60, still); me.object.visible = false;
-    const on = (x, y, z) => [x, game.world.height(x, z) + y, z]; k.position.set(...on(c[0], c[1], c[2])); k.lookAt(...on(c[3], c[4], c[5])); k.updateMatrixWorld(); game.draw();
+    const on = (x, y, z) => [x, game.world.height(x, z) + y, z]; k.position.set(...on(c[0], c[1], c[2])); k.lookAt(...on(c[3], c[4], c[5])); k.updateMatrixWorld(); for (let i = 0; i < 3; i++) game.draw(); // water mirrors the frame before
   }, c);
   await p.screenshot({ path: `${out}/${n}.jpg`, type: 'jpeg', quality: 85, timeout: 60000 });
 }

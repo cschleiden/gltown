@@ -237,7 +237,7 @@ def prepare():
         for line in parts(r["g"]):
             if r["subtype"] == "road" and r["class"] in WIDTH:
                 look = 2 if r["class"] in ("pedestrian", "living_street") else 3 if r["class"] == "steps" else 0 if r["class"] in DRIVE else 1; walk = r["class"] in ("primary", "secondary", "tertiary", "residential", "unclassified")
-                segments.append((Way(line, 3 if r["subclass"] == "driveway" else wide.get(r["id"], WIDTH[r["class"]]), look, walk, base.name_of(r) or "", r["class"], (oneway(r), whole(r["road_flags"], "is_link"))), r["road_flags"]))
+                segments.append((Way(line, 3 if r["subclass"] == "driveway" else 3.6 if r["class"] == "service" and any(v in ("is_bridge", "is_tunnel") for f in r["road_flags"] or [] for v in f["values"] or []) else wide.get(r["id"], WIDTH[r["class"]]), look, walk, base.name_of(r) or "", r["class"], (oneway(r), whole(r["road_flags"], "is_link"))), r["road_flags"]))
             elif r["subtype"] == "rail" and not whole(r["rail_flags"], "is_abandoned"): segments.append((Way(line, 3, "rail", False, "", "rail", (r["id"],)), r["rail_flags"]))
     buildings, at, _ = base.SURVEY; survey = Survey([b for b in buildings if (b[1] or "").startswith("53001")]); SURVEYED[:] = survey.solids
     def through_a_house(line):

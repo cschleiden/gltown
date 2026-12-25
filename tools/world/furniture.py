@@ -19,6 +19,7 @@ from .props import parked
 from .levels import DRIVE
 from .roads import clear_of, streets, ways
 from .shops import KIND_NAMES, shops
+from .water import PARTS
 from .surfaces import SIDEWALK, carriageway, dropped
 from .trees import trees
 
@@ -340,7 +341,8 @@ for l, w, kind, side in ways:
         if t % 5 == 0 and (p := v.spot(rnd.choice((1, -1)), 0, off=1.1, r=.4)): items.append(("hatch", *p, turned(v.dz, -v.dx))); tell("covers in the sidewalk")
 
 own = lambda l: [q for q in l if base.X0 <= q[1] < base.X1 and base.Z0 <= q[2] < base.Z1]
-items, signs, names = own(items), own(signs), own(names); used = sorted({n[0] for n in names}); names = [(used.index(n[0]), *n[1:]) for n in names]; titles = [list(titles)[i] for i in used]
+out_there = shapely.union_all([road.buffer(-.05), *PARTS]); shapely.prepare(out_there); keep = lambda l: [q for q in l if q[0] in ("cover", "drain", "hatch") or not shapely.contains_xy(out_there, q[1], q[2])]  # what the map has beside a street or stream can end up in it
+items, signs, names = own(keep(items)), own(keep(signs)), own(names); used = sorted({n[0] for n in names}); names = [(used.index(n[0]), *n[1:]) for n in names]; titles = [list(titles)[i] for i in used]
 THINGS, PICTURES = sorted({i[0] for i in items}), sorted({s[0] for s in signs})
 flat = lambda l, kinds: [round(v * 100) if k else (kinds.index(v) if kinds else v) for q in l for k, v in enumerate(q)]
 print("furniture", len(items), "signs", len(signs), count)

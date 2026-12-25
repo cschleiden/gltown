@@ -26,14 +26,14 @@ function surface() {
       varying vec3 vFlow, vHere; uniform float now, seen; uniform sampler2D ripples; uniform highp sampler2D was; uniform mat4 wasFrom; vec3 swell; float shore;
       vec2 rip(vec2 q) { return texture2D(ripples, q).rg * 2. - 1.; }
       vec4 again(vec3 at, vec3 r) { // follows the mirrored ray through the last picture
-        float s = .25, last = 0., t = .25 + .2 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))); vec3 q; float a = 0.;
+        float D = length(at - cameraPosition), s = .1, last = 0., t = max(.4, .0018 * D * D / max(.3, cameraPosition.y - at.y)) + .2 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))); vec3 q; float a = 0.; // it begins far enough away to have left its own pixel, or water far off would mirror itself
         for (int i = 0; i < 26; i++) {
           vec4 h = wasFrom * vec4(at + r * t, 1.); if (h.w < .1) return vec4(0.); q = vec3(h.xy / h.w * .5 + .5, h.w); if (q.x < 0. || q.x > 1. || q.y > 1. || q.y < 0.) break;
           float d = textureLod(was, q.xy, 0.).a; if (d < h.w - .02 && d > h.w - s * 1.6 - .3) { a = 1.; break; }
           last = t; s = .22 + t * .2; t += s;
         }
         if (a > .5) for (int i = 0; i < 5; i++) { float m = (last + t) * .5; vec4 h = wasFrom * vec4(at + r * m, 1.); vec2 uv = h.xy / h.w * .5 + .5; if (textureLod(was, uv, 0.).a < h.w - .02) { t = m; q.xy = uv; } else last = m; }
-        else { vec4 h = wasFrom * vec4(at + r * 900., 1.); if (h.w < .1) return vec4(0.); q.xy = h.xy / h.w * .5 + .5; if (textureLod(was, clamp(q.xy, 0., 1.), 0.).a < 250.) return vec4(0.); a = 1.; } // nothing in the way: the sky
+        else { vec4 h = wasFrom * vec4(at + r * 900., 1.); if (h.w < .1) return vec4(0.); q.xy = h.xy / h.w * .5 + .5; a = 1.; } // nothing in the way: what lies in that direction, mostly the sky
         vec2 e = smoothstep(0., .07, q.xy) * smoothstep(0., .07, 1. - q.xy); return vec4(min(textureLod(was, clamp(q.xy, 0., 1.), 0.).rgb, 8.), a * e.x * e.y);
       }`)
       .replace('#include <map_fragment>', `if (vFlow.z < -.03) discard; vec3 look = normalize(vHere - cameraPosition); float far = length(vHere - cameraPosition), run = length(vFlow.xy); vec2 w = vHere.xz, s;
