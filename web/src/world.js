@@ -12,6 +12,7 @@ import { meadow } from './lawn.js';
 import { Trains } from './trains.js';
 import { daylight } from './daylight.js';
 import { Levels } from './levels.js';
+import { half, release } from './thrift.js';
 import { mesh, SEA } from './pieces.js';
 export { SEA };
 
@@ -30,8 +31,8 @@ const picture = (blob, how) => createImageBitmap(blob, { colorSpaceConversion: '
 export async function loadCity(progress) {
   const total = Number(await (await fetch('./data/size.json')).text()); let got = 0; // written by tools/build_world.py
   const bytes = (n) => { got += n; progress(Math.min(1, got / total)); };
-  const scan = async (name, url) => [name, await picture(await load(url, bytes), UP)];
-  const [city, sheet, sky, ...scans] = await Promise.all([load('./data/city.json', bytes).then(unpack), load('./data/city.webp', bytes).then((b) => picture(b)), scan('sky', './sky/sky.webp'), scan('leaves', './trees/leaves.webp'), ...SURFACES.flatMap((n) => (n === 'litter' ? [n] : [n, `${n}-n`])).map((n) => scan(n, `./textures/${n}.webp`))]);
+  const scan = async (name, url) => [name, await load(url, bytes).then(async (b) => picture(b, { ...UP, ...await half(b) }))];
+  const [city, sheet, sky, ...scans] = await Promise.all([load('./data/city.json', bytes).then(unpack), load('./data/city.webp', bytes).then(async (b) => picture(b, await half(b))), scan('sky', './sky/sky.webp'), scan('leaves', './trees/leaves.webp'), ...SURFACES.flatMap((n) => (n === 'litter' ? [n] : [n, `${n}-n`])).map((n) => scan(n, `./textures/${n}.webp`))]);
   return { city, sheet, sky: sky[1], scans: Object.fromEntries(scans), bytes };
 }
 
@@ -82,7 +83,7 @@ export class World {
       const [d, t] = this.#work.map((t) => [this.#distance(t.key, this.#at.x, this.#at.z), t]).reduce((a, b) => (b[0] < a[0] ? b : a)); // the nearest first
       if (d > this.REACH + 150) { this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); t.dispose(); continue; } // you have moved on
       if (!t.step()) continue;
-      this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); this.tiles.set(t.key, t); this.group.add(t.group);
+      this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); this.tiles.set(t.key, t); this.group.add(t.group); release(t.group);
       daylight(t.day, [t.x0, t.z0, t.x1, t.z1], (x, z) => t.lie(x, z), this.drawn ? this.renderer : null);
       this.backdrop.show(t.key, false); this.trees.userData.settle(t.key); this.#changed();
     }
