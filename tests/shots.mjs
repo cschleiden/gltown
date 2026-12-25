@@ -26,6 +26,7 @@ if (!phone) {
   await shot('paffrath', street('Paffrather Straße').replace('l.length>>1', '0') + 'run(60,{up:1})');
   await shot('hand', 'await g.go(-2800,190,320);g.look(3,.1,2,false)');
   await shot('clemens', 'await g.go(-2140,-900,320);g.look(4.4,.1,4,false)');
+  await shot('kombibad', 'await g.world.arrive(-3002,-866,320);g.me.place(-3002,-866,0);g.look(2.3,.08,4,false)');
   await shot('turm', 'await g.world.arrive(190,150,320);g.me.place(190,150,0);g.look(.95,-.15,1,true)');
 }
 await shot('map', 'g.show(true)');
