@@ -65,9 +65,12 @@ export class Levels { // all bridges and tunnels in the tiles that are loaded
       if (tunnel) {
         const tall = (x, z) => (level.open(x, z) ? Math.max(ground(x, z), lie(x, z)) + TOP + .06 : lie(x, z) + d.head);
         eachStep(d.rim, (ax, az, bx, bz, n) => {
-          const m = [(ax + bx) / 2 - n[0] * .05, (az + bz) / 2 - n[2] * .05], top = level.open(...m) ? (x, z) => Math.max(ground(x, z), lie(x, z)) + TOP + .06 : (x, z) => lie(x, z) + d.head, ya = top(ax, az), yb = top(bx, bz), into = [-n[0], 0, -n[2]], o = parts.dark;
+          const m = [(ax + bx) / 2 - n[0] * .05, (az + bz) / 2 - n[2] * .05], top = level.open(...m) ? (x, z) => Math.max(ground(x, z), lie(x, z)) + TOP + .06 : (x, z) => lie(x, z) + d.head + .03, ya = top(ax, az), yb = top(bx, bz), into = [-n[0], 0, -n[2]], o = parts.dark;
           wall(o, [ax, lie(ax, az) - .1, az, ya], [bx, lie(bx, bz) - .1, bz, yb], into, light);
           if (level.open(...m)) { const e = .3; quad(o, [ax, ya, az], [bx, yb, bz], [bx + n[0] * e, yb, bz + n[2] * e], [ax + n[0] * e, ya, az + n[2] * e], [0, 1, 0]); wall(o, [ax + n[0] * e, ya - .5, az + n[2] * e, ya], [bx + n[0] * e, yb - .5, bz + n[2] * e, yb], n); }
+          // Buried behind the wall, and over the edge of the ceiling: shadows are a little thinner than what casts them, so the sun came in along the joints.
+          const open = level.open(...m), at = (x, z, o, y) => [x + n[0] * o, y, z + n[2] * o], up = (x, z) => Math.min(open ? 1e9 : lie(x, z) + d.head + .25, Math.max(lie(x, z), ground(x + n[0] * .6, z + n[2] * .6) - .15)), ha = up(ax, az), hb = up(bx, bz);
+          for (const s of [1, -1]) { quad(o, at(ax, az, .6, lie(ax, az) - .8), at(bx, bz, .6, lie(bx, bz) - .8), at(bx, bz, .6, hb), at(ax, az, .6, ha), [n[0] * s, 0, n[2] * s]); if (!open && ha > lie(ax, az) + d.head + .05 && hb > lie(bx, bz) + d.head + .05) quad(o, at(ax, az, -1, ha), at(bx, bz, -1, hb), at(bx, bz, .6, hb), at(ax, az, .6, ha), [0, s, 0]); }
           const deep = ground(...m) - lie(...m); if (deep > .3) world.block([ax, az], [bx, bz], lie(...m) - 1, Math.min(deep, d.head) + lie(...m) + (deep > 1 && level.open(...m) ? 3 : 0), ground(...m));
         });
         sheets(d.roof, (x, z) => lie(x, z) + d.head, light);
