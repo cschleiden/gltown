@@ -1,5 +1,6 @@
 """The painted ground picture and the flat areas: grass, paving, parking, water."""
-import mapbox_earcut as earcut
+import gzip
+import json
 import math
 import numpy as np
 import shapely
@@ -7,9 +8,10 @@ import shapely.affinity
 from PIL import Image
 from PIL import ImageDraw
 from PIL import ImageFilter
-from .base import OUT, STEP, X0, X1, Z0, Z1, area, dump, layer
-from .roads import rails, road_shapes
+from .base import OUT, X0, X1, Z0, Z1, area, dump, layer
+from .roads import rails, road_shapes, tracks, ways
 from .buildings import solids
+from .surfaces import cut
 
 PX = 4096 / (X1 - X0)
 size = (4096, round((Z1 - Z0) * PX))
@@ -22,23 +24,6 @@ def fill(dr, g, color, s, back=None):
         dr.polygon(to(p.exterior.coords), fill=color)
         for i in p.interiors:
             if back is not None: dr.polygon(to(i.coords), fill=back)
-# Flat areas cut along the ground's own triangles, so that they lie on it without gaps.
-cells = [shapely.Polygon(t) for x in range(X0, X1, STEP) for z in range(Z0, Z1, STEP) for t in (((x, z), (x + STEP, z), (x, z + STEP)), ((x + STEP, z), (x + STEP, z + STEP), (x, z + STEP)))]
-tree_of_cells = shapely.STRtree(cells)
-def drape(shapes, less=None):
-    g = shapely.union_all(shapes).intersection(area).simplify(.25)
-    if less is not None: g = g.difference(less)
-    out = []
-    for poly in shapely.get_parts(g):
-        if poly.geom_type != "Polygon" or poly.area < 4: continue
-        hits = tree_of_cells.query(poly, predicate="intersects")
-        for piece in shapely.get_parts(shapely.intersection(np.array(cells, dtype=object)[hits], poly)):
-            if piece.geom_type != "Polygon" or piece.area < .05: continue
-            rings = [np.asarray(q.coords)[:-1] for q in (piece.exterior, *piece.interiors)]
-            v = np.concatenate(rings); i = earcut.triangulate_float64(v, np.cumsum([len(q) for q in rings]).astype(np.uint32))
-            if len(rings) == 1 and len(v) == 3: i = [0, 1, 2]
-            out += np.round(v[i] * 10).astype(int).ravel().tolist()
-    return out
 COLOR = dict(residential="#8d9a62", commercial="#a5a094", retail="#aba598", industrial="#a19b8d", works="#a19b8d", brownfield="#a08f6c",
              construction="#a8946e", railway="#8f877a", grass="#86a04e", meadow="#8ea250", pitch="#7ba04a", park="#83a04d", cemetery="#7f9a50",
              garden="#83a04d", playground="#b5a274", orchard="#7f9a4a", allotments="#8a9c5a", recreation_ground="#83a04d", pedestrian="#b0a595",
@@ -69,12 +54,11 @@ squares = [r["g"] for r in use if r["class"] in ("pedestrian", "plaza")]
 wet = [r["g"] for r in layer("water") if r["class"] != "sea" and "Polygon" in r["g"].geom_type]
 wet += [r["g"].buffer(1.3, cap_style="flat") for r in layer("water") if r["class"] == "stream" and "Line" in r["g"].geom_type and not r["is_intermittent"] and (r.get("level") or 0) >= 0]
 houses = shapely.union_all(solids)
-hard = shapely.union_all(lots + squares)
 town = shapely.unary_union([r["g"] for r in layer("segments") if r["class"] == "pedestrian"]).buffer(30).intersection(area)  # paved from wall to wall, courtyards too
 town = shapely.union_all([town, *[g.buffer(3) for g in squares if g.intersects(town)]]).buffer(4).buffer(-4)
-flats = dict(town=drape([town], shapely.union_all([hard, houses.buffer(-.5), *wet, *[r["g"] for r in use if r["class"] in GREEN]]).buffer(-.35)), grass=drape([r["g"] for r in use if r["class"] in GREEN], shapely.union_all([hard, houses, *wet])), parking=drape(lots, houses), square=drape(squares, houses), water=drape(wet, houses))
-print("flat areas, triangles:", {k: len(v) // 6 for k, v in flats.items()})
-dump("areas.json", flats)
+green = [r["g"] for r in use if r["class"] in GREEN]; walls = houses.buffer(-.5)  # paving reaches a little under the walls
+flats = cut(ways, dict(town=town.difference(shapely.union_all([walls, *green])), grass=shapely.union_all(green).difference(houses).simplify(.25), parking=shapely.union_all(lots).difference(houses), square=shapely.union_all(squares).difference(houses), water=shapely.union_all(wet).difference(houses)), walls, houses, tracks)
+(OUT / "areas.json").unlink(missing_ok=True); (OUT / "areas.bin").write_bytes(gzip.compress(json.dumps(flats, separators=(",", ":")).encode(), 9, mtime=0)); print("areas.bin", (OUT / "areas.bin").stat().st_size // 1024, "KB")
 shade = Image.new("L", size, 0); sd = ImageDraw.Draw(shade)
 for g in solids: fill(sd, g, 255, PX, 0)
 soft = np.asarray(shade.filter(ImageFilter.GaussianBlur(3.2))).astype(np.float32)[..., None] / 255  # daylight missing close to walls

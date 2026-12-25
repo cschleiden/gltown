@@ -1,0 +1,134 @@
+"""Everything flat, cut so that no two surfaces overlap: lowered carriageways, kerbs, dropped kerbs, sidewalks, paving, lawns.
+
+Each surface is cut along the ground's own triangles, or larger squares where it is even, so that it lies on them without gaps. The carriageways of streets with
+sidewalks lie lower than the ground, so the ground itself is cut open there. How high each surface lies, and the kerb stones
+and gutters along the edge of the carriageway, are in web/src/streets.js."""
+import mapbox_earcut as earcut
+import math
+import multiprocessing
+import numpy as np
+import shapely
+from .base import STEP, X0, X1, Z0, Z1, area
+from .terrain import H
+
+SIDEWALK, DROP = 2.0, 1.0  # metres: sidewalk with its kerb, how long a dropped kerb slopes
+REACH = 3.2  # what is left between sidewalk and wall is paved when it is narrower than this
+TILE = STEP * 12
+FLAT = .012  # where the ground is this close to a plane, one larger cell does instead of many triangles
+parts = lambda g, least=0: [p for p in shapely.get_parts(g) if p.geom_type == "Polygon" and p.area > least]
+union = lambda l: shapely.union_all(l) if len(l) else shapely.Polygon()
+lines = lambda g: [p for p in shapely.get_parts(shapely.line_merge(g) if g.geom_type == "MultiLineString" else g) if p.geom_type == "LineString" and p.length > 0]
+
+
+def carriageway(ways):
+    """All streets with sidewalks as one shape, with rounded corners where they meet."""
+    road = union([l.buffer(w / 2, quad_segs=6) for l, w, kind, side in ways if side])
+    corners = [p for p in parts(road.buffer(5, quad_segs=5).buffer(-5, quad_segs=8).difference(road)) if p.area < 14]  # a larger one is the strip between two lanes
+    road = union([road, *[p.buffer(.02) for p in corners]])
+    return shapely.make_valid(union([shapely.Polygon(p.exterior, [i for i in p.interiors if shapely.Polygon(i).area > 6]) for p in parts(road)]).simplify(.06))
+
+
+def dropped(ways, road):
+    """Where a driveway, a path or paving reaches the carriageway, the kerb goes down."""
+    edge = road.boundary; shapely.prepare(edge); near = road.buffer(DROP).difference(road); out = []
+    for l, w, kind, side in ways:
+        if side or kind == 3 or not edge.intersects(l): continue
+        for p in shapely.get_parts(l.intersection(edge)):
+            if p.geom_type == "Point": out.append(l.intersection(p.buffer(3)).buffer(w / 2 + (.3 if kind == 0 else .1), cap_style="flat"))
+    return union(out).intersection(near)
+
+
+def bands(ways):
+    """Red strips in the paving of the pedestrian streets, along both sides and across."""
+    out = []
+    for l, w, kind, side in ways:
+        if kind != 2: continue
+        out += [l.offset_curve(s * w / 2).buffer(.31, cap_style="flat") for s in (-1, 1)]
+        for t in np.arange(3, l.length, 7.5):
+            p, q = l.interpolate(max(0, t - .2)), l.interpolate(min(l.length, t + .2)); dx, dz = q.x - p.x, q.y - p.y; k = math.hypot(dx, dz) or 1
+            x, z, nx, nz = (p.x + q.x) / 2, (p.y + q.y) / 2, -dz / k * w / 2, dx / k * w / 2
+            out.append(shapely.LineString([(x - nx, z - nz), (x + nx, z + nz)]).buffer(.31, cap_style="flat"))
+    return union(out)
+
+
+class Pieces:
+    """Small polygons as short numbers: corners in centimetres, each as the step from the one before."""
+    def __init__(self): self.xz, self.n, self.triangles = [], [], 0
+    def add(self, poly):
+        poly = shapely.remove_repeated_points(poly, .006); rings = [np.asarray(q.coords)[:-1] for q in (poly.exterior, *poly.interiors)]; v = np.concatenate(rings)
+        if len(v) < 3 or len(rings[0]) < 3: return
+        self.xz.append(np.round(v * 100).astype(int)); e = np.roll(v, -1, 0) - v; f = np.roll(e, -1, 0); turn = e[:, 0] * f[:, 1] - e[:, 1] * f[:, 0]
+        if len(rings) == 1 and ((turn > -1e-9).all() or (turn < 1e-9).all()): self.n.append(len(v)); self.triangles += len(v) - 2; return  # convex: a fan does
+        i = earcut.triangulate_float64(v, np.cumsum([len(q) for q in rings]).astype(np.uint32)); self.n += [-len(v), len(i) // 3, *i.tolist()]; self.triangles += len(i) // 3
+    def done(self): return dict(n=self.n, d=np.diff(np.concatenate(self.xz), axis=0, prepend=0).ravel().tolist() if self.xz else [])
+
+
+def outline(road, drops):
+    """The edge of the carriageway, which is on its left, with a point wherever it crosses the ground's triangles, and which stretches are dropped."""
+    n, d, low = [], [], []; shapely.prepare(drops)
+    for poly in parts(shapely.orient_polygons(road)):
+        for ring in (poly.exterior, *poly.interiors):
+            pts = []
+            c = np.asarray(ring.coords)
+            for a, b in zip(c[:-1], c[1:]):
+                t = {0.}
+                for u, v in ((a[0], b[0]), (a[1], b[1]), (a[0] + a[1], b[0] + b[1])):
+                    if abs(v - u) > 1e-9: t |= {(k * STEP - u) / (v - u) for k in range(math.ceil(min(u, v) / STEP), math.floor(max(u, v) / STEP) + 1)}
+                t = sorted(q for q in t if 0 <= q < 1); t = [q for i, q in enumerate(t) if not i or (q - t[i - 1]) * math.dist(a, b) > .05]
+                pts += [(a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q) for q in t]
+            p = np.round(np.array([*pts, pts[0]]) * 100).astype(int); p = p[np.r_[True, (np.diff(p, axis=0) != 0).any(1)]]; m = (p[1:] + p[:-1]) / 200; o = np.diff(p, axis=0); k = np.hypot(*o.T)
+            n.append(len(p)); d.append(p); low.append(shapely.contains_xy(drops, m[:, 0] + o[:, 1] / k * .1, m[:, 1] - o[:, 0] / k * .1))
+    flip = np.flatnonzero(np.diff(np.concatenate(low).astype(int), prepend=0))
+    return dict(n=n, d=np.diff(np.concatenate(d), axis=0, prepend=0).ravel().tolist(), flip=np.diff(flip, prepend=0).tolist())
+
+
+def grid(i, j, n, i1, j1):
+    """Cells of a square of n steps, from the point (i, j) of the ground's grid, as large as the ground allows, with the ground's triangles that each covers."""
+    if i >= i1 or j >= j1: return
+    if i + n <= i1 and j + n <= j1:
+        h = H[j:j + n + 1, i:i + n + 1]; u = np.arange(n + 1) - n / 2; k = (u * u).sum() * (n + 1); flat = h.mean() + (h * u).sum() / k * u + ((h.T * u).sum() / k * u)[:, None]
+        x, z, s = X0 + i * STEP, Z0 + j * STEP, n * STEP; at = lambda a, b, c: ((j + b) * (H.shape[1] - 1) + i + a) * 2 + c
+        if abs(h - flat).max() < FLAT: yield shapely.box(x, z, x + s, z + s), [at(a, b, c) for a in range(n) for b in range(n) for c in (0, 1)]; return
+        if n == 1: yield shapely.Polygon(((x, z), (x + s, z), (x, z + s))), [at(0, 0, 0)]; yield shapely.Polygon(((x + s, z), (x + s, z + s), (x, z + s))), [at(0, 0, 1)]; return
+    m = n // 2 if n % 2 == 0 else 1
+    for b in range(0, n, m):
+        for a in range(0, n, m): yield from grid(i + a, j + b, m, i1, j1)
+
+
+def tile(t):
+    """One square of the city, everything in it cut along the ground's triangles."""
+    out = {k: Pieces() for k in NAMES}; i, j = int(boxes[t].bounds[0] - X0) // STEP, int(boxes[t].bounds[1] - Z0) // STEP
+    made = list(grid(i, j, TILE // STEP, H.shape[1] - 1, H.shape[0] - 1)); cells = np.array([c for c, _ in made], dtype=object); tree = shapely.STRtree(cells); above, gone, flank = shapely.Polygon(), [], []
+    for name, shape in order:
+        g = shape[t]
+        if g.is_empty: continue
+        for poly in parts(g if above.is_empty else g.difference(above), .3 if name in ("grass", "town", "walk", "parking") else .02):
+            for piece in parts(shapely.intersection(cells[tree.query(poly, predicate="intersects")], poly), .002): out[name].add(piece)
+        above = above.union(g)
+        if name == "street":  # the ground around the carriageways
+            hit = tree.query(g, predicate="intersects"); gone = [n for i in hit for n in made[i][1]]
+            for piece in parts(shapely.difference(cells[hit], g), .002): out["earth"].add(piece)
+    for line in lines(flanks[t]):
+        for piece in shapely.get_parts(shapely.intersection(cells[tree.query(line, predicate="intersects")], line)):
+            if piece.geom_type == "LineString": c = np.round(np.asarray(piece.coords) * 100).astype(int); flank += np.concatenate([c[:-1], c[1:]], 1).tolist()
+    return out, gone, flank
+
+
+def cut(ways, layers, walls, houses, rails):
+    """ways: (line, width, kind, has sidewalks). layers: name -> shape. Returns what areas.bin holds."""
+    global NAMES, order, boxes, flanks  # for the processes that cut the tiles
+    road = carriageway(ways); drops = dropped(ways, road); kind = lambda *k: union([l.buffer(w / 2, quad_segs=3) for l, w, k_, side in ways if k_ in k and not side])
+    walk = road.buffer(SIDEWALK, quad_segs=3).simplify(.1); lane, path = kind(0), kind(1).difference(layers["town"]); paved = union([walk, lane]); filled = union([paved, houses.intersection(paved.buffer(REACH))])
+    filled = union(parts(filled.buffer(REACH / 2, quad_segs=3).buffer(-REACH / 2 - .01, quad_segs=3).intersection(paved.buffer(REACH)).difference(union([walk, layers["grass"]])), .5))
+    filled = union([filled, *[h for p in parts(union([paved, filled, road, houses, path, layers["town"], layers["parking"]])) for r in p.interiors if (h := shapely.Polygon(r)).area < 30]]).difference(union([layers["grass"], layers["water"]]))  # and leftovers with paving all around
+    order = [("street", road), ("drop", drops), ("stair", kind(3)), ("bed", union([l.buffer(1.6) for l in rails])), ("band_", bands(ways)), ("zone", kind(2)), ("square", layers["square"]),
+             ("walk", union([walk, filled.difference(union([lane, path]))]).difference(walls)), ("lane", lane), ("path", path), *[(k, layers[k]) for k in ("parking", "water", "grass", "town")]]  # what comes first lies on top
+    boxes = np.array([shapely.box(x, z, x + TILE, z + TILE) for x in range(X0, X1, TILE) for z in range(Z0, Z1, TILE)], dtype=object); NAMES = [k for k, _ in order] + ["earth"]
+    order = [(k, shapely.intersection(shapely.intersection(g, area), boxes)) for k, g in order]; flanks = shapely.intersection(drops.boundary.difference(road.buffer(.02)), boxes)
+    with multiprocessing.get_context("fork").Pool() as pool: done = pool.map(tile, range(len(boxes)), 8)
+    out = {k: Pieces() for k in NAMES}
+    for o, _, _ in done:
+        for k, v in o.items(): out[k].xz += v.xz; out[k].n += v.n; out[k].triangles += v.triangles
+    flank = np.array([f for _, _, l in done for f in l] or [[0] * 4]).reshape(-1, 2); edge = outline(road.intersection(area), drops)
+    print("flat surfaces, triangles:", {k: v.triangles for k, v in out.items()}, "steps of kerb", sum(edge["n"]))
+    return dict(cut=np.diff(sorted({g for _, l, _ in done for g in l}), prepend=0).tolist(), edge=edge, flank=np.diff(flank, axis=0, prepend=0).ravel().tolist(), **{k: v.done() for k, v in out.items()})
