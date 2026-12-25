@@ -87,7 +87,7 @@ export class Levels { // all bridges and tunnels in the tiles that are loaded
         eachStep(d.rim, (ax, az, bx, bz, n, l, i, p) => {
           const o = parts.concrete, ya = lie(ax, az), yb = lie(bx, bz), x = (ax + bx) / 2, z = (az + bz) / 2, free = lie(x, z) - ground(x + n[0] * .3, z + n[2] * .3) > .3, h = TOP + (free ? .07 : -.005); // the face, and a low curb along the edge
           wall(o, [ax, under(ax, az), az, ya + h], [bx, under(bx, bz), bz, yb + h], n); if (!free) return; quad(o, [ax, ya + h, az], [ax - n[0] * .22, ya + h, az - n[2] * .22], [bx - n[0] * .22, yb + h, bz - n[2] * .22], [bx, yb + h, bz], [0, 1, 0]); wall(o, [bx - n[0] * .22, yb, bz - n[2] * .22, yb + h], [ax - n[0] * .22, ya, az - n[2] * .22, ya + h], [-n[0], 0, -n[2]]);
-          if (clear(x, z) < 1.95 && lie(x, z) - ground(x, z) > .5) world.block([ax, az], [bx, bz], ground(x, z) - 1, lie(x, z) + 3, lie(x, z) + .2);
+          if (clear(x, z) < 1.95 && lie(x, z) - ground(x, z) > .5) world.block([ax, az], [bx, bz], ground(x, z) - .1, lie(x, z) + 3, lie(x, z) + .2);
         });
         sheets(d.under, (x, z) => lie(x, z) - d.thick);
         for (const q of d.fence) this.#fence(parts, path(q), (x, z) => lie(x, z) + TOP + .07, block, world, -.11);
@@ -115,7 +115,7 @@ export class Levels { // all bridges and tunnels in the tiles that are loaded
       for (; due < l; due += .135) { const t = due / l, b = parts.bars, k = b.p.length / 3, r = .009, x = ax + (bx - ax) * t, z = az + (bz - az) * t, v = [-u[1], u[0]], low = y(t) + .1, high = y(t) + H - .04;
         for (const [f, s, m] of [[-1, 1, v], [1, -1, [-v[0], -v[1]]], [1, 1, u], [-1, -1, [-u[0], -u[1]]]]) { const c = m === v ? [[-1, 1], [1, 1]] : m === u ? [[1, 1], [1, -1]] : f > 0 ? [[1, -1], [-1, -1]] : [[-1, -1], [-1, 1]], g = b.p.length / 3; for (const [e, yy] of [[0, low], [1, low], [1, high], [0, high]]) b.p.push(x + (u[0] * c[e][0] + v[0] * c[e][1]) * r, yy, z + (u[1] * c[e][0] + v[1] * c[e][1]) * r), b.n.push(m[0], 0, m[1]); b.i.push(g, g + 1, g + 2, g, g + 2, g + 3); }
       } due -= l;
-      const h = foot((ax + bx) / 2, (az + bz) / 2); world.block([ax, az], [bx, bz], h - .9, h + 3, h + .2);
+      const h = foot((ax + bx) / 2, (az + bz) / 2); world.block([ax, az], [bx, bz], h, h + 3, h + .2);
     }
   }
 }

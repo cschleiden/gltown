@@ -5,7 +5,7 @@ import { Person } from './people.js';
 export class Walker {
   constructor(world) { this.world = world; this.x = this.z = this.heading = this.vy = this.pace = this.phase = 0; this.y = 0; this.air = false; this.object = this.#model(); }
 
-  place(x, z, heading) { Object.assign(this, { x, z, heading, vy: 0, pace: 0, air: false }); this.y = this.world.height(x, z, Infinity) + .1; }
+  place(x, z, heading, y = Infinity) { Object.assign(this, { x, z, heading, vy: 0, pace: 0, air: false }); this.y = this.world.height(x, z, y) + .1; }
 
   step(dt, { x = 0, z = 0, run = false, jump = false }) { // x, z: the wished direction in the world
     const m = Math.min(1, Math.hypot(x, z)), want = m * (run ? 6.5 : 2.1);

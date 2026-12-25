@@ -123,12 +123,15 @@ export class World {
     return best && best.d < reach ? best : null;
   }
 
+  // Whether something this tall, standing at height y, can touch a wall: walls of bridges and tunnels only count on their own level, houses not from within a tunnel (deep).
+  meets(w, y, tall, deep) { return w.foot === undefined ? !deep : y <= w.stop && y + tall >= w.foot; }
+
   // Pushes a round thing out of walls and trees. Returns the sum of the push, or null.
   push(p, r) {
     let hit = null; const deep = this.levels.under(p), y = p.y ?? this.height(p.x, p.z);
     const out = (nx, nz, by) => { p.x += nx * by; p.z += nz * by; hit ??= { nx: 0, nz: 0 }; hit.nx += nx; hit.nz += nz; };
     this.walls.near(p.x, p.z, r, (w) => {
-      if (w.foot === undefined ? deep : y > w.stop || y + 1.8 < w.foot) return;
+      if (!this.meets(w, y, 1.8, deep)) return;
       const dx = w.bx - w.ax, dz = w.bz - w.az, t = Math.min(1, Math.max(0, ((p.x - w.ax) * dx + (p.z - w.az) * dz) / (dx * dx + dz * dz || 1)));
       const ox = p.x - w.ax - dx * t, oz = p.z - w.az - dz * t, d = Math.hypot(ox, oz);
       if (d < r && d > 1e-6) out(ox / d, oz / d, r - d);

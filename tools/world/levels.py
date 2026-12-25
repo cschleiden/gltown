@@ -261,6 +261,16 @@ def reshape(step, ground):
                 there = np.array([np.median([ground(sides(line, [t], e * (h + o)))[0] for o in (2, 2.8, 3.6)]) for t, e in zip(s, k)]); y = np.interp(s, along(l.p), l.y); joint = s if l.own[0] < .5 else line.length - s; high = y + np.maximum(there - y, 0) * np.clip(joint / 15, 0, 1)
                 EDITS.update({(int(a), int(b)): (float(q), 1.) for a, b, q in zip(i, j, high)})
             continue
+        for l in ramps:  # where a street leaves the ground: the points around it as high as the street itself, or a car would jump
+            w = l.way; e = -1 if l.own[0] > l.own[-1] else 0; end = shapely.Point(w.line.coords[e])
+            if w.kind not in (0, 2) or w.w < 3.5: continue
+            on, y = [*l.p], [*(l.y - .5 * l.own)]; past = [0.] * len(on)
+            for o in (streets[i] for i in tree.query(end, predicate="dwithin", distance=.3)):
+                if o.line.length < 3: continue
+                s = np.arange(1, min(16, o.line.length), 1.); s = s if math.dist(o.line.coords[0], end.coords[0]) < .5 else o.line.length - s; q = sides(o.line, s, 0); on += [*q]; y += [*ground(q)]; past += [abs(v - s[0]) for v in s]
+            i, j = nodes(shapely.MultiPoint(on).buffer(w.half + 3.5)); c = np.c_[i, j] * step; k = np.hypot(c[:, None, 0] - np.array(on)[:, 0], c[:, None, 1] - np.array(on)[:, 1]).argmin(1); y = np.array(y)[k]; share = np.clip((15 - np.array(past)[k]) / 8, 0, 1) * (np.abs(y - ground(c)) < 1.5)
+            for a, b, q, f in zip(i, j, y, share):
+                if f > 0: EDITS.setdefault((int(a), int(b)), (float(q), float(f)))
         spare = shapely.union_all([flat(l.way.line, l.way.half + 2) for l in ramps]); below = [m for m in (streets[i].line.intersection(own) for i in tree.query(own, predicate="intersects")) if not m.is_empty and v.top(*m.centroid.coords[0])[0] - ground(m.centroid.coords)[0] > 3]
         if not below: continue
         centre = shapely.union_all(below); i, j = nodes(centre.buffer(40)); p = np.c_[i, j] * step; best, height = np.full(len(p), 1.), np.zeros(len(p)); tight = shapely.contains_xy(own.buffer(4), *p.T)  # the bank carries the bridge there
