@@ -29,8 +29,7 @@ To add an area:
 3. Run `build_world.py DATA web/data` (all of it: heights of houses that the survey lacks are learned from the whole city), then `tests/all.sh`.
 4. Highrises, churches and other landmarks: names in `LANDMARKS` in `world/buildings.py`, fronts in `facades/`.
 
-`tests/`: `npm i` there once, then `tests/all.sh PORT OUTDIR` runs everything side by side in about a minute. `walk` sends a walker through every tile and checks that walls hold, `return` that a place looks the same after its tiles were dropped and loaded again, `ground` that streets lie on the ground, `people` that nobody stands in a house, `holes.mjs` (not in all.sh) looks for holes in the façades of a street, `shots` saves views on a computer and a phone, `views.mjs` a picture from any point.
-`parked/` holds the drivable car, set aside for now.
+`tests/`: `npm i` there once, then `tests/all.sh PORT OUTDIR` runs everything side by side in about a minute. `walk` sends a walker through every tile and checks that walls hold, `return` that a place looks the same after its tiles were dropped and loaded again, `ground` that streets lie on the ground, `people` that nobody stands in a house, `holes.mjs` (not in all.sh) looks for holes in the façades of a street, `drive` measures how each car accelerates, brakes, corners, climbs and crashes, `driving` drives parked cars about the city, `shots` saves views on a computer and a phone, `views.mjs` a picture from any point.
 
 The ground is the NRW 1 m survey, cut to a 5 m grid. `world/surfaces.py` cuts everything flat into shapes that do not overlap: carriageways of streets with sidewalks lie 12 cm lower, with kerbs that go down at driveways and crossings. `world.height(x, z)` gives where things stand, `world.lie(x, z)` the bare ground. Sidewalk widths (2 m) are assumed, not mapped. `world/markings.py` paints the lines by the German rules: crossings, signals, one-way streets and parking places come from the map, arrows follow from the turns at a junction, priority from the class of the street. The map has no cycle lanes and no lane counts. Houses are the NRW LoD2 building model: surveyed walls and roofs. Tree places and heights come from the Meta/WRI canopy height map. The few buildings that only the map has get heights estimated from similar buildings nearby (0.9 m average error against buildings with a known height).
 
@@ -59,6 +58,11 @@ Made up, not mapped: façades, wall colours, roofs hidden under trees, most tree
 - Building periods: `tools/fetch_census.py` gets the 2022 census (100 m squares, share of houses by year built) for the whole city; `world/buildings.py` picks a period for each house and `AGES` in `web/src/houses.js` says what a period looks like.
 - Roof and ground colours come from the NRW aerial photos. `tools/fetch_aerial.js`, run in a browser with a German address, saves the photos as one file (kept as `DATA/aerial/photos.bin`); `python tools/fetch_aerial.py DATA/aerial/photos.bin DATA` takes sun, sky light and shade out of them (under a minute) and writes `DATA/aerial/roofs.json` (used by `build_world.py`), `ground.webp` (1 px per m, not used yet) and `green.png` (used for garages). Colours are real reflectance, so a scanned surface is divided by its own lightness where they are used.
 
+## Driving
+
+Every parked car can be driven. `web/src/vehicle.js` is how a car moves and draws nothing: engine with gears, four tyres with a limit to their grip, springs, brakes, slopes, knocks, 240 steps a second. `web/src/driving.js` is getting in and out, the car's drawing with its wheels, the camera and the dashboard. How each model drives (`drive`: weight, engine, gears, top speed, driven wheels) is in `tools/cars.json`; after a change there, or after `pack_cars.mjs`, run `node tools/find_wheels.mjs`, which also finds the wheels in the packed models. A car you leave stays where it is until the page is loaded again.
+The car asks `world.height(x, z, y)` for the ground; y is its own height, for places with one street above another. Walls lower than 25 cm above its wheels do not stop it.
+
 ## Working on several things at once
 
 The repository is `/mnt/project-files/bgl-game.git`. Raw data, not in the repository, is in `/mnt/project-files/data/city` (the files right in `data/` only cover the centre).
@@ -72,6 +76,7 @@ Each piece changes its own files only:
 |---|---|
 | `buildings` | `web/src/houses.js`, `extras.js` (dormers, chimneys, balconies), `buildings.js`, `shops.js`, `landmarks.js`, `materials/buildings.js`, `tools/world/buildings.py`, `shops.py` |
 | `cars` | `web/src/cars.js`, `web/cars/`, `tools/pack_cars.*`, `tools/world/props.py` |
+| `driving` | `web/src/vehicle.js`, `driving.js`, `tools/find_wheels.mjs`, `tests/drive.mjs`, `driving.mjs` |
 | `trees` | `web/src/trees.js`, `materials/plants.js`, `web/trees/`, `tools/world/trees.py`, `tools/fetch_canopy.py` |
 | `streets` | `web/src/streets.js`, `materials/ground.js`, `tools/world/terrain.py`, `roads.py`, `ground.py`, `surfaces.py`, `markings.py` |
 | `garages` | `tools/world/garages.py`, `web/src/garages.js` |

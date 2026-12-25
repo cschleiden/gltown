@@ -1,6 +1,7 @@
 // Parked cars: real models (web/cars/, made by tools/pack_cars.mjs), all drawn at once, with less detail the farther away they stand.
 import * as THREE from 'three';
 import { triples } from './pieces.js';
+import { Hash } from './tile.js';
 
 // Paint by how often new cars in Germany have it (KBA 2024: grey and silver 33 %, black 27 %, white 20 %, blue 9 %, green 3 %).
 const PAINT = [[9, '#8b9095'], [10, '#5b6064'], [6, '#3d4246'], [8, '#b4b8bb'], [27, '#0d0f11'], [20, '#e9ebea'], [5, '#1d3a63'], [4, '#3f6289'], [5, '#8c1a1c'], [3, '#38503f'], [3, '#a08f76']];
@@ -10,13 +11,14 @@ const FAR = [16, 55, 420]; // metres up to which each level of detail is used
 
 // What the finish number of a corner means: dull, paint, glass, metal, lamp. x is roughness, y is metalness.
 const FINISH = 'const vec2 FINISH[5] = vec2[5](vec2(.72, 0.), vec2(.24, .12), vec2(.05, .25), vec2(.32, .75), vec2(.12, .1));';
-function skin() {
-  const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
+export function skin(stop) { // stop: { value }, how bright the brake lights are, for a car of its own
+  const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: !!stop }); m.customProgramCacheKey = () => `car${!!stop}`;
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 look; flat varying int vFinish;')
       .replace('#include <color_vertex>', '#include <color_vertex>\nvFinish = int(look.a + .5); vec3 own = pow(look.rgb / 255., vec3(2.2)); vColor.rgb = vFinish == 1 ? vColor.rgb * own : own;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nflat varying int vFinish; ${FINISH}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = FINISH[vFinish].x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = FINISH[vFinish].y;');
+    if (stop) { s.uniforms.stop = stop; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBack;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBack = step(position.z, -1.);'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float stop; varying float vBack;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vFinish == 4 && vColor.r > vColor.g * 2.2) totalEmissiveRadiance += vec3(3.2, .12, .06) * stop * vBack;'); }
   };
   return m;
 }
@@ -53,44 +55,57 @@ async function build(few) {
   const get = async (f) => { const r = await fetch(`./cars/${f}`); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r; };
   const [{ models }, data] = await Promise.all([get('cars.json').then((r) => r.json()), get('shapes.json').then((r) => r.json()).then((s) => new Response(new Blob([Uint8Array.from(atob(s), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())]);
   const all = models.flatMap((m) => m.levels), fleet = new Fleet(MOST, [], all.reduce((s, l) => s + l[0], 0), all.reduce((s, l) => s + l[1], 0), few ? .5 : 1);
-  for (const m of models) fleet.levels.push(m.levels.map(([n, count, p, q, l, ix]) => {
+  const shape = ([n, count, p, q, l, ix]) => {
     const g = new THREE.BufferGeometry(), at = new Float32Array(n * 3), mm = new Int16Array(data, p, n * 3), nor = new Int8Array(n * 3), turn = new Int8Array(data, q, n * 4); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { at[i * 3 + k] = mm[i * 3 + k] / 1000; nor[i * 3 + k] = turn[i * 4 + k]; }
     g.setAttribute('position', new THREE.BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true)); g.setAttribute('look', new THREE.BufferAttribute(new Uint8Array(data, l, n * 4), 4)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(data, ix, count), 1));
-    return fleet.addGeometry(g);
-  }));
+    return g;
+  };
+  for (const m of models) fleet.levels.push(m.levels.map((l) => fleet.addGeometry(shape(l))));
   const plate = new THREE.PlaneGeometry(.52, .112), signs = new THREE.InstancedMesh(plate, plates(), MOST * 2), cell = new Float32Array(MOST * 4); signs.count = 0;
   plate.setAttribute('cell', new THREE.InstancedBufferAttribute(cell, 2)); signs.receiveShadow = true; signs.frustumCulled = false;
-  return { models, fleet, signs, cell };
+  return { models, fleet, signs, cell, shape };
 }
 
 // All cars that stand in the tiles around the player. The models are loaded once; tiles add their cars and take them away again.
 const MOST = 3000;
 export function fleet(few) {
-  const group = new THREE.Group(), waiting = new Map(), standing = new Map(); let made = null;
+  const group = new THREE.Group(), standing = new Map(); let made = null;
   const o = new THREE.Object3D(), tone = new THREE.Color(), local = new THREE.Matrix4(), turn = new THREE.Matrix4(), nowhere = new THREE.Matrix4().makeScale(0, 0, 0);
-  const stand = (tile, [x, z, a, , l]) => { const s = Math.sin(a), k = Math.cos(a), r = l * .3, f = tile.height(x + s * r, z + k * r), b = tile.height(x - s * r, z - k * r); o.position.set(x, (f + b) / 2 + .1, z); o.rotation.set(-Math.atan((f - b) / r / 2), a, 0, 'YXZ'); o.updateMatrix(); };
-  const park = (tile, places) => {
-    const { models, fleet, signs, cell } = made, ids = []; standing.set(tile, ids);
-    for (const p of places) {
-      if (fleet.places.size >= MOST) break; const m = models[p[3]], own = Math.round(p[0] * 7 + p[1] * 13), k = Math.floor(chance(own, 9) * ROWS * COLS); stand(tile, p); const i = fleet.addInstance(fleet.levels[p[3]][2]); ids.push(i); fleet.places.set(i, [p[0], p[1], p[3]]);
-      fleet.setMatrixAt(i, o.matrix); fleet.setColorAt(i, tone.set(m.colours ? m.colours[Math.floor(chance(own, 1) * m.colours.length)] : paintOf(own))); signs.count = Math.max(signs.count, i * 2 + 2);
-      m.plates.forEach(([h, z, lean], e) => { local.makeRotationY(e ? Math.PI : 0).multiply(turn.makeRotationX(-lean)).setPosition(0, h, z); signs.setMatrixAt(i * 2 + e, local.premultiply(o.matrix)); cell.set([k % COLS, ROWS - 1 - Math.floor(k / COLS)], (i * 2 + e) * 2); });
-      for (let e = m.plates.length; e < 2; e++) signs.setMatrixAt(i * 2 + e, nowhere);
-    }
-    fleet.changed(); signs.instanceMatrix.needsUpdate = signs.geometry.attributes.cell.needsUpdate = true;
+  const stand = (ground, { x, z, heading, l }) => { const s = Math.sin(heading), k = Math.cos(heading), r = l * .3, f = ground.height(x + s * r, z + k * r), b = ground.height(x - s * r, z - k * r); o.position.set(x, (f + b) / 2 + .1, z); o.rotation.set(-Math.atan((f - b) / r / 2), heading, 0, 'YXZ'); o.updateMatrix(); };
+  const walls = new Hash(), solids = new Hash(), taken = new Set(); // outlines of the parked cars; cars that somebody drove away do not come back with their tile
+  const outline = (c, floor) => { const s = Math.sin(c.heading), k = Math.cos(c.heading), q = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([f, e]) => [c.x + s * f * c.l / 2 + k * e * c.w * .45, c.z + k * f * c.l / 2 - s * e * c.w * .45]); c.walls = q.map((a, i) => { const b = q[(i + 1) % 4]; return { ax: a[0], az: a[1], bx: b[0], bz: b[1], top: floor + c.h }; }); c.rings = [q]; edit(c, 'add'); };
+  const edit = (c, how) => { const q = c.rings[0], xs = q.map((p) => p[0]), zs = q.map((p) => p[1]); for (const w of c.walls) walls[how](w.ax, w.az, w.bx, w.bz, w); solids[how](Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), c.rings); };
+  const looks = (c) => { const m = made.models[c.model]; return tone.set(m.colours ? m.colours[Math.floor(chance(c.own, 1) * m.colours.length)] : paintOf(c.own)); };
+  const plate = ([h, z, lean], e, to) => to.makeRotationY(e ? Math.PI : 0).multiply(turn.makeRotationX(-lean)).setPosition(0, h, z), number = (c) => { const k = Math.floor(chance(c.own, 9) * ROWS * COLS); return [k % COLS, ROWS - 1 - Math.floor(k / COLS)]; };
+  const park = (c, ground) => { // draws one parked car
+    const { models, fleet, signs, cell } = made; if (fleet.places.size >= MOST) return; if (c.pose) o.matrix.copy(c.pose); else stand(ground, c); const i = c.i = fleet.addInstance(fleet.levels[c.model][2]), { plates } = models[c.model];
+    fleet.places.set(i, [c.x, c.z, c.model]); fleet.setMatrixAt(i, o.matrix); fleet.setColorAt(i, looks(c)); signs.count = Math.max(signs.count, i * 2 + 2);
+    for (const e of [0, 1]) { signs.setMatrixAt(i * 2 + e, plates[e] ? plate(plates[e], e, local).premultiply(o.matrix) : nowhere); cell.set(number(c), (i * 2 + e) * 2); }
   };
-  group.userData.ready = build(few).then((m) => { made = m; group.add(m.fleet, m.signs); for (const [t, l] of waiting) park(t, l); waiting.clear(); }).catch((e) => console.error('cars', e));
+  const drawn = () => { made.fleet.changed(); made.signs.instanceMatrix.needsUpdate = made.signs.geometry.attributes.cell.needsUpdate = true; };
+  const clear = (c) => { if (c.i === undefined) return; const { fleet, signs } = made; fleet.deleteInstance(c.i); fleet.places.delete(c.i); signs.setMatrixAt(c.i * 2, nowhere); signs.setMatrixAt(c.i * 2 + 1, nowhere); c.i = undefined; };
+  group.userData.ready = build(few).then((m) => { made = m; group.add(m.fleet, m.signs); for (const [t, l] of standing) for (const c of l) park(c, t); drawn(); }).catch((e) => console.error('cars', e));
   return {
-    group,
+    group, walls, solids,
     add(tile, list) { // list: x, z, heading, model, length, width, height of each car, from tools/world/props.py
-      const places = triples(list, 7);
-      for (const [x, z, a, , l, w, h] of places) { const s = Math.sin(a), k = Math.cos(a), q = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([f, c]) => [x + s * f * l / 2 + k * c * w * .45, z + k * f * l / 2 - s * c * w * .45]); q.forEach((e, i) => tile.wall(e, q[(i + 1) % 4], tile.height(x, z) + h)); tile.solid([q]); }
-      if (made) park(tile, places); else waiting.set(tile, places);
+      const all = triples(list, 7).map(([x, z, heading, model, l, w, h]) => ({ name: `${x},${z}`, own: Math.round(x * 7 + z * 13), x, z, heading, model, l, w, h, tile })).filter((c) => !taken.has(c.name)); standing.set(tile, new Set(all));
+      for (const c of all) { outline(c, tile.height(c.x, c.z)); if (made) park(c, tile); } if (made) drawn();
     },
-    remove(tile) {
-      waiting.delete(tile); if (!made) return; const { fleet, signs } = made;
-      for (const i of standing.get(tile) ?? []) { fleet.deleteInstance(i); fleet.places.delete(i); signs.setMatrixAt(i * 2, nowhere); signs.setMatrixAt(i * 2 + 1, nowhere); }
-      standing.delete(tile); fleet.changed(); signs.instanceMatrix.needsUpdate = true;
+    remove(tile) { for (const c of standing.get(tile) ?? []) { edit(c, 'drop'); if (made) clear(c); } standing.delete(tile); if (made) drawn(); },
+
+    // For driving. The parked car whose side is nearest, within reach.
+    near(x, z, reach) {
+      let best = null, d = reach; if (made) for (const l of standing.values()) for (const c of l) { const dx = x - c.x, dz = z - c.z; if (Math.abs(dx) > 5 + reach || Math.abs(dz) > 5 + reach || c.i === undefined) continue; const s = Math.sin(c.heading), k = Math.cos(c.heading), e = Math.hypot(Math.max(0, Math.abs(dx * s + dz * k) - c.l / 2), Math.max(0, Math.abs(dx * k - dz * s) - c.w / 2)); if (e < d) { d = e; best = c; } }
+      return best;
+    },
+    model: (c) => made.models[c.model],
+    take(c) { // out of the parked ones; returns what is needed to draw it by itself
+      edit(c, 'drop'); clear(c); drawn(); standing.get(c.tile).delete(c); taken.add(c.name);
+      const m = made.models[c.model], sign = new THREE.PlaneGeometry(.52, .112), cells = new Float32Array(8); for (let i = 0; i < 4; i++) cells.set(number(c), i * 2); sign.setAttribute('cell', new THREE.BufferAttribute(cells, 2));
+      return { shape: made.shape(m.levels[0]), colour: looks(c).clone(), signs: m.plates.map((p, e) => { const s = new THREE.Mesh(sign, made.signs.material); plate(p, e, s.matrix); s.matrixAutoUpdate = false; s.receiveShadow = true; return s; }) };
+    },
+    put(c, { x, z, y, heading, pose }) { // back among the parked ones, where it was left; it belongs to no tile any more
+      Object.assign(c, { x, z, heading, pose, tile: 'left' }); (standing.get('left') ?? standing.set('left', new Set()).get('left')).add(c); outline(c, y); park(c); drawn();
     },
   };
 }

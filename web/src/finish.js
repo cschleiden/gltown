@@ -40,8 +40,8 @@ export function finish(renderer, scene, camera, signs) { // signs: drawn last, o
     }` });
   // Every frame looks at the city from a hair's breadth beside the last one, and is blended with what the frames before showed at the same place.
   // That takes the flicker out of leaves, tiles and distant windows. What the frames before got wrong is held to the colours around the pixel now.
-  const past = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })), then = { was: { value: null }, wasFrom: { value: new THREE.Matrix4() }, toWorld: { value: new THREE.Matrix4() }, keep: { value: 0 }, dot_: { value: new THREE.Vector2() }, off: { value: new THREE.Vector2() } };
-  const blend = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...shared, ...then, now: { value: mixed.texture } }, vertexShader, fragmentShader: `varying vec2 vUv; uniform sampler2D now, was; uniform mat4 wasFrom, toWorld; uniform float keep; uniform vec2 dot_, off; ${depthTools}
+  const past = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })), then = { was: { value: null }, wasFrom: { value: new THREE.Matrix4() }, toWorld: { value: new THREE.Matrix4() }, keep: { value: 0 }, dot_: { value: new THREE.Vector2() }, off: { value: new THREE.Vector2() }, carIn: { value: new THREE.Matrix4() }, carMove: { value: new THREE.Matrix4() }, carHalf: { value: new THREE.Vector3() } }; // carHalf: half the size of the car you drive, or 0
+  const blend = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...shared, ...then, now: { value: mixed.texture } }, vertexShader, fragmentShader: `varying vec2 vUv; uniform sampler2D now, was; uniform mat4 wasFrom, toWorld; uniform float keep; uniform vec2 dot_, off; uniform mat4 carIn, carMove; uniform vec3 carHalf; ${depthTools}
     vec3 soft(vec3 c){ return c / (1. + max(c.r, max(c.g, c.b))); } vec3 hard(vec3 c){ return c / max(1. - max(c.r, max(c.g, c.b)), .012); } // bright pixels must not outweigh the others
     vec3 old(vec2 uv){ // a sharp look-up between four pixels, or the picture would blur while you walk
       vec2 p = uv / dot_, m = floor(p - .5) + .5, f = p - m, a = f * (-.5 + f * (1. - .5 * f)), b = 1. + f * f * (-2.5 + 1.5 * f), c = f * (.5 + f * (2. - 1.5 * f)), d = f * f * (-.5 + .5 * f), bc = b + c, t0 = (m - 1.) * dot_, t3 = (m + 2.) * dot_, t = (m + c / bc) * dot_;
@@ -51,7 +51,8 @@ export function finish(renderer, scene, camera, signs) { // signs: drawn last, o
     void main(){
       vec3 c = soft(texture2D(now, vUv).rgb), m1 = vec3(0.), m2 = vec3(0.); float near = 1.; vec2 at_ = vUv;
       for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 q = vUv + vec2(x, y) * dot_; vec3 v = soft(texture2D(now, q).rgb); m1 += v; m2 += v * v; float d = texture2D(depth, q).r; if (d < near) { near = d; at_ = q; } }
-      vec4 w = toWorld * vec4(at(at_), 1.), h = wasFrom * w; vec2 uv = h.xy / h.w * .5 + .5 + vUv - at_ + off; // off: this frame's own hair's breadth
+      vec4 w = toWorld * vec4(at(at_), 1.); if (carHalf.y > 0.) { vec3 q = (carIn * w).xyz; if (q.y > .03 && all(lessThan(abs(q - vec3(0., carHalf.y, 0.)), carHalf))) w = carMove * w; } // the car moves along with you
+      vec4 h = wasFrom * w; vec2 uv = h.xy / h.w * .5 + .5 + vUv - at_ + off; // off: this frame's own hair's breadth
       float k = keep * mix(1., .87, clamp(length((uv - vUv) / dot_) / 6., 0., 1.)) * step(0., uv.x) * step(uv.x, 1.) * step(0., uv.y) * step(uv.y, 1.) * step(0., h.w);
       m1 /= 9.; vec3 far = sqrt(max(m2 / 9. - m1 * m1, 0.)) * 1.35 + .002, p = old(clamp(uv, dot_, 1. - dot_));
       vec3 d = p - m1, e = abs(d / far); float over = max(e.x, max(e.y, e.z)); if (over > 1.) p = m1 + d / over;
@@ -70,7 +71,11 @@ export function finish(renderer, scene, camera, signs) { // signs: drawn last, o
     }` });
   const HAIR = [[.5, .333], [.25, .667], [.75, .111], [.125, .444], [.625, .778], [.375, .222], [.875, .556], [.0625, .889]].map(([x, y]) => [(x - .5), (y - .5)]), wasAt = new THREE.Vector3(); let count = 0, fresh = true;
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shading), stage = new THREE.Scene(), eye = new THREE.Camera(); quad.frustumCulled = false; stage.add(quad);
+  const carWas = new THREE.Matrix4(); let followed = null;
   return {
+    follow(o, half) { // the car that is driven (or null), once a frame before draw()
+      then.carHalf.value.set(0, 0, 0); if (o) { o.updateMatrixWorld(); then.carIn.value.copy(o.matrixWorld).invert(); then.carMove.value.multiplyMatrices(o === followed ? carWas : o.matrixWorld, then.carIn.value); carWas.copy(o.matrixWorld); then.carHalf.value.copy(half); } followed = o;
+    },
     resize() { renderer.getDrawingBufferSize(size); for (const t of [target, mixed, ...past]) t.setSize(size.x, size.y); then.dot_.value.set(1 / size.x, 1 / size.y); fresh = true; const w = Math.max(1, size.x >> 1), h = Math.max(1, size.y >> 1); shade.setSize(w, h); for (const g of glow) g.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); shared.texel.value.set(1 / w, 1 / h); },
     draw() {
       shading.uniforms.spread.value = camera.projectionMatrix.elements[5] / 2;
