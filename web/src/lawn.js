@@ -1,0 +1,107 @@
+// Grass around the player. The plan is a picture of the ground from straight above that says where lawn grows, how high the ground is there and what colour the
+// grass has; it is taken again every 25 m. The blades read it on the graphics card, so they stand right up to every path, and nobody counts them one by one.
+import * as THREE from 'three';
+import { GROWN, lawn } from './materials/lawn.js';
+
+const chance = (s) => () => (s = s * 16807 % 2147483647) / 2147483647, TAU = Math.PI * 2;
+const SIDE = 2048, WIDE = 150, AGAIN = 25, LAYER = 1; // the plan: pixels, metres, and how far you walk until the next; the blades are on a layer of their own, which mirrors do not see
+const PATCH = 2, MOST = 3400, REACH = 36, NEAR = 6.5, MIDDLE = 17; // blades come in squares of 2 m; how many stand in one at your feet, and up to where each kind of them is drawn
+const thinned = (d) => Math.min(1, (4.5 / Math.max(d, .1)) ** 1.55); // share of the blades that is left at a distance; those are wider
+
+// How far grass creeps over each surface: 1 as over gravel, 0 not at all.
+const CREEPS = { path: 1, earth: 1, bed: .95, lane: .8, parking: .75, town: .62, grass: 1, walk: 0, zone: 0, band_: 0, square: 0, street: 0, kerb: 0, gutter: 0, pond: 0 };
+
+const FLAT = 'varying vec3 vAt; varying vec2 vUv; void main() { vAt = position; vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', BARE = FLAT.replaceAll('vUv = uv;', '').replace('varying vec2 vUv; ', '');
+const two = 'layout(location = 0) out vec4 plan; layout(location = 1) out vec4 tone;', shader = (o) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, ...o });
+
+function plan(world, renderer) {
+  const make = () => { const t = new THREE.WebGLRenderTarget(SIDE, SIDE, { count: 2, type: THREE.HalfFloatType, generateMipmaps: false }); t.texture.name = 'plan'; t.textures[1].type = THREE.UnsignedByteType; return t; };
+  const raw = make(), half = make(), done = make(), eye = new THREE.OrthographicCamera(-WIDE / 2, WIDE / 2, WIDE / 2, -WIDE / 2, 1, 600), base = { value: 0 }; eye.up.set(0, 0, -1);
+  const hard = Object.fromEntries(Object.entries(CREEPS).map(([k, creep]) => [k, shader({ uniforms: { creep: { value: creep }, base }, vertexShader: BARE, fragmentShader: `${two} varying vec3 vAt; uniform float creep, base; void main() { plan = vec4(0., 0., creep, vAt.y - base); tone = vec4(0.); }` })]));
+  const soils = new WeakMap(), soil = (m) => soils.get(m) ?? soils.set(m, shader({ uniforms: { map: { value: m.map }, base, ...lawn }, vertexShader: FLAT, fragmentShader: `${two} varying vec3 vAt; varying vec2 vUv; uniform sampler2D map; uniform float base; ${GROWN}
+    void main() { vec3 c = texture(map, vUv).rgb; vec2 k = kindOf(c, vAt.xz); plan = vec4(k.x, k.y, 1. - .4 * (1. - k.x - k.y), vAt.y - base); tone = vec4(sqrt(lawnTone(c, vAt.xz)), 1.) * k.x; }` })).get(m);
+  const step = { value: new THREE.Vector2() }, a = { value: null }, b = { value: null }, stage = new THREE.Scene(), blur = shader({ depthTest: false, depthWrite: false, uniforms: { step, a, b }, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: `${two} varying vec2 vUv; uniform highp sampler2D a; uniform sampler2D b; uniform vec2 step; void main() { plan = tone = vec4(0.); float n = 0.; for (int i = -6; i <= 6; i++) { float x = float(i), w = exp(-x * x / 17.); vec2 q = vUv + step * x; plan += texture(a, q) * w; tone += texture(b, q) * w; n += w; } plan /= n; tone /= n; }` });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blur); quad.frustumCulled = false; quad.layers.enable(3); stage.add(quad);
+  let version = -1; const at = new THREE.Vector3(1e9, 0, 0);
+  return (x, y, z) => { // where the player will be for the next metres
+    if (Math.hypot(x - at.x, z - at.z) < AGAIN && version === world.version) return; version = world.version;
+    const g = WIDE / SIDE, X = Math.round(x / g) * g, Z = Math.round(z / g) * g; at.set(X, y, Z); base.value = Math.round(y); eye.position.set(X, y + 300, Z); eye.lookAt(X, y, Z); eye.updateMatrixWorld();
+    const kinds = new Map(Object.keys(CREEPS).map((k) => [world.mats[k], hard[k]])), shown = [], put = [], far = WIDE / 2; world.group.updateMatrixWorld(); // blades and all else is left out: only what is flat is drawn, in the materials of the plan
+    for (const t of world.tiles.values()) {
+      if (x + far < t.x0 - 60 || x - far > t.x1 + 60 || z + far < t.z0 - 60 || z - far > t.z1 + 60) continue; shown.push(t);
+      t.group.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material)) return; const m = o.material.userData.painted ? soil(o.material) : kinds.get(o.material); if (m) { put.push([o, o.material]); o.material = m; o.layers.enable(3); } }); if (t.footprints) { t.group.add(t.footprints); t.footprints.layers.set(3); t.footprints.material = hard.kerb; }
+    }
+    const target = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate, clear = renderer.getClearAlpha(); renderer.shadowMap.autoUpdate = false; renderer.setClearAlpha(0); eye.layers.set(3); renderer.setRenderTarget(raw); renderer.clear(); renderer.autoClear = false; for (const t of shown) renderer.render(t.group, eye); renderer.autoClear = true;
+    for (const [o, m] of put) { o.material = m; o.layers.disable(3); } for (const t of shown) t.footprints?.removeFromParent();
+    for (const [from, to, sx, sy] of [[raw, half, 1, 0], [half, done, 0, 1]]) { a.value = from.textures[0]; b.value = from.textures[1]; step.value.set(sx / SIDE, sy / SIDE); renderer.setRenderTarget(to); renderer.render(stage, eye); }
+    renderer.setClearAlpha(clear); renderer.setRenderTarget(target); renderer.shadowMap.autoUpdate = shadows; lawn.planGrown.value = done.textures[0]; lawn.planTone.value = done.textures[1]; lawn.planAt.value.set(X - WIDE / 2, Z + WIDE / 2, 1 / WIDE, base.value);
+  };
+}
+
+// One blade: where it stands, which way it leans, and a number of its own. Those that stay when you are far away come first.
+function blades(count, wide, r, seg, all = count) {
+  const root = [], form = [], index = [];
+  for (let i = 0; i < count; i++) {
+    const x = r() * wide, z = r() * wide, a = r() * TAU, lean = r(), own = r(), k = root.length / 4, rows = seg === 1 ? [[0, 1], [1, 0]] : [[0, 1], [.55, .8], [1, 0]];
+    for (const [t, w] of rows) for (const s of w ? [-1, 1] : [0]) { root.push(x, z, a, i / all); form.push(t, s * w, lean, own); }
+    if (seg === 1) index.push(k, k + 1, k + 2); else index.push(k, k + 1, k + 2, k + 2, k + 1, k + 3, k + 2, k + 3, k + 4);
+  }
+  return { root: new THREE.Float32BufferAttribute(root, 4), form: new THREE.Float32BufferAttribute(form, 4), index };
+}
+const BEND = 'vec3 bent(float t, float s, float a, float lean, float high, float wide) { vec2 d = vec2(cos(a), sin(a)); float l = high * (.15 + .95 * lean); return vec3(d.x * l * t * t - d.y * s * wide, high * t * (1. - .35 * lean * t), d.y * l * t * t + d.x * s * wide); }';
+const SHADE = 'vec3 shaded(float t, float own) { vec3 c = vec3(mix(.42, 1.32, t)) * (.78 + .44 * fract(own * 7.3)); c *= mix(vec3(1.), vec3(1.5, 1.22, .95), step(.9, own)); return c * mix(vec3(1.), vec3(.82, .97, .8), step(own, .3)); }'; // dark at the root; one in ten is dry
+
+// The same blades seen from above, as the picture that the ground wears between and beyond them.
+function turf(renderer, anisotropy) {
+  const target = new THREE.WebGLRenderTarget(1024, 1024, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy }), stage = new THREE.Scene(), W = 1.6, b = blades(26000, W, chance(91), 2), g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(b.root.count * 3), 3)); g.setAttribute('root', b.root); g.setAttribute('form', b.form); g.setIndex(b.index); g.instanceCount = 9; // with its neighbours, so that the edges fit
+  const m = new THREE.Mesh(g, shader({ uniforms: {}, vertexShader: `in vec4 root, form; out vec2 v; ${BEND} void main() { vec2 o = vec2(float(gl_InstanceID % 3) - 1., float(gl_InstanceID / 3) - 1.); vec3 p = bent(form.x, form.y, root.z, .35 + .65 * form.z, .05 + .035 * form.w, .0032) ; v = form.xw; p.xz += root.xy + o * ${W.toFixed(2)}; gl_Position = vec4(p.x / ${W.toFixed(2)} * 2. - 1., p.z / ${W.toFixed(2)} * 2. - 1., -p.y * 5. , 1.); }`,
+    fragmentShader: `in vec2 v; out vec4 c; ${SHADE} void main() { c = vec4(clamp(shaded(v.x, v.y) * .5, 0., 1.), 1.); }` })); m.frustumCulled = false; stage.add(m); stage.background = new THREE.Color(.13, .11, .075);
+  const was = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(target); renderer.render(stage, new THREE.Camera()); renderer.setRenderTarget(null); renderer.toneMapping = was; g.dispose(); return target.texture;
+}
+
+function grass() {
+  const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .75 }), now = { value: 0 }, eye = { value: new THREE.Vector3() }; m.userData = { now, eye, shared: true };
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, lawn, { now, eye });
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 root, form; attribute vec3 spot; uniform float now; uniform vec3 eye; varying vec3 vBlade; ${GROWN} ${BEND} ${SHADE}`)
+      .replace('#include <beginnormal_vertex>', `vec3 objectNormal, transformed; {
+        vec2 q = root.xy - ${(PATCH / 2).toFixed(1)}; float turn = mod(spot.z, 4.); q = turn < 1. ? q : turn < 2. ? vec2(-q.y, q.x) : turn < 3. ? -q : vec2(q.y, -q.x); q += spot.xy + ${(PATCH / 2).toFixed(1)};
+        vec4 plan = planOf(q); float d = distance(vec3(q.x, planAt.w + plan.a, q.y), eye), left = min(1., pow(4.5 / max(d, .1), 1.55)), t = form.x, own = form.w, rag = ragged(q);
+        float here = smoothstep(0., .22, left - root.w) * (1. - smoothstep(${(REACH * .72).toFixed(1)}, ${REACH.toFixed(1)}, d + own * 5.)) * step(.02 + .1 * fract(own * 3.7), grown(plan.r, plan, rag));
+        float edge = 4. * plan.r * (1. - plan.r), clump = texture2D(lawnNoise, q / 2.7).b, tall = spot.z >= 4. ? 3.2 : 1.; // spot.z: 4 more on a meadow, which nobody mows
+        float high = (.055 + .055 * own * clump + .03 * clump) * (1. + .8 * edge * clump) * tall * here, wide = .0027 * (tall > 1. ? 1.3 : 1.) * pow(left, -.62) * step(.001, here);
+        vec3 b = bent(t, form.y, root.z, form.z * .9, high, wide); b.xz += t * t * high * (.10 + .1 * tall) * vec2(sin(now * 1.7 + q.x * .7 + q.y * .3), cos(now * 1.3 + q.y * .8));
+        transformed = vec3(q.x, planAt.w + plan.a - .012, q.y) + b; objectNormal = normalize(vec3(cos(root.z) * .5 * form.z - sin(root.z) * form.y * .35, 1., sin(root.z) * .5 * form.z + cos(root.z) * form.y * .35));
+        vBlade = toneOf(q) * mix(shaded(t, own), vec3(.98), .45 * smoothstep(8., 30., d)) * (1. + .12 * smoothstep(1.5, 3.5, tall) * t);
+      }`).replace('#include <begin_vertex>', '');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBlade;').replace('#include <color_fragment>', 'diffuseColor.rgb = vBlade;').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;');
+  };
+  return m;
+}
+
+export function meadow(world, small) {
+  const { renderer } = world; lawn.turf.value = turf(renderer, world.anisotropy); if (small) return { group: new THREE.Group(), move() {} }; // phones: only the picture
+  const group = new THREE.Group(), take = plan(world, renderer), material = grass(), { now, eye } = material.userData, all = blades(MOST, PATCH, chance(17), 2), few = blades(Math.ceil(MOST * thinned(NEAR - 1)), PATCH, chance(17), 1, MOST);
+  const kinds = [[all, all.index.length, NEAR, 160], [few, few.index.length, MIDDLE, 420], [few, Math.ceil(MOST * thinned(MIDDLE - 1)) * 3, REACH, 1300]].map(([b, corners, reach, room]) => {
+    const g = new THREE.InstancedBufferGeometry(), spots = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3); spots.setUsage(THREE.DynamicDrawUsage); for (const n of ['position', 'normal']) g.setAttribute(n, new THREE.Float32BufferAttribute(new Float32Array(b.root.count * 3), 3)); g.setAttribute('root', b.root); g.setAttribute('form', b.form); g.setAttribute('spot', spots); g.setIndex(b.index); g.setDrawRange(0, corners);
+    const o = new THREE.Mesh(g, material); o.frustumCulled = false; o.receiveShadow = true; o.layers.set(LAYER); group.add(o); return { o, g, spots, reach, room, n: 0 };
+  });
+  const view = new THREE.Frustum(), m = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), PATCH * .71 + .5), dice = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
+  return { group, move(camera, x, z) { // once a frame, before it is drawn
+    camera.layers.enable(LAYER); const p = camera.position; take(x, world.lie(x, z), z); now.value = performance.now() / 1000 % 3600; eye.value.copy(p); camera.updateMatrixWorld(); view.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const k of kinds) k.n = 0;
+    const I = Math.floor(p.x / PATCH), J = Math.floor(p.z / PATCH), N = Math.ceil(REACH / PATCH);
+    for (let j = J - N; j <= J + N; j++) for (let i = I - N; i <= I + N; i++) {
+      const X = i * PATCH, Z = j * PATCH, dx = Math.max(X - p.x, 0, p.x - X - PATCH), dz = Math.max(Z - p.z, 0, p.z - Z - PATCH), d2 = dx * dx + dz * dz; if (d2 > REACH * REACH) continue;
+      const t = world.tileAt(X + 1, Z + 1); if (!t?.covers) continue; const y = t.lie(X + 1, Z + 1); ball.center.set(X + 1, y, Z + 1); if (!view.intersectsSphere(ball)) continue;
+      const d = Math.hypot(Math.sqrt(d2), Math.max(0, Math.abs(p.y - y) - 1.5)), k = kinds[d < NEAR ? 0 : d < MIDDLE ? 1 : 2]; if (d > REACH || k.n >= k.room) continue; k.spots.setXYZ(k.n++, X, Z, Math.floor(dice(i, j) * 4) + (t.covers(X + 1, Z + 1) === 2 ? 4 : 0) + .5);
+    }
+    for (const k of kinds) { k.g.instanceCount = k.n; k.o.visible = k.n > 0; k.spots.clearUpdateRanges(); k.spots.addUpdateRange(0, k.n * 3); k.spots.needsUpdate = true; }
+  } };
+}
+
+export function footprints(tile) { // the floors of houses and all else that nothing grows in; only the plan shows them
+  const p = [], index = []; for (const rings of tile.plots) { const [ring, ...holes] = rings.map((r) => r.map(([x, z]) => new THREE.Vector2(x, z))), k = p.length / 3; for (const v of [ring, ...holes].flat()) p.push(v.x, tile.lie(v.x, v.y) + .6, v.y); for (const t of THREE.ShapeUtils.triangulateShape(ring, holes)) index.push(...t.map((i) => k + i)); }
+  tile.plots.length = 0; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(index); const m = new THREE.Mesh(g); m.frustumCulled = false; return m;
+}
