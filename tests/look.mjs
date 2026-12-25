@@ -1,4 +1,5 @@
 // Saves pictures of a building seen from its own frame, to hold beside photographs. usage: CHROME=... node look.mjs URL OUTDIR '{"at":[x,z],"front":[nx,nz],"base":metres above sea level}' '{"name":[x,y,z, tx,ty,tz, fov]}'
+// CLEAN=1 leaves out everything drawn over the picture.
 // x to the right along the front, y up from base, z out of the front (as in landmarks.js); fov: height of the picture in degrees, as the lens of the photograph had it.
 import { chromium } from 'playwright';
 const [url, out, frame, views] = process.argv.slice(2), { at, front, base } = JSON.parse(frame);
@@ -9,6 +10,7 @@ p.on('pageerror', (e) => console.log('pageerror', e.stack));
 await p.route(/googleapis/, (r) => r.abort()); await p.addInitScript(() => { window.__still = true; });
 await p.goto(url); await p.waitForFunction(() => window.game, null, { timeout: 40000 });
 await p.evaluate(() => Promise.all(game.world.group.children.map((o) => o.userData.ready)));
+if (process.env.CLEAN) await p.evaluate(() => { for (let e = game.renderer.domElement; e !== document.body; e = e.parentElement) for (const o of e.parentElement.children) if (o !== e && !/SCRIPT|STYLE/.test(o.tagName)) o.style.setProperty('display', 'none', 'important'); });
 const l = Math.hypot(...front), [nx, nz] = front.map((v) => v / l), put = ([x, y, z]) => [at[0] + x * nz + z * nx, base - 80 + y, at[1] - x * nx + z * nz];
 for (const [n, c] of Object.entries(JSON.parse(views))) {
   const info = await p.evaluate(async ([a, t, fov]) => {
