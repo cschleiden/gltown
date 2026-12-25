@@ -15,11 +15,9 @@ async function start() {
   $('note').textContent = 'Building the city'; await new Promise((r) => setTimeout(r, 30));
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: touch, powerPreference: 'high-performance' });
   let ratio = Math.min(devicePixelRatio, touch ? 1.5 : 2);
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .82;
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .15, 9000), aim = new THREE.Vector3(-105, 100, 80), heaven = sky(renderer, scene, aim);
-  scene.environmentIntensity = .75;
-  const sun = new THREE.DirectionalLight('#ffe2b8', 3.6), size = touch ? 1024 : 4096, SPAN = 85;
-  sun.castShadow = true; sun.shadow.mapSize.set(size, size); Object.assign(sun.shadow.camera, { left: -SPAN, right: SPAN, top: SPAN, bottom: -SPAN, near: 1, far: 420 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .06; scene.add(sun, sun.target);
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .86;
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .15, 9000), heaven = sky(renderer, scene, data.sky, touch);
+  scene.environmentIntensity = .72;
   const picture = touch ? null : finish(renderer, scene, camera), paint = () => (picture ? picture.draw() : renderer.render(scene, camera));
   const world = new World(data, { small: touch, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) }); scene.add(world.group);
   const me = new Walker(world), map = new CityMap(world, $('mini'), $('big')), input = new Input($('view'), $('stick'), document.querySelectorAll('[data-do]')); const crowd = new Crowd(world, world.roads, touch); scene.add(me.object, crowd.group); me.dress('Male_Adult_20');
@@ -56,8 +54,7 @@ async function start() {
       spot.y = Math.max(spot.y, world.height(spot.x, spot.z) + .3); if (jumpCamera) eye.copy(spot); else eye.lerp(spot, 1 - Math.exp(-dt * 24)); camera.position.copy(eye);
       if (tilt < t) target.y += (t - tilt) * 4;
     }
-    jumpCamera = false; camera.lookAt(target); heaven.move(camera.position, dt);
-    const g = SPAN * 2 / size * 16, sx = Math.round((me.x + Math.sin(yaw) * 45) / g) * g, sz = Math.round((me.z + Math.cos(yaw) * 45) / g) * g, sy = Math.round(me.y); sun.target.position.set(sx, sy, sz); sun.position.set(sx + aim.x, sy + aim.y, sz + aim.z); // the shadows lie mostly ahead
+    jumpCamera = false; camera.lookAt(target); heaven.move(camera.position, me, yaw);
     if ((thinned += dt) > .3) { thinned = 0; world.thin(camera.position); }
     for (const p of world.places) { const d = Math.hypot(p.x - eye.x, p.z - eye.z), s = Math.max(6, d * .16); p.sign.scale.set(s, s * .1875, 1); p.sign.material.opacity = clamp((500 - d) / 150, 0, .92) * clamp((d - 25) / 20, 0, 1); p.sign.visible = p.sign.material.opacity > 0; }
   }

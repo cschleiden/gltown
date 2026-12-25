@@ -1,6 +1,7 @@
 // Walls, roofs, doors and windows, and the surfaces of the landmarks.
 import * as THREE from 'three';
 import { rnd, between, sheet, grey, speckle, clouds, facade, maker } from './kit.js';
+import { SUN_AT } from '../pieces.js';
 
 const homes = (age = 'post') => facade(1024, 512, (f) => { // 4 windows wide, 2 floors high; old: tall windows in a stone frame; new: large panes down to the floor, dark frames
   if (age !== 'post') { for (let row = 0; row < 2; row++) for (let i = 0; i < 4; i++) {
@@ -67,7 +68,7 @@ const openings = () => { // 4 by 4 pictures of 256, numbered from the top left; 
 };
 
 // Windows stand back in the wall. The shader works out where each line of sight meets the pane, the sides of the opening and the sun's shadow in it.
-const SUN = new THREE.Vector3(-105, 100, 80).normalize();
+const SUN = SUN_AT.clone().normalize();
 const paintShutters = ({ map: c, bumpMap }) => { for (let row = 0; row < 2; row++) for (let i = 0; i < 4; i++) { const half = [59, 59, 75, 59][(i + row) % 4], x = i * 256 + 128, y = row * 256 + 60; c.fillStyle = '#f6f4ee'; const glass = c.getImageData(x - half, y + 2, half * 2, 132); c.fillRect(x - half - 12, y - 16, half * 2 + 24, 168); c.putImageData(glass, x - half, y + 2); bumpMap.fillStyle = '#c4c4c4'; bumpMap.fillRect(x - half - 12, y - 16, half * 2 + 24, 16); if (half < 60) for (const s of [x - half - 50, x + half + 12]) { c.fillStyle = '#2c5b4d'; c.fillRect(s, y, 38, 138); c.fillStyle = '#1f463b'; for (let k = 8; k < 132; k += 8) c.fillRect(s + 5, y + k, 28, 3); } } }; // white frames and green shutters, the way of the Bergisches Land
 const recessed = (m, { rows, half, top, bottom, back, skin, across, mean, plainOnly }) => { // sizes in pixels of the drawing, whose cells are 256 square; back: depth in metres
   m.onBeforeCompile = (s) => {

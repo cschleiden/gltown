@@ -24,25 +24,34 @@ export function finish(renderer, scene, camera) {
       }
       gl_FragColor = vec4(vec3(mix(clamp(1. - dark / 14. * 2.3, 0., 1.), 1., smoothstep(200., 380., far))), 1.);
     }` });
-  const last = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...shared, picture: { value: target.texture }, shade: { value: shade.texture } }, vertexShader, fragmentShader: `varying vec2 vUv; uniform sampler2D picture, shade; uniform vec2 texel; ${depthTools}
+  // Glow: what is brighter than white, blurred at a quarter of the size, once along and once across.
+  const glow = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })), step = { value: new THREE.Vector2() }, from = { value: null }, first = { value: 1 };
+  const blur = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { step, from, first }, vertexShader, fragmentShader: `varying vec2 vUv; uniform sampler2D from; uniform vec2 step; uniform float first;
+    void main(){ vec3 s = vec3(0.); float n = 0.;
+      for (int i = -6; i <= 6; i++) { float x = float(i), w = exp(-x * x / 14.); vec3 c = texture2D(from, vUv + step * x).rgb; if (first > .5) c = min(max(c - 1.25, 0.), 6.); s += c * w; n += w; }
+      gl_FragColor = vec4(s / n, 1.); }` });
+  const last = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...shared, glow: { value: glow[1].texture }, picture: { value: target.texture }, shade: { value: shade.texture } }, vertexShader, fragmentShader: `varying vec2 vUv; uniform sampler2D picture, shade, glow; uniform vec2 texel; ${depthTools}
     void main(){
       vec3 c = texture2D(picture, vUv).rgb; float here = away(texture2D(depth, vUv).r), sum = 0., n = .0001;
       for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) { vec2 q = vUv + (vec2(x, y) - 1.5) * texel; float w = max(.001, 1. - abs(away(texture2D(depth, q).r) - here) / (here * .02 + .05)); sum += texture2D(shade, q).r * w; n += w; }
       float a = sum / n, lum = dot(c, vec3(.2126, .7152, .0722)); a = mix(a, 1., smoothstep(.7, 2.2, lum) * .6); // sunlit places take less of it
       c *= mix(vec3(.30, .33, .40), vec3(1.), a);
+      c += texture2D(glow, vUv).rgb * .22;
       vec2 e = vUv - .5; c *= 1. - dot(e, e) * .32;
       gl_FragColor = vec4(c, 1.);
       #include <tonemapping_fragment>
-      gl_FragColor.rgb = mix(vec3(dot(gl_FragColor.rgb, vec3(.2126, .7152, .0722))), gl_FragColor.rgb, .94);
+      gl_FragColor.rgb = mix(vec3(dot(gl_FragColor.rgb, vec3(.2126, .7152, .0722))), gl_FragColor.rgb, 1.08);
       #include <colorspace_fragment>
     }` });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shading), stage = new THREE.Scene(), eye = new THREE.Camera(); quad.frustumCulled = false; stage.add(quad);
   return {
-    resize() { renderer.getDrawingBufferSize(size); target.setSize(size.x, size.y); const w = Math.max(1, size.x >> 1), h = Math.max(1, size.y >> 1); shade.setSize(w, h); shared.texel.value.set(1 / w, 1 / h); },
+    resize() { renderer.getDrawingBufferSize(size); target.setSize(size.x, size.y); const w = Math.max(1, size.x >> 1), h = Math.max(1, size.y >> 1); shade.setSize(w, h); for (const g of glow) g.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); shared.texel.value.set(1 / w, 1 / h); },
     draw() {
       shading.uniforms.spread.value = camera.projectionMatrix.elements[5] / 2;
       renderer.setRenderTarget(target); renderer.render(scene, camera); const shadows = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; const { calls, triangles } = renderer.info.render;
-      quad.material = shading; renderer.setRenderTarget(shade); renderer.render(stage, eye); quad.material = last; renderer.setRenderTarget(null); renderer.render(stage, eye);
+      quad.material = shading; renderer.setRenderTarget(shade); renderer.render(stage, eye); 
+      quad.material = blur; for (const i of [0, 1]) { from.value = i ? glow[0].texture : target.texture; first.value = 1 - i; step.value.set(i ? 0 : 1.6 / glow[0].width, i ? 1.6 / glow[0].height : 0); renderer.setRenderTarget(glow[i]); renderer.render(stage, eye); }
+      quad.material = last; renderer.setRenderTarget(null); renderer.render(stage, eye);
       renderer.shadowMap.autoUpdate = shadows; Object.assign(renderer.info.render, { calls, triangles });
     },
   };

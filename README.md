@@ -30,6 +30,7 @@ Made up, not mapped: façades, roof and wall colours, most tree species, hedges,
 - Shops: `build_world.py` reads the Overture places (`theme=places/type=place`) and gives each shop a stretch of wall that faces a street. `web/src/shops.js` draws sign, window and room by kind.
 - People: `tools/pack_people.mjs`, then `tools/pack_people.py`, turn a checkout of Microsoft-Rocketbox into `web/people/`.
 - Trees: `tools/pack_leaves.py web/trees/leaves.webp` lays scanned leaves (Poly Haven, CC0) out on twigs, one square per species; `SPECIES` in `web/src/trees.js` grows a tree from a few numbers per species; `tools/world/trees.py` chooses species and crown width. `tests/kinds.mjs URL OUTDIR` takes a picture of every kind.
+- Sky and light: `tools/pack_sky.py` turns a Poly Haven sky (4k .hdr) into `web/sky/sky.webp` and prints where the sun stands in it; `web/src/sky.js` holds the sun, both shadow maps (a sharp one near the player, a wide one redrawn every 80 m) and the haze, `web/src/finish.js` the corner shade, glow and colour. `SUN_AT` in `pieces.js` must match the picture.
 - Building periods: `tools/fetch_census.py` gets the 2022 census (100 m squares, share of houses by year built) for the whole city; `world/buildings.py` picks a period for each house and `AGES` in `web/src/houses.js` says what a period looks like.
 - Roof colours: `DATA/roofs.json`, `{survey id of the building: "#rrggbb"}`, is used where it exists.
 

@@ -48,12 +48,12 @@ export async function loadCity(progress) {
   const json = async (n) => JSON.parse(await (await load(`./data/${n}.json`, bytes)).text());
   const unpacked = async (n) => new Response(new Blob([Uint8Array.from(atob(await json(n)), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).json(); // zipped inside a json file, since shared pages do not serve .bin files
   const picture = async (name, url) => [name, await createImageBitmap(await load(url, bytes), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' })];
-  const [terrain, horizon, buildings, roads, trees, places, areas, props, houses, facades, shops, roofs, ground, ...scans] = await Promise.all([
+  const [terrain, horizon, buildings, roads, trees, places, areas, props, houses, facades, shops, roofs, ground, sky, ...scans] = await Promise.all([
     json('terrain'), json('horizon'), json('buildings'), json('roads'), json('trees'), json('places'), unpacked('areas'), json('props'), json('houses'), json('facades'), json('shops'), json('roofs'),
-    load('./data/ground.webp', bytes), picture('leaves', './trees/leaves.webp'), ...SURFACES.flatMap((n) => [n, `${n}-n`]).map((n) => picture(n, `./textures/${n}.webp`))]);
+    load('./data/ground.webp', bytes), picture('sky', './sky/sky.webp'), picture('leaves', './trees/leaves.webp'), ...SURFACES.flatMap((n) => [n, `${n}-n`]).map((n) => picture(n, `./textures/${n}.webp`))]);
   const { cols, cm } = terrain; for (let i = 0; i < cm.length; i++) if (i % cols) cm[i] += cm[i - 1]; // stored as steps along each row
   const image = await createImageBitmap(ground);
-  return { terrain, horizon, buildings, roads, trees, places, areas, props, houses, facades, shops, roofs, image, scans: Object.fromEntries(scans) };
+  return { terrain, horizon, buildings, roads, trees, places, areas, props, houses, facades, shops, roofs, image, sky: sky[1], scans: Object.fromEntries(scans) };
 }
 
 

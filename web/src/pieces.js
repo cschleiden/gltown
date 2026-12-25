@@ -16,6 +16,7 @@ export const rod = (r0, r1, h, x, y, z, hex, n = 8) => tint(new THREE.CylinderGe
 
 export const triples = (l, n) => { const o = []; for (let i = 0; i < l.length; i += n) o.push(l.slice(i, i + n).map((v) => v / 100)); return o; }; // a flat list of centimetres as points in metres
 
+export const SUN_AT = new THREE.Vector3(-105, 123.2, 80); // where the sun stands, seen from the player: southwest, 43 degrees up, as in the picture of the sky
 export const SEA = 80; // metres above sea level that count as y = 0
 
 export const mesh = (pos, nor, col, material, index) => {
