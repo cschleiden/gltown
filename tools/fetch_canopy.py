@@ -3,11 +3,11 @@ usage: fetch_canopy.py OUT_FILE.tif    needs: pip install rasterio
 Behind a proxy, GDAL reads HTTPS_PROXY and CURL_CA_BUNDLE."""
 import math, sys
 import rasterio
+from box import BOX
 from rasterio.merge import merge
 from rasterio.warp import transform_bounds
 
 BASE = "/vsicurl/https://s3.us-west-2.amazonaws.com/us-west-2.opendata.source.coop/tge-labs/meta-chm-v2/chm/"
-BOX = 7.105, 50.979, 7.155, 51.004
 Z = 10
 
 def tile(lon, lat):

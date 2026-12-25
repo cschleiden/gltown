@@ -8,6 +8,7 @@ import { sky } from './sky.js';
 import { finish } from './finish.js';
 import { mirror } from './reflections.js';
 
+// The game: loads the city, draws it, and moves the player and the camera.
 const $ = (id) => document.getElementById(id), STEP = 1 / 120, clamp = THREE.MathUtils.clamp;
 const touch = matchMedia('(pointer: coarse)').matches; document.body.classList.toggle('touch', touch);
 
@@ -20,7 +21,7 @@ async function start() {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .15, 9000), heaven = sky(renderer, scene, data.sky, touch);
   scene.environmentIntensity = .88;
   const signs = new THREE.Scene(), picture = touch ? null : finish(renderer, scene, camera, signs), reflect = touch ? null : mirror(renderer, scene), paint = () => { reflect?.(me); if (picture) picture.draw(); else renderer.render(scene, camera); };
-  const world = new World(data, { small: touch, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) }); scene.add(world.group);
+  const world = new World(data, { small: touch, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), renderer }); scene.add(world.group);
   const me = new Walker(world), map = new CityMap(world, $('mini'), $('big')), input = new Input($('view'), $('stick'), document.querySelectorAll('[data-do]')); const crowd = new Crowd(world, world.roads, touch); scene.add(me.object, crowd.group); me.dress('Male_Adult_20');
   for (const p of world.places) { // signs over the landmarks
     const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 512; c.height = 96; g.font = '600 52px Barlow, sans-serif'; const w = Math.min(500, g.measureText(p.name).width + 44);
@@ -29,8 +30,12 @@ async function start() {
   }
 
   let yaw = 0, tilt = .16, zoom = 1, own = false, left = 0, open = false, slow = 0, seen = 0, named = '', jumpCamera = true;
-  const go = (x, z) => { const s = world.spot(x, z); me.place(s.x, s.z, s.heading); yaw = s.heading; tilt = own ? 0 : .16; jumpCamera = true; };
+  const go = async (x, z, reach) => { // to the nearest street; where the city is not loaded yet, you stand still until it is
+    const s = world.spot(x, z); me.place(s.x, s.z, s.heading); yaw = s.heading; tilt = own ? 0 : .16; jumpCamera = true;
+    await world.arrive(s.x, s.z, reach); if (me.x === s.x && me.z === s.z) { me.place(s.x, s.z, me.heading); jumpCamera = true; }
+  };
   const show = (v) => { open = v; $('atlas').hidden = !v; if (v) { document.exitPointerLock?.(); map.drawBig(me); if (!touch) $('where').focus(); } else document.activeElement?.blur(); };
+  $('big').style.setProperty('--wide', (world.x1 - world.x0) / (world.z1 - world.z0));
   $('mini').onclick = () => show(true); $('shut').onclick = () => show(false);
   $('big').onclick = (e) => { const p = map.fromBig(e); go(p.x, p.z); show(false); };
   if (!touch) $('view').addEventListener('click', () => { if (!document.pointerLockElement) $('view').requestPointerLock?.()?.catch?.(() => {}); });
@@ -71,15 +76,16 @@ async function start() {
   }
   function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); picture?.resize(); camera.aspect = w / h; camera.fov = w < h ? 74 : 62; camera.updateProjectionMatrix(); if (open) map.drawBig(me); }
   addEventListener('resize', resize); resize();
-  const start = () => { const s = window.claude?.hot?.data; if (s?.x !== undefined) go(s.x, s.z); else { go(-28, -30); yaw = me.heading = 2.1; } }; start();
+  $('note').textContent = 'Building the streets around you';
+  const s = window.claude?.hot?.data; if (s?.x !== undefined) await go(s.x, s.z, 160); else { await go(-28, -30, 160); yaw = me.heading = 2.1; } world.drawn = true;
   window.claude?.hot?.snapshot?.(() => ({ x: me.x, z: me.z }));
-  let then = performance.now();
+  let then = performance.now(), roamed = 1;
   const frame = (now) => {
-    const dt = clamp((now - then) / 1000, .001, .1); then = now; tick(dt, input.read()); paint();
+    const dt = clamp((now - then) / 1000, .001, .1); then = now; if ((roamed += dt) > .25) { roamed = 0; world.roam(me.x, me.z); } world.build(5); tick(dt, input.read()); paint();
     slow += (dt - slow) * .03; if (++seen % 90 === 0) { if (slow > 1 / 42 && ratio > .8) { ratio = Math.max(.75, ratio * .8); resize(); } $('fps').textContent = `${Math.round(1 / slow)} fps`; }
   };
   window.game = { me, world, camera, renderer, scene, tick, go, show, draw: () => { world.thin(camera.position); paint(); }, look: (y, t, z = 1, first = own) => { yaw = y; tilt = t; zoom = z; own = first; jumpCamera = true; } };
-  renderer.compile(scene, camera); if (!window.__still) renderer.setAnimationLoop(frame);
+  renderer.compile(scene, camera); if (!window.__still) { world.running = true; renderer.setAnimationLoop(frame); }
   $('load').remove(); document.body.classList.add('ready');
 }
 start().catch((e) => { console.error(e); $('note').textContent = `The city could not be loaded (${e.message}). Reload the page to try again.`; });

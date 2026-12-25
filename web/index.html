@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Walk through Bergisch Gladbach</title>
-<meta name="claude:search" content="A 3D model of the city centre of Bergisch Gladbach to walk through, like an open-world game without tasks. Stroll the real streets between houses, shops, trees and parked cars, in third or first person, look up a street by name, and jump anywhere on the map. An early version built from open map data.">
+<meta name="claude:search" content="A 3D model of Bergisch Gladbach, with the city centre, Hand and Paffrath, to walk through, like an open-world game without tasks. Stroll the real streets between houses, shops, trees and parked cars, in third or first person, look up a street by name, and jump anywhere on the map. An early version built from open map data.">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&display=swap">
 <style>
@@ -29,7 +29,7 @@ kbd{font:600 14px Barlow,sans-serif;color:var(--ink);text-shadow:none;background
 #find{display:flex;gap:8px;flex:1 1 280px;max-width:460px}#where{flex:1;min-width:0;height:44px;border:2px solid var(--ink);border-radius:5px;padding:0 12px;background:#fff;-webkit-user-select:text;user-select:text}
 #atlas button{height:44px;padding:0 18px;border:0;border-radius:5px;background:var(--sign);color:#fff;font-weight:600}#atlas #shut{background:var(--ink)}
 #none{margin:0;color:#9c2f14;font-weight:600}
-#big{width:min(100%,calc((100vh - 130px)*1.304));margin:0 auto;border-radius:5px;cursor:crosshair;display:block}
+#big{width:min(100%,calc((100vh - 130px)*var(--wide,1.4)));margin:0 auto;border-radius:5px;cursor:crosshair;display:block}
 #atlas p.small{margin:0 auto;font-size:14px;text-align:center}
 #load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:#d5e3ea;text-align:center;padding:24px}
 #load h1{margin:0;background:#f7d117;border:4px solid var(--ink);border-radius:10px;padding:14px 30px 16px;font-size:clamp(28px,7vw,46px);line-height:1.05}#load h1 small{display:block;font-size:.5em;font-weight:600;margin-top:6px}
@@ -54,7 +54,7 @@ kbd{font:600 14px Barlow,sans-serif;color:var(--ink);text-shadow:none;background
 <canvas id="big" aria-label="City map. Click to travel there."></canvas>
 <p class="small">Pick a spot on the map to go there. Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL), via <a href="https://overturemaps.org">Overture Maps</a>. Ground and buildings: Geobasis NRW, 1 m terrain survey and LoD2 building model (<a href="https://www.govdata.de/dl-de/zero-2-0">dl-de/zero-2-0</a>), via <a href="https://mapterhorn.com/attribution">Mapterhorn</a>; far hills: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles</a>. 29 house fronts are drawn after photos on Wikimedia Commons by Frank Vincentz, Mabit1, Montanussecundus and Pingsjong (<a href="fronts/SOURCES.txt">list with licences</a>). Roof colours: aerial photos, Geobasis NRW (<a href="https://www.wms.nrw.de/geobasis/wms_nw_dop">DOP</a>, dl-de/zero-2-0). Cars, changed for this game: ARDmation, esprit3d.website, stefrolland, Peter_D, myedsu, Dogan Ulus, razor24, Ameer Studio and Max (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>; <a href="cars/LICENSE.txt">full list with sources</a>). Building periods: © Statistisches Bundesamt (Destatis), Zensus 2022 (<a href="https://www.govdata.de/dl-de/by-2-0">dl-de/by-2-0</a>), matched to single houses. Tree heights: Canopy Height Map v2, Meta and World Resources Institute (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), changed into single trees. Sky, scanned surfaces and leaves: <a href="https://polyhaven.com">Poly Haven</a> (CC0). Shops: <a href="https://overturemaps.org">Overture Maps Foundation</a> places, including Foursquare, Meta and Microsoft data; what is behind the glass is invented. People: <a href="https://github.com/microsoft/Microsoft-Rocketbox">Microsoft Rocketbox</a> (MIT).</p>
 </section>
-<div id="load"><h1>Bergisch Gladbach<small>A walk through the city centre</small></h1><div><i id="bar"></i></div><span id="note" role="status">Loading the city centre</span></div>
+<div id="load"><h1>Bergisch Gladbach<small>A walk through the centre, Hand and Paffrath</small></h1><div><i id="bar"></i></div><span id="note" role="status">Loading the city</span></div>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

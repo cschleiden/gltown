@@ -1,6 +1,6 @@
 """Roof and ground colours from the NRW aerial photos.
 usage: fetch_aerial.py PACK.bin DATA [X0 X1 Z0 Z1]     PACK.bin comes from tools/fetch_aerial.js; the box is the area of the ground pictures
-(metres from the origin in lod2.json.gz, x east, z south) and must lie inside the photos. Reads lod2.json.gz, canopy.tif and overture-city-centre/segments.parquet from DATA.
+(metres from the origin in lod2.json.gz, x east, z south) and must lie inside the photos. Reads lod2.json.gz, canopy.tif and overture/segments.parquet from DATA.
 Writes DATA/aerial/roofs.json {survey id of a building or a part of it: [colour of its slopes, of its flat roofs]}, "#rrggbb" or 0
        DATA/aerial/ground.webp  ground colour, 1 px per m, the box: no houses, cars, shade or tree crowns, the gaps filled in
        DATA/aerial/green.png    255 where low plants grow, 0 where it is paved or bare, 128 where a roof or a tree hides the ground
@@ -89,7 +89,7 @@ from shapely.ops import transform
 utm = Transformer.from_crs(4326, 25832, always_xy=True).transform
 at_px = lambda x, y, z=None: ((np.asarray((p := utm(x, y))[0]) - W) / R, (N - np.asarray(p[1])) / R)
 road = Image.new("L", (w, h)); rd = ImageDraw.Draw(road)
-for r in pq.read_table(DATA / "overture-city-centre/segments.parquet", columns=["geometry", "class", "subtype"]).to_pylist():
+for r in pq.read_table(DATA / "overture/segments.parquet", columns=["geometry", "class", "subtype"]).to_pylist():
     if r["class"] in ("primary", "secondary", "tertiary", "residential"):
         for l in shapely.get_parts(transform(at_px, shapely.from_wkb(r["geometry"]))): rd.line([tuple(c[:2]) for c in l.coords], fill=1, width=15)
 road = np.asarray(road, bool)[::2, ::2]; c = line[photo[::2, ::2][road & (ndvi[::2, ::2] < .1)]]; y = lum(c); sunny = c[y > np.percentile(y, 40)]
@@ -105,6 +105,7 @@ def middle(v):
     c = np.array([a for a, _ in v]); g = np.array([b for _, b in v]); o = np.argsort(c[:, 3]); g = np.cumsum(g[o]); near = np.abs(np.searchsorted(g / g[-1], [.35, .65])); k = o[near[0]:near[1] + 1]; return c[k, :3].mean(0)
 roofs = defaultdict(lambda: [0, 0])
 for (key, flat), v in sums.items(): roofs[key][flat] = hexed(np.clip(middle(v), .02, .75))
+if (p := DATA / "aerial/roofs.json").exists(): roofs = json.loads(p.read_text()) | roofs  # areas are added one after the other
 (DATA / "aerial/roofs.json").write_text(json.dumps(roofs, separators=(",", ":"))); print("roof colours", len(roofs))
 
 # The ground, metre by metre: the middle of what is not green for paving, of all for the rest, without roofs, tree crowns and shade.

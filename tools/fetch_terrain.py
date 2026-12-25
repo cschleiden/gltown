@@ -3,10 +3,11 @@ usage: fetch_terrain.py OUT_DIR    needs: pip install pmtiles"""
 import math, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from box import BOX
 from pmtiles.reader import Reader
 
 BASE = "https://s3.us-west-2.amazonaws.com/us-west-2.opendata.source.coop/mapterhorn/mapterhorn/"
-WEST, SOUTH, EAST, NORTH = 7.105, 50.979, 7.155, 51.004
+WEST, SOUTH, EAST, NORTH = BOX
 Z = 16
 out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
 

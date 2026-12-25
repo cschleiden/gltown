@@ -1,4 +1,6 @@
 """The painted ground picture and the flat areas: grass, paving, parking, water."""
+import base64
+import io
 import math
 import numpy as np
 import shapely
@@ -6,21 +8,22 @@ import shapely.affinity
 from PIL import Image
 from PIL import ImageDraw
 from PIL import ImageFilter
-from .base import OUT, X0, X1, Z0, Z1, area, dump, layer, pack
+from .base import MARGIN, X0, X1, Z0, Z1, dump, layer, wide
 from .markings import markings
-from .roads import clear_of, levels, rails, road_shapes, streets, tracks, ways
+from .roads import clear_of, levels, road_shapes, streets, tracks, ways
 from .buildings import solids
 from .garages import drives
 from .surfaces import cut
 
-PX = 4096 / (X1 - X0)
-size = (4096, round((Z1 - Z0) * PX))
+PX, RIM = 1.5, 10  # pixels per metre, and metres around the tile that the picture shows as well
+BX, BZ = X0 - MARGIN - RIM, Z0 - MARGIN - RIM  # drawn with some more around it, since shade reaches across the edge and light.py wants the neighbours
+size = (round((X1 - X0 + 2 * (MARGIN + RIM)) * PX), round((Z1 - Z0 + 2 * (MARGIN + RIM)) * PX))
 img = Image.new("RGB", size, "#8f9c63"); d = ImageDraw.Draw(img)
 mask = Image.new("L", (X1 - X0, Z1 - Z0), 0); md = ImageDraw.Draw(mask)
-def fill(dr, g, color, s, back=None):
+def fill(dr, g, color, s, back=None, x0=BX, z0=BZ):
     for p in getattr(g, "geoms", [g]):
-        if p.geom_type != "Polygon": continue
-        to = lambda c: [((x - X0) * s, (z - Z0) * s) for x, z in c]
+        if p.geom_type != "Polygon" or p.is_empty: continue
+        to = lambda c: [((x - x0) * s, (z - z0) * s) for x, z in c]
         dr.polygon(to(p.exterior.coords), fill=color)
         for i in p.interiors:
             if back is not None: dr.polygon(to(i.coords), fill=back)
@@ -30,7 +33,7 @@ COLOR = dict(residential="#8d9a62", commercial="#a5a094", retail="#aba598", indu
              plaza="#b0a595", grave_yard="#7f9a50", farmyard="#a39a78", school="#a9a28c", kindergarten="#a0a078", hospital="#aaa598",
              college="#a9a28c", track="#b06a4c", greenfield="#93a060")
 ORDER = ["residential", "commercial", "retail", "industrial", "works"]
-use = [r for r in layer("land_use") if r["class"] in COLOR and r["g"].intersects(area)]
+use = [r for r in layer("land_use") if r["class"] in COLOR and r["g"].intersects(wide)]
 use.sort(key=lambda r: (0 if r["class"] in ORDER else 1, -r["g"].area))
 for r in use: fill(d, r["g"], COLOR[r["class"]], PX)
 for r in layer("land"):
@@ -42,29 +45,31 @@ for r in layer("water"):
     if r["class"] == "sea": continue
     if "Line" in r["g"].geom_type:
         for l in getattr(r["g"], "geoms", [r["g"]]):
-            c = [((x - X0) * PX, (z - Z0) * PX) for x, z in l.coords]
+            c = [((x - BX) * PX, (z - BZ) * PX) for x, z in l.coords]
             d.line(c, fill="#6f9aa8", width=4)
-    else: fill(d, r["g"], "#6f9aa8", PX); fill(md, r["g"], 255, 1)
-for g in solids: fill(d, g, "#b9b3a6", PX); fill(md, g.buffer(1.5), 255, 1)
+    else: fill(d, r["g"], "#6f9aa8", PX); fill(md, r["g"], 255, 1, None, X0, Z0)
+for g in solids: fill(d, g, "#b9b3a6", PX); fill(md, g.buffer(1.5), 255, 1, None, X0, Z0)
 for l, w, _ in road_shapes: md.line([(x - X0, z - Z0) for x, z in l.coords], fill=255, width=math.ceil(w + 2))
-fill(md, drives, 255, 1); fill(md, clear_of, 255, 1)  # no trees on driveways and bridges
-for p in rails: md.line([(p[i] / 10 - X0, p[i + 1] / 10 - Z0) for i in range(0, len(p), 2)], fill=255, width=6)
+fill(md, drives, 255, 1, None, X0, Z0); fill(md, clear_of, 255, 1, None, X0, Z0)  # no trees on driveways and bridges
+for l in tracks: md.line([(x - X0, z - Z0) for x, z in l.coords], fill=255, width=6)
 GREEN = {"grass", "meadow", "park", "pitch", "cemetery", "garden", "orchard", "grave_yard", "recreation_ground", "allotments"}
 lots = [r["g"] for r in layer("infra") if r["class"] in ("parking", "parking_space") and "Polygon" in r["g"].geom_type]
 squares = [r["g"] for r in use if r["class"] in ("pedestrian", "plaza")]
 wet = [r["g"] for r in layer("water") if r["class"] != "sea" and "Polygon" in r["g"].geom_type]
 wet += [r["g"].buffer(1.3, cap_style="flat") for r in layer("water") if r["class"] == "stream" and "Line" in r["g"].geom_type and not r["is_intermittent"] and (r.get("level") or 0) >= 0]
 houses = shapely.union_all(solids)
-town = shapely.unary_union([r["g"] for r in layer("segments") if r["class"] == "pedestrian"]).buffer(30).intersection(area)  # paved from wall to wall, courtyards too
+town = shapely.unary_union([r["g"] for r in layer("segments") if r["class"] == "pedestrian"]).buffer(30).intersection(wide)  # paved from wall to wall, courtyards too
 town = shapely.union_all([town, *[g.buffer(3) for g in squares if g.intersects(town)]]).buffer(4).buffer(-4)
 green = [r["g"] for r in use if r["class"] in GREEN]; walls = houses.buffer(-.5)  # paving reaches a little under the walls
-infra = [(r["g"], r["class"], dict(r["source_tags"] or [])) for r in layer("infra") if r["class"] in ("crossing", "traffic_signals", "parking", "parking_space") and r["g"].intersects(area)]
+infra = [(r["g"], r["class"], dict(r["source_tags"] or [])) for r in layer("infra") if r["class"] in ("crossing", "traffic_signals", "parking", "parking_space") and r["g"].intersects(wide)]
 bays = [(g, t) for g, c, t in infra if c == "parking" and t.get("parking") == "street_side" and g.geom_type == "Polygon"]
 paint, across, rules = markings(streets, [i for i in infra if i[0].geom_type == "Point"], bays, [(g, t) for g, c, t in infra if c == "parking_space"])
 flats = cut(ways, dict(bays=shapely.union_all([g for g, _ in bays]).difference(houses), paint=paint, across=across, town=town.difference(shapely.union_all([walls, *green])), grass=shapely.union_all(green).difference(houses).simplify(.25), parking=shapely.union_all(lots).difference(houses), square=shapely.union_all(squares).difference(houses), water=shapely.union_all(wet).difference(houses)), walls, houses, tracks, drives, shapely.union_all([v.stub for v in levels]), shapely.union_all([v.hole for v in levels]))
-dump("areas.json", pack(flats))
+dump("areas.json", flats)
 shade = Image.new("L", size, 0); sd = ImageDraw.Draw(shade)
 for g in solids: fill(sd, g, 255, PX, 0)
 soft = np.asarray(shade.filter(ImageFilter.GaussianBlur(3.2))).astype(np.float32)[..., None] / 255  # daylight missing close to walls
 img = Image.fromarray((np.asarray(img) * (1 - .42 * soft)).astype(np.uint8))
-img.save(OUT / "ground.webp", quality=82, method=4); print("ground.webp", (OUT / "ground.webp").stat().st_size // 1024, "KB")
+crop = lambda m: img.crop((round(m * PX), round(m * PX), size[0] - round(m * PX), size[1] - round(m * PX))); picture = crop(MARGIN + RIM)
+webp = io.BytesIO(); crop(MARGIN).save(webp, "WEBP", quality=82, method=4); print("ground picture", webp.tell() // 1024, "KB")
+dump("ground.json", dict(rim=RIM, webp=base64.b64encode(webp.getvalue()).decode()))

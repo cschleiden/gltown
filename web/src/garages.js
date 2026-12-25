@@ -36,7 +36,7 @@ export function garages(world, list) {
     }
     quad([at(-half, y1, D), at(half, y1, D), at(half, y1 + W, D), at(-half, y1 + W, D)], front, frame); quad([at(-half, y1, 0), at(half, y1, 0), at(half, y1, D), at(-half, y1, D)], [0, -1, 0], frame); quad([at(-half - W, y1 + W, D), at(half + W, y1 + W, D), at(half + W, y1 + W, 0), at(-half - W, y1 + W, 0)], [0, 1, 0], frame);
   }
-  const material = new THREE.MeshStandardMaterial({ ...picture(), vertexColors: true, roughness: .62, bumpScale: 1.5 });
+  const material = world.mats.doors ??= new THREE.MeshStandardMaterial({ ...picture(), vertexColors: true, roughness: .62, bumpScale: 1.5, userData: { shared: true } });
   for (const o of blocks.values()) {
     const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', o.p, 3], ['normal', o.n, 3], ['uv', o.u, 2], ['color', o.c, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
     const m = new THREE.Mesh(g, material); m.receiveShadow = true; g.computeBoundingSphere(); m.boundingSphere = g.boundingSphere; m.userData.far = 260; group.add(m);

@@ -1,8 +1,8 @@
 // Streets above or below the ground: bridges, and road tunnels with the cuttings in front of them. tools/world/levels.py finds them and their heights, decks.py cuts their surfaces.
 // A level is laid like the ground (areas in streets.js), only that its own height takes the place of the ground's. Everything else about it is built here.
 import * as THREE from 'three';
-import { areas, rails, slope } from './streets.js';
-import { mesh, SEA } from './pieces.js';
+import { areas, pieces, rails } from './streets.js';
+import { lieOn, mesh, SEA, unstep } from './pieces.js';
 
 const TOP = .1, STEP_UP = 1.2; // sidewalks lie this high over their level; and what a person counts as being on it
 const smooth = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
@@ -11,8 +11,9 @@ const within = (rings, x, z) => { let odd = false; for (const r of rings) for (l
 const blank = () => ({ p: [], n: [], u: [], c: [], i: [] });
 
 class Level {
-  constructor(d, ground) {
-    this.d = d; this.tunnel = d.sort === 'tunnel'; this.ground = ground; this.shape = d.shape.map(path); this.hole = d.hole.map(path);
+  constructor(d) {
+    const points = unstep(d.ground); this.d = d; this.tunnel = d.sort === 'tunnel'; this.ground = (x, z) => lieOn(points, x, z); // it may reach over the edge of its tile, so it brings the ground around it along
+    this.shape = d.shape.map(path); this.hole = d.hole.map(path);
     const xs = this.shape[0].map((p) => p[0]), zs = this.shape[0].map((p) => p[1]); this.box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
   }
   has(x, z) { const [a, b, c, e] = this.box; return x >= a && x <= c && z >= b && z <= e && within(this.shape, x, z); }
@@ -28,32 +29,36 @@ class Level {
   }
 }
 
-export class Levels {
-  constructor(world, data) {
-    this.world = world; this.list = data.map((d) => new Level(d, (x, z) => world.lie(x, z)));
-    this.caps = data.flatMap((d) => d.caps);
-  }
+// Tells whether a stretch of kerb, from p to q, lies where a street goes on onto a bridge or into a tunnel. There is no kerb there.
+export const joints = (caps) => ([px, pz], [qx, qz]) => {
+  const x = (px + qx) / 2, z = (pz + qz) / 2, l = Math.hypot(qx - px, qz - pz);
+  return caps.some(([ax, az, bx, bz]) => { const dx = bx - ax, dz = bz - az, q = dx * dx + dz * dz, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / q)); return Math.hypot(ax + dx * t - x, az + dz * t - z) < .25 && Math.abs((qx - px) * dx + (qz - pz) * dz) > .8 * l * Math.sqrt(q); });
+};
+
+export class Levels { // all bridges and tunnels in the tiles that are loaded
+  constructor() { this.list = []; }
+  add(tile, data) { for (const d of data) { const l = new Level(d); l.tile = tile; this.list.push(l); this.#build(tile, l); } }
+  remove(tile) { this.list = this.list.filter((l) => l.tile !== tile); }
   at(x, z) { return this.list.filter((l) => l.has(x, z)); }
-  joint([px, pz], [qx, qz]) { const x = (px + qx) / 2, z = (pz + qz) / 2, l = Math.hypot(qx - px, qz - pz); return this.caps.some(([ax, az, bx, bz]) => { const dx = bx - ax, dz = bz - az, q = dx * dx + dz * dz, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / q)); return Math.hypot(ax + dx * t - x, az + dz * t - z) < .25 && Math.abs((qx - px) * dx + (qz - pz) * dz) > .8 * l * Math.sqrt(q); }); } // the street goes on here, so there is no kerb
   // The height of the level that someone at height y walks on, or null for the ground. Without y: the ground, except where it is taken away.
   height(x, z, y) {
     let best = null;
-    for (const l of this.at(x, z)) { const h = l.lie(x, z) + (l.world?.dip(x, z) ?? 0); if (l.open(x, z) || (y !== undefined && (l.tunnel ? y < this.world.lie(x, z) - 1.5 : y > h - STEP_UP))) best = Math.max(best ?? -1e9, h); }
+    for (const l of this.at(x, z)) { const h = l.lie(x, z) + (l.world?.dip(x, z) ?? 0); if (l.open(x, z) || (y !== undefined && (l.tunnel ? y < l.ground(x, z) - 1.5 : y > h - STEP_UP))) best = Math.max(best ?? -1e9, h); }
     return best;
   }
-  under(p) { return p.y !== undefined && this.list.some((l) => l.tunnel && l.has(p.x, p.z) && !l.open(p.x, p.z) && p.y < this.world.lie(p.x, p.z) - 1.5); } // in a tunnel
+  under(p) { return p.y !== undefined && this.list.some((l) => l.tunnel && l.has(p.x, p.z) && !l.open(p.x, p.z) && p.y < l.ground(p.x, p.z) - 1.5); } // in a tunnel
   ceiling(x, z, y) { let c = 1e9; for (const l of this.at(x, z)) if (!l.open(x, z)) { const h = l.lie(x, z); if (l.tunnel ? y < h + l.d.head : y < h - l.d.thick) c = Math.min(c, l.tunnel ? h + l.d.head : h - l.d.thick); } return c; }
 
-  build() {
-    const { world } = this, concrete = world.mats.concrete, parts = { concrete: blank(), dark: blank(), railing: blank(), bars: blank(), lamp: blank() }, dim = new Map();
-    const dimmed = (m) => { let c = dim.get(m); if (!c) { c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = () => `${m.customProgramCacheKey()}dim`; c.vertexColors = true; dim.set(m, c); } return c; };
+  #build(world, level) {
+    const concrete = world.mats.concrete, parts = { concrete: blank(), dark: blank(), railing: blank(), bars: blank(), lamp: blank() }, dim = world.city.dim ??= new Map();
+    const dimmed = (m) => { let c = dim.get(m); if (!c) { c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = () => `${m.customProgramCacheKey()}dim`; c.vertexColors = true; c.userData.shared = true; dim.set(m, c); } return c; };
     const quad = (o, a, b, c, d, n, light) => { const k = o.p.length / 3, l = Math.hypot(b[0] - a[0], b[2] - a[2]), h = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]); o.p.push(...a, ...b, ...c, ...d); for (let i = 0; i < 4; i++) o.n.push(...n); o.u.push(0, 0, l / 3, 0, l / 3, h / 3, 0, h / 3); for (const q of [a, b, c, d]) o.c.push(...(light ? light(q[0], q[2]) : [1, 1, 1])); const p = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], q = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], face = (p[1] * q[2] - p[2] * q[1]) * n[0] + (p[2] * q[0] - p[0] * q[2]) * n[1] + (p[0] * q[1] - p[1] * q[0]) * n[2]; o.i.push(...(face > 0 ? [k, k + 1, k + 2, k, k + 2, k + 3] : [k, k + 2, k + 1, k, k + 3, k + 2])); }; // seen from the side to which n points
     const wall = (o, a, b, n, light) => quad(o, a.slice(0, 3), b.slice(0, 3), [b[0], b[3], b[2]], [a[0], a[3], a[2]], n, light); // a, b: x, lower y, z, upper y
     const block = (o, x, y, z, u, l, w, h) => { const v = [-u[1], u[0]], at = (f, s, t) => [x + u[0] * l * f + v[0] * w * s, y + h * t, z + u[1] * l * f + v[1] * w * s]; for (const [f, s, g, r, n] of [[-.5, .5, .5, .5, [v[0], 0, v[1]]], [.5, -.5, -.5, -.5, [-v[0], 0, -v[1]]], [.5, .5, .5, -.5, [u[0], 0, u[1]]], [-.5, -.5, -.5, .5, [-u[0], 0, -u[1]]]]) quad(o, at(f, s, 0), at(g, r, 0), at(g, r, 1), at(f, s, 1), n); quad(o, at(-.5, .5, 1), at(.5, .5, 1), at(.5, -.5, 1), at(-.5, -.5, 1), [0, 1, 0]); };
-    for (const level of this.list) {
-      const { d, tunnel } = level, lie = (x, z) => level.lie(x, z), ground = (x, z) => world.lie(x, z), sheets = (data, up, light, flip) => { for (const [p, t] of areas.pieces(data)) { const o = parts[tunnel ? 'dark' : 'concrete'], k = o.p.length / 3; for (const [x, z] of p) { o.p.push(x, up(x, z), z); o.n.push(0, -1, 0); o.u.push(x / 3, z / 3); o.c.push(...(light ? light(x, z) : [1, 1, 1])); } for (let i = 0; i < t.length; i += 3) o.i.push(k + t[i], k + t[i + 2], k + t[i + 1]); } };
+    {
+      const { d, tunnel } = level, lie = (x, z) => level.lie(x, z), { ground } = level, sheets = (data, up, light, flip) => { for (const [p, t] of pieces(data)) { const o = parts[tunnel ? 'dark' : 'concrete'], k = o.p.length / 3; for (const [x, z] of p) { o.p.push(x, up(x, z), z); o.n.push(0, -1, 0); o.u.push(x / 3, z / 3); o.c.push(...(light ? light(x, z) : [1, 1, 1])); } for (let i = 0; i < t.length; i += 3) o.i.push(k + t[i], k + t[i + 2], k + t[i + 1]); } };
       const mouths = d.mouths, light = tunnel ? (x, z) => { if (level.open(x, z)) return [1, 1, 1]; let s = 1e9; for (const [a, b, ux, uz, h] of mouths) s = Math.min(s, Math.hypot(x - a, z - b)); const k = .24 + .76 * Math.exp(-Math.max(0, s - 2) / 7); return [k, k * .97, k * .9]; } : null;
-      const own = level.world = Object.assign(Object.create(world), { lie, tint: light, dip: null, mats: tunnel ? new Proxy(world.mats, { get: (m, k) => dimmed(m[k]) }) : world.mats, open: (a, b) => this.joint(a, b) });
+      const own = level.world = Object.assign(Object.create(world), { lie, tint: light, dip: null, mats: tunnel ? new Proxy(world.mats, { get: (m, k) => dimmed(m[k]) }) : world.mats, open: joints(d.caps) });
       areas(own, d.flats); rails(own, d.rails.map((q) => path(q).flat()));
       const eachStep = (list, f) => { for (const q of list) { const p = path(q); for (let i = 0; i + 1 < p.length; i++) { const [ax, az] = p[i], [bx, bz] = p[i + 1], l = Math.hypot(bx - ax, bz - az); if (l > .01) f(ax, az, bx, bz, [(bz - az) / l, 0, (ax - bx) / l], l, i, p); } } }; // the level on the left, n points away from it
       const clear = (x, z) => lie(x, z) - d.thick - ground(x, z);

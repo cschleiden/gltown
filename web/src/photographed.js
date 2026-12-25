@@ -1,8 +1,9 @@
 // Ordinary houses that follow a photograph. Walls and roofs are surveyed; the fronts are written out in facades/*.json, in the steps listed in facades/README.md.
 import * as THREE from 'three';
+import { tower } from './towers.js';
 
-const WHITE = '#f4f1ea', GREEN = '#2c5b4d', LINE = 64, PANES = 128, signs = new Map(); let sheet, used = 0;
-export const signboard = () => sheet ??= newSheet(12);
+const WHITE = '#f4f1ea', GREEN = '#2c5b4d', LINE = 64, PANES = 128, LINES = 62, signs = new Map(); let sheet, used = 0;
+export const signboard = () => sheet ??= newSheet(LINES); // one for the whole city; the oldest names go when it is full
 function newSheet(lines) { // on top four kinds of window glass of 256 by 128, below the boards of 1024 by 64
   const c = document.createElement('canvas').getContext('2d'); c.canvas.width = 1024; c.canvas.height = 2 ** Math.ceil(Math.log2(PANES + lines * LINE));
   for (let i = 0; i < 4; i++) {
@@ -13,7 +14,7 @@ function newSheet(lines) { // on top four kinds of window glass of 256 by 128, b
   return c;
 }
 function lettering(text, back, ink, font) {
-  const k = [text, back, ink, font].join('|'); if (signs.has(k)) return signs.get(k); const c = signboard(), y = PANES + used++ * LINE; c.fillStyle = back; c.fillRect(0, y, 1024, LINE); c.fillStyle = ink; c.font = font === 'serif' ? '700 46px Georgia, serif' : font === 'script' ? 'italic 600 44px Georgia, serif' : '600 44px Barlow, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 512, y + 34, 980); signs.set(k, y); return y;
+  const k = [text, back, ink, font].join('|'); if (signs.has(k)) return signs.get(k); const c = signboard(), y = PANES + used++ % LINES * LINE; for (const [o, at] of signs) if (at === y) signs.delete(o); c.fillStyle = back; c.fillRect(0, y, 1024, LINE); c.fillStyle = ink; c.font = font === 'serif' ? '700 46px Georgia, serif' : font === 'script' ? 'italic 600 44px Georgia, serif' : '600 44px Barlow, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 512, y + 34, 980); signs.set(k, y); return y;
 }
 
 // The survey cuts a wall into pieces where its height changes: pieces in one plane are one wall again.
@@ -148,6 +149,6 @@ function details(name, o, steps) {
   return (ctx) => { const views = around(ctx, name.replace(/ [^ ]+$/, ''), o); if (o !== steps) { if (!Object.keys(views).length) return; } else plans.set(name, { ground: ctx.ground, views }); for (const [k, side] of Object.entries(views)) { const list = steps[k] ?? (o.all && steps.front); if (list) layOut(tools(ctx, side, k === 'front' && o === steps), typeof list === 'string' ? steps[list] : list, ctx, side); } };
 }
 export function photographed(facades) {
-  const list = Object.entries(facades), lines = JSON.stringify(facades).split('"sign":').length; sheet = newSheet(lines); signs.clear(); used = 0;
-  return Object.fromEntries(list.flatMap(([name, o]) => { const look = { scale: 5, ...Object.fromEntries(Object.entries(o).filter(([k]) => !VIEWS.includes(k) && k !== 'annex')) }; return [[name, () => ({ ...look, details: details(name, o, o) })], [`${name}~`, () => ({ ...look, details: o.annex && details(name, o, o.annex) })]]; })); // the second: lesser parts of the same house, which share its colours and what "annex" lists
+  const list = Object.entries(facades);
+  return Object.fromEntries(list.flatMap(([name, o]) => { if (o.tower) return tower(name, o); const look = { scale: 5, ...Object.fromEntries(Object.entries(o).filter(([k]) => !VIEWS.includes(k) && k !== 'annex')) }; return [[name, () => ({ ...look, details: details(name, o, o) })], [`${name}~`, () => ({ ...look, details: o.annex && details(name, o, o.annex) })]]; })); // the second: lesser parts of the same house, which share its colours and what "annex" lists
 }

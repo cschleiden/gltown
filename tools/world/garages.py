@@ -13,17 +13,22 @@ from rasterio.features import rasterize
 from scipy import ndimage
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra
-from .base import SRC, STEP, X0, X1, Z0, Z1, area, dump
+from . import base
+from .base import MARGIN, SRC, STEP, dump, inside, wide
 from .buildings import LOD2, function, solids
-from .roads import DRIVE, road_shapes
-from .terrain import H
+from .levels import DRIVE
+from .roads import road_shapes
+from .relief import near as heights_of
+
+X0, X1, Z0, Z1 = base.X0 - MARGIN, base.X1 + MARGIN, base.Z0 - MARGIN, base.Z1 + MARGIN  # the neighbours too: a driveway may come from the next tile
+H = heights_of(X0, X1, Z0, Z1, STEP)
 
 GARAGE, CARPORT = 2460, 1611  # kinds of building in the survey (ALKIS): for parking, and an open roof for cars
 DOOR, PITCH, APRON = 2.5, 2.75, 5.  # metres: widest door, wall per door, paving in front of the doors
 STRAIGHT = 14  # a street this close in front of the doors is reached straight across, the full width of them
 WIDE = 2.9  # of a driveway
 FAR = 60  # longest driveway
-GREEN_AT = (-1500, -1050)  # corner of aerial/green.png, 1 pixel per metre: 0 paved, 255 plants, 128 hidden by a roof or a tree
+GREEN_AT = (-3500, -2150)  # corner of aerial/green.png, 1 pixel per metre: 0 paved, 255 plants, 128 hidden by a roof or a tree
 
 ground_at = lambda x, z: ndimage.map_coordinates(H, [np.atleast_1d((z - Z0) / STEP), np.atleast_1d((x - X0) / STEP)], order=1, mode="nearest")
 size = (Z1 - Z0, X1 - X0)
@@ -43,11 +48,11 @@ class Garage:
         self.key, self.foot, self.code, self.sides = str(b[4] or b[0]), foot, code, []
         self.roof = np.concatenate([np.array(f[1]).reshape(-1, 3) / 100 for f in b[5] if f[0] == 1] or [np.zeros((0, 3))])
 garages = []
-for b in LOD2["buildings"]:
+for b in LOD2:
     code = int((function.get(b[4] or b[0]) or b[1] or "0_0").split("_")[1])
     if code not in (GARAGE, CARPORT): continue  # corners below are rounded to 10 cm, as in houses.json, so that doors lie on the walls that are drawn
     l = [np.round(np.array(f[1]).reshape(-1, 3)[:, :2] / 10) / 10 for f in b[5] if f[0] == 2]; foot = shapely.union_all([shapely.make_valid(shapely.Polygon(p)) for p in l if len(p) > 3]) if l else shapely.Polygon()
-    if 11 < foot.area < 400 and area.contains(foot.centroid): garages.append(Garage(b, foot, code))
+    if 11 < foot.area < 400 and wide.contains(foot.centroid): garages.append(Garage(b, foot, code))
 
 # How hard it is to drive from the streets to anywhere
 streets = [l.buffer(w / 2) for l, w, c in road_shapes if c in DRIVE - {"pedestrian", "track"}]; street = shapely.union_all(streets); shapely.prepare(street)
@@ -77,7 +82,7 @@ def sides_of(g):
         inward = shapely.LineString([mid - out * .05, mid - out * 40]).intersection(g.foot); deep = inward.length  # a garage has room for a car behind its door
         if deep < 4: continue
         strip = lambda d, a=a, b=b, u=u, out=out: shapely.Polygon([a + u * .3, b - u * .3, b - u * .3 + out * d, a + u * .3 + out * d]); front = strip(4.5)
-        if not area.contains(front): continue
+        if not wide.contains(front): continue
         blocked = others(front.buffer(-.1), g.foot) / front.area
         if blocked > .25: continue
         at = mid + out * 3; i = cell(*at); drive = hard[i] if i >= 0 and np.isfinite(hard[i]) else 0 if street.intersects(shapely.Point(at)) else FAR * 4
@@ -126,7 +131,7 @@ for g in garages:
         for i in range(k):
             p = a + u * l * (i + .5) / k; wide = min(DOOR, l / k - .3); span = shapely.Polygon([p + u * e * (wide / 2 + .1) + out * f for e, f in ((-1, -.4), (1, -.4), (1, .5), (-1, .5))])
             stands = shapely.get_coordinates(shapely.union_all([g.foot, *[garages[j].foot for j in tree.query(span)]]).intersection(span)); p = p + out * max(((c - p) @ out for c in stands), default=0)  # in front of small steps in the wall
-            doors.append((p[0], p[1], math.atan2(out[0], out[1]), wide, s["eave"], look % 1000))
+            if inside(*g.foot.centroid.coords[0]): doors.append((p[0], p[1], math.atan2(out[0], out[1]), wide, s["eave"], look % 1000))
     ray = shapely.LineString([mid, mid + out * STRAIGHT]).intersection(street); d = ray.distance(shapely.Point(mid)) if not ray.is_empty else None
     if d is not None and others(s["strip"](d), g.foot) < .3: aprons.append(s["strip"](d + 1.5)); stats["straight"] += 1; continue
     aprons.append(s["strip"](APRON).difference(shapely.union_all([solids[i] for i in solid.query(s["strip"](APRON))]))); i = cell(*(mid + out * 3))

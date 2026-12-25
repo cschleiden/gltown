@@ -59,7 +59,7 @@ def deck(level, solids, lie, streets_below, others):
         return p.done()
     for name, g in order:
         g = g.intersection(shape); out[name] = cover(g if name == "line" else g.difference(above)); above = above if name == "line" else union([above, g])
-    flats = dict({k: v for k, v in out.items() if v["n"]}, edge=outline(road, shapely.Polygon()) if not road.is_empty else dict(n=[], d=[], flip=[]), flank=[])
+    flats = dict({k: v for k, v in out.items() if v["n"]}, edge=outline(road, shapely.Polygon(), True) if not road.is_empty else dict(n=[], d=[], flip=[]), flank=[])
     # The edge all around, but not where the street goes on
     rim, fence, holes, roofs, mouths, piers, walls = [], [], [], [], [], [], []; ring = [np.asarray(shapely.segmentize(r, CELL).coords) for r in (shapely.orient_polygons(shape).exterior, *shapely.orient_polygons(shape).interiors)]  # the level on the left
     def side(p): d = np.diff(p, axis=0); l = np.maximum(np.hypot(*d.T), 1e-6); m = (p[1:] + p[:-1]) / 2; return m, np.c_[d[:, 1], -d[:, 0]] / l[:, None]
@@ -99,5 +99,5 @@ def deck(level, solids, lie, streets_below, others):
     level.hole = hole; level.stub = union([flat(l.way.line, l.way.half + .02) for l in level.lines if l.role == "ramp"]).difference(beside)
     seams = [c for s in lines(road.boundary.intersection(beside.buffer(.05))) for a, b in zip(s.coords, s.coords[1:]) for c in [(*a, *b, 0, 0)] if math.dist(a, b) > .01] if not road.is_empty and not beside.is_empty else []
     cm = lambda l: [np.diff(np.round(np.asarray(p) * 100).astype(int), axis=0, prepend=0).ravel().tolist() for p in l]; num = lambda l, n=2: [[round(float(v), n) for v in p] for p in l]
-    return dict(sort=level.sort, surveyed=round(level.surveyed, 2), thick=thick, head=head, lines=[dict(p=np.round(np.c_[l.p, l.y], 2).ravel().tolist(), own=np.round(l.own, 2).tolist(), street=l.way.kind in (0, 2)) for l in level.lines], shape=cm([shape.exterior.coords, *[i.coords for i in shape.interiors]]), hole=cm([p.exterior.coords for p in parts(hole, .05)]),
+    return dict(sort=level.sort, ground=lie.points, surveyed=round(level.surveyed, 2), thick=thick, head=head, lines=[dict(p=np.round(np.c_[l.p, l.y], 2).ravel().tolist(), own=np.round(l.own, 2).tolist(), street=l.way.kind in (0, 2)) for l in level.lines], shape=cm([shape.exterior.coords, *[i.coords for i in shape.interiors]]), hole=cm([p.exterior.coords for p in parts(hole, .05)]),
                 caps=num([*level.caps, *seams]), flats=flats, under=cover(shape.difference(hole)) if not tunnel else None, roof=cover(roof) if tunnel else None, rim=cm(rim), fence=cm(fence), low=cm(walls), piers=num(piers), mouths=num(mouths), rails=cm([l.way.line.coords for l in level.lines if l.way.kind == "rail"]))

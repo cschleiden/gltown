@@ -9,7 +9,8 @@ await p.route(/googleapis/, (r) => r.abort()); await p.addInitScript(() => { win
 await p.goto(url); await p.waitForFunction(() => window.game, null, { timeout: 25000 });
 await p.evaluate(() => Promise.all(game.world.group.children.map((o) => o.userData.ready))); // the cars come a moment later
 for (const [n, c] of Object.entries(JSON.parse(views))) {
-  await p.evaluate((c) => {
+  await p.evaluate(async (c) => {
+    await game.world.arrive(c[0], c[2], 320); // the tiles around, too
     const { me, camera: k } = game, still = { right: 0, up: 0, lookX: 0, lookY: 0, zoom: 0 };
     me.place(c[0], c[2], 0); me.visible = false; for (let i = 0; i < 6; i++) game.tick(1 / 60, still);
     const on = (x, y, z) => [x, game.world.height(x, z) + y, z]; k.position.set(...on(c[0], c[1], c[2])); k.lookAt(...on(c[3], c[4], c[5])); k.updateMatrixWorld(); game.draw();

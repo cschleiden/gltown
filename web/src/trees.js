@@ -99,8 +99,10 @@ function foliage(square, tree, every, larger, folded) { // twigs as cards, shade
   return geometry(o);
 }
 
-export function trees(world, list, mats, most) {
-  const group = new THREE.Group(), small = most < 9000, n = Math.min(most, list.length / 5), FULL = small ? [24, 12] : [42, 40], PLAIN = small ? [80, 70] : [150, 240]; // up to how far, and how many at most
+export function trees(world, tiles, mats, most) { // all trees of the city; those of a tile are set down again when its real ground is there
+  let all = 0; for (const t of Object.values(tiles)) all += t.trees.length / 5; const share = Math.min(1, most / all), list = [], owner = new Map(); // on a phone some are left out, evenly
+  for (const [key, { trees: l }] of Object.entries(tiles)) { const from = list.length / 5; for (let i = 0; i < l.length / 5; i++) if (Math.floor((i + 1) * share) > Math.floor(i * share)) for (let k = 0; k < 5; k++) list.push(l[i * 5 + k]); owner.set(key, [from, list.length / 5]); }
+  const group = new THREE.Group(), small = most < 20000, n = list.length / 5, FULL = small ? [24, 12] : [42, 40], PLAIN = small ? [80, 70] : [150, 240]; // up to how far, and how many at most
   const kinds = SPECIES.flatMap((s, k) => SIZES.map(([H, seed]) => { const t = grow(s, H, 7919 * (k + 1) + seed * 101); return { s, k, H, R: t.R, tree: t }; }));
   const at = [], tone = [], c = new THREE.Color(), rnd = chance(5), m = new THREE.Matrix4(), turn = new THREE.Quaternion();
   for (let i = 0; i < n; i++) {
@@ -117,7 +119,8 @@ export function trees(world, list, mats, most) {
   const COLS = 6, side = small ? 128 : 256, sheet = new THREE.WebGLRenderTarget(COLS * side, COLS * side, { samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 }); mats.trees.far.map = mats.trees.shadow.map = sheet.texture;
   kinds.forEach((g, i) => { const all = new THREE.Box3(); for (const o of full[i]) { o.geometry.computeBoundingBox(); all.union(o.geometry.boundingBox); } g.half = Math.max(all.max.x, -all.min.x, all.max.z, -all.min.z) * 1.03; g.top = all.max.y * 1.02; g.foot = .35; }); // what a picture has to hold
   const card = new THREE.PlaneGeometry(2, 1).translate(0, .5, 0), far = new THREE.InstancedMesh(card, mats.trees.far, n), kind = new Float32Array(n * 4); far.customDepthMaterial = mats.trees.shadow;
-  at.forEach((t, i) => { const g = kinds[t.kind]; m.makeScale(t.size[0] * g.half, t.size[1] * (g.top + g.foot), t.size[0] * g.half).setPosition(t.x, t.y - t.size[1] * g.foot, t.z); far.setMatrixAt(i, m); far.setColorAt(i, tone[i]); kind.set([t.kind % COLS / COLS, Math.floor(t.kind / COLS) / COLS, (i % 2 ? 1 : -1) / COLS, 1], i * 4); });
+  const stand = (t, i) => { const g = kinds[t.kind]; m.makeScale(t.size[0] * g.half, t.size[1] * (g.top + g.foot), t.size[0] * g.half).setPosition(t.x, t.y - t.size[1] * g.foot, t.z); far.setMatrixAt(i, m); };
+  at.forEach((t, i) => { stand(t, i); far.setColorAt(i, tone[i]); kind.set([t.kind % COLS / COLS, Math.floor(t.kind / COLS) / COLS, (i % 2 ? 1 : -1) / COLS, 1], i * 4); });
   const shown = new THREE.InstancedBufferAttribute(kind, 4).setUsage(THREE.DynamicDrawUsage); card.setAttribute('kind', shown); far.castShadow = true; far.frustumCulled = false; group.add(far);
   let taken = false; far.onBeforeRender = (renderer) => {
     if (taken) return; taken = true; const scene = new THREE.Scene(), was = { target: renderer.getRenderTarget(), color: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), clear: renderer.autoClear, shadow: renderer.shadowMap.autoUpdate };
@@ -129,6 +132,7 @@ export function trees(world, list, mats, most) {
   };
 
   const last = V(1e9), near = [], drawn = new Set();
+  group.userData.settle = (key) => { const [a, b] = owner.get(key) ?? [0, 0]; for (let i = a; i < b; i++) { at[i].y = world.height(at[i].x, at[i].z); stand(at[i], i); } if (b > a) { far.instanceMatrix.addUpdateRange(a * 16, (b - a) * 16); far.instanceMatrix.needsUpdate = true; } last.set(1e9, 0, 0); };
   group.userData.look = (p) => { // called a few times a second with the viewer's place
     if (last.distanceTo(p) < 1.5) return; last.copy(p); near.length = 0;
     for (const t of at) { const d = Math.hypot(t.x - p.x, t.z - p.z) - t.r; if (d < PLAIN[0]) { t.d = d; near.push(t); } }

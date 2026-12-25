@@ -22,11 +22,12 @@ function skin() {
 }
 
 class Fleet extends THREE.BatchedMesh {
-  #x = 1e9; #z = 1e9;
-  constructor(places, levels, corners, indices, near) { super(places.length, corners, indices, skin()); Object.assign(this, { places, levels, near, sortObjects: false, frustumCulled: false, castShadow: true, receiveShadow: true }); }
+  #x = 1e9; #z = 1e9; places = new Map(); // instance: [x, z, model]
+  constructor(most, levels, corners, indices, near) { super(most, corners, indices, skin()); Object.assign(this, { levels, near, sortObjects: false, frustumCulled: false, castShadow: true, receiveShadow: true }); }
+  changed() { this.#x = 1e9; }
   #choose({ x, z }) { // which level of detail each car needs from here
     if (Math.hypot(x - this.#x, z - this.#z) < 2) return; this.#x = x; this.#z = z;
-    this.places.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - z) / this.near, l = FAR.findIndex((f) => d < f); this.setVisibleAt(i, l >= 0); if (l >= 0) this.setGeometryIdAt(i, this.levels[p[3]][l]); });
+    for (const [i, p] of this.places) { const d = Math.hypot(p[0] - x, p[1] - z) / this.near, l = FAR.findIndex((f) => d < f); this.setVisibleAt(i, l >= 0); if (l >= 0) this.setGeometryIdAt(i, this.levels[p[2]][l]); }
   }
   onBeforeShadow(renderer, object, camera, ...rest) { this.#choose(camera.position); super.onBeforeShadow(renderer, object, camera, ...rest); }
   onBeforeRender(renderer, scene, camera, ...rest) { this.#choose(camera.position); super.onBeforeRender(renderer, scene, camera, ...rest); }
@@ -48,28 +49,48 @@ function plates() {
   return m;
 }
 
-async function build(group, places, stand, few) {
+async function build(few) {
   const get = async (f) => { const r = await fetch(`./cars/${f}`); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r; };
   const [{ models }, data] = await Promise.all([get('cars.json').then((r) => r.json()), get('shapes.json').then((r) => r.json()).then((s) => new Response(new Blob([Uint8Array.from(atob(s), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())]);
-  const all = models.flatMap((m) => m.levels), fleet = new Fleet(places, [], all.reduce((s, l) => s + l[0], 0), all.reduce((s, l) => s + l[1], 0), few ? .5 : 1), o = new THREE.Object3D(), tone = new THREE.Color();
+  const all = models.flatMap((m) => m.levels), fleet = new Fleet(MOST, [], all.reduce((s, l) => s + l[0], 0), all.reduce((s, l) => s + l[1], 0), few ? .5 : 1);
   for (const m of models) fleet.levels.push(m.levels.map(([n, count, p, q, l, ix]) => {
     const g = new THREE.BufferGeometry(), at = new Float32Array(n * 3), mm = new Int16Array(data, p, n * 3), nor = new Int8Array(n * 3), turn = new Int8Array(data, q, n * 4); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { at[i * 3 + k] = mm[i * 3 + k] / 1000; nor[i * 3 + k] = turn[i * 4 + k]; }
     g.setAttribute('position', new THREE.BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true)); g.setAttribute('look', new THREE.BufferAttribute(new Uint8Array(data, l, n * 4), 4)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(data, ix, count), 1));
     return fleet.addGeometry(g);
   }));
-  const plate = new THREE.PlaneGeometry(.52, .112), signs = new THREE.InstancedMesh(plate, plates(), places.length * 2), cell = new Float32Array(places.length * 4), local = new THREE.Matrix4(), turn = new THREE.Matrix4();
-  places.forEach((p, i) => {
-    const m = models[p[3]], k = Math.floor(chance(i, 9) * ROWS * COLS); stand(o, p); o.updateMatrix(); fleet.addInstance(fleet.levels[p[3]][2]); fleet.setMatrixAt(i, o.matrix); fleet.setColorAt(i, tone.set(m.colours ? m.colours[Math.floor(chance(i, 1) * m.colours.length)] : paintOf(i)));
-    m.plates.forEach(([h, z, lean], e) => { local.makeRotationY(e ? Math.PI : 0).multiply(turn.makeRotationX(-lean)).setPosition(0, h, z); signs.setMatrixAt(i * 2 + e, local.premultiply(o.matrix)); cell.set([k % COLS, ROWS - 1 - Math.floor(k / COLS)], (i * 2 + e) * 2); });
-  });
+  const plate = new THREE.PlaneGeometry(.52, .112), signs = new THREE.InstancedMesh(plate, plates(), MOST * 2), cell = new Float32Array(MOST * 4); signs.count = 0;
   plate.setAttribute('cell', new THREE.InstancedBufferAttribute(cell, 2)); signs.receiveShadow = true; signs.frustumCulled = false;
-  group.add(fleet, signs);
+  return { models, fleet, signs, cell };
 }
 
-export function cars(world, list, few) { // list: x, z, heading, model, length, width, height of each car, from tools/world/props.py
-  const group = new THREE.Group(), places = triples(list, 7);
-  const stand = (o, [x, z, a, , l]) => { const s = Math.sin(a), k = Math.cos(a), r = l * .3, f = world.height(x + s * r, z + k * r), b = world.height(x - s * r, z - k * r); o.position.set(x, (f + b) / 2 + .1, z); o.rotation.set(-Math.atan((f - b) / r / 2), a, 0, 'YXZ'); };
-  for (const [x, z, a, , l, w, h] of places) { const s = Math.sin(a), k = Math.cos(a), q = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([f, c]) => [x + s * f * l / 2 + k * c * w * .45, z + k * f * l / 2 - s * c * w * .45]); q.forEach((e, i) => world.wall(e, q[(i + 1) % 4], world.height(x, z) + h)); world.solid([q]); }
-  group.userData.ready = build(group, places, stand, few).catch((e) => console.error('cars', e));
-  return group;
+// All cars that stand in the tiles around the player. The models are loaded once; tiles add their cars and take them away again.
+const MOST = 3000;
+export function fleet(few) {
+  const group = new THREE.Group(), waiting = new Map(), standing = new Map(); let made = null;
+  const o = new THREE.Object3D(), tone = new THREE.Color(), local = new THREE.Matrix4(), turn = new THREE.Matrix4(), nowhere = new THREE.Matrix4().makeScale(0, 0, 0);
+  const stand = (tile, [x, z, a, , l]) => { const s = Math.sin(a), k = Math.cos(a), r = l * .3, f = tile.height(x + s * r, z + k * r), b = tile.height(x - s * r, z - k * r); o.position.set(x, (f + b) / 2 + .1, z); o.rotation.set(-Math.atan((f - b) / r / 2), a, 0, 'YXZ'); o.updateMatrix(); };
+  const park = (tile, places) => {
+    const { models, fleet, signs, cell } = made, ids = []; standing.set(tile, ids);
+    for (const p of places) {
+      if (fleet.places.size >= MOST) break; const m = models[p[3]], own = Math.round(p[0] * 7 + p[1] * 13), k = Math.floor(chance(own, 9) * ROWS * COLS); stand(tile, p); const i = fleet.addInstance(fleet.levels[p[3]][2]); ids.push(i); fleet.places.set(i, [p[0], p[1], p[3]]);
+      fleet.setMatrixAt(i, o.matrix); fleet.setColorAt(i, tone.set(m.colours ? m.colours[Math.floor(chance(own, 1) * m.colours.length)] : paintOf(own))); signs.count = Math.max(signs.count, i * 2 + 2);
+      m.plates.forEach(([h, z, lean], e) => { local.makeRotationY(e ? Math.PI : 0).multiply(turn.makeRotationX(-lean)).setPosition(0, h, z); signs.setMatrixAt(i * 2 + e, local.premultiply(o.matrix)); cell.set([k % COLS, ROWS - 1 - Math.floor(k / COLS)], (i * 2 + e) * 2); });
+      for (let e = m.plates.length; e < 2; e++) signs.setMatrixAt(i * 2 + e, nowhere);
+    }
+    fleet.changed(); signs.instanceMatrix.needsUpdate = signs.geometry.attributes.cell.needsUpdate = true;
+  };
+  group.userData.ready = build(few).then((m) => { made = m; group.add(m.fleet, m.signs); for (const [t, l] of waiting) park(t, l); waiting.clear(); }).catch((e) => console.error('cars', e));
+  return {
+    group,
+    add(tile, list) { // list: x, z, heading, model, length, width, height of each car, from tools/world/props.py
+      const places = triples(list, 7);
+      for (const [x, z, a, , l, w, h] of places) { const s = Math.sin(a), k = Math.cos(a), q = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([f, c]) => [x + s * f * l / 2 + k * c * w * .45, z + k * f * l / 2 - s * c * w * .45]); q.forEach((e, i) => tile.wall(e, q[(i + 1) % 4], tile.height(x, z) + h)); tile.solid([q]); }
+      if (made) park(tile, places); else waiting.set(tile, places);
+    },
+    remove(tile) {
+      waiting.delete(tile); if (!made) return; const { fleet, signs } = made;
+      for (const i of standing.get(tile) ?? []) { fleet.deleteInstance(i); fleet.places.delete(i); signs.setMatrixAt(i * 2, nowhere); signs.setMatrixAt(i * 2 + 1, nowhere); }
+      standing.delete(tile); fleet.changed(); signs.instanceMatrix.needsUpdate = true;
+    },
+  };
 }

@@ -169,9 +169,12 @@ function turm(world) {
   return k;
 }
 
+// Each belongs to the tile it stands on.
+const PLACES = [[rathaus, -35.4, -33.6], [laurentius, 31.6, -27.7], [loewe, 47, 24.8], [inn, 45, 11.8], [villa, 23.9, 74.7], [gnadenkirche, 336.7, 50.4], [turm, 212, 165.8]];
 export function landmarks(world, mats) {
   const group = new THREE.Group();
-  for (const make of [rathaus, laurentius, loewe, inn, villa, gnadenkirche, turm]) {
+  for (const [make, x, z] of PLACES) {
+    if (!world.has(x, z)) continue;
     const k = make(world); if (k.sign) { const [canvas, x, y, w, h, z] = k.sign, t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; const g = new THREE.PlaneGeometry(w, h).translate(x, y + h / 2, z); mats.sign = new THREE.MeshStandardMaterial({ map: t, roughness: .7, vertexColors: true }); k.add('sign', g, '#fff', 0); }
     group.add(k.done(mats));
   }

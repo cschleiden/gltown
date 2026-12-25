@@ -19,6 +19,14 @@ export const triples = (l, n) => { const o = []; for (let i = 0; i < l.length; i
 export const SUN_AT = new THREE.Vector3(-105, 123.2, 80); // where the sun stands, seen from the player: southwest, 43 degrees up, as in the picture of the sky
 export const SEA = 80; // metres above sea level that count as y = 0
 
+// The height of the ground at a point, from its points on a grid (heights in centimetres above sea level), along the same triangles as are drawn.
+export function lieOn({ x0, z0, step, cols, rows, cm }, x, z) {
+  const u = Math.min(cols - 1.001, Math.max(0, (x - x0) / step)), v = Math.min(rows - 1.001, Math.max(0, (z - z0) / step));
+  const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * cols + i, p = cm[k], q = cm[k + 1], r = cm[k + cols], s = cm[k + cols + 1];
+  return (a + b <= 1 ? p + a * (q - p) + b * (r - p) : s + (1 - a) * (r - s) + (1 - b) * (q - s)) / 100 - SEA;
+}
+export const unstep = (t) => { for (let k = 0; k < t.cm.length; k++) if (k % t.cols) t.cm[k] += t.cm[k - 1]; return t; }; // the heights are stored as steps along each row
+
 export const mesh = (pos, nor, col, material, index) => {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

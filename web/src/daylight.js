@@ -5,6 +5,7 @@ import * as THREE from 'three';
 const CELL = 2.5, N = 1280, STEP = 5, M = 640, REACH = (N * CELL) / 2; // both pictures cover 3.2 km
 const light = new THREE.DataTexture(new Uint8Array(N * N * 16), N * 2, N * 2), lie = new THREE.DataTexture(new Uint16Array(M * M), M, M, THREE.RedFormat, THREE.HalfFloatType);
 for (const t of [light, lie]) { t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; } lie.wrapS = lie.wrapT = THREE.RepeatWrapping;
+const from = new Map([light, lie].map((t) => [t, new THREE.DataTexture(t.image.data, t.image.width, t.image.height, t.format, t.type)])); // the same numbers, never sent to the graphics card: three.js copies a texture it already sent within the card, not from here
 const PLAIN = [[255, 255, 255], [150, 150, 150], [0, 0, 0], [245, 255, 180]]; // open country: all sky, sunlit ground, no walls
 const mod = (a, n) => ((a % n) + n) % n;
 function put4(k, x, z, r, g, b) { const i = ((z + (k >> 1) * N) * N * 2 + x + (k & 1) * N) * 4, d = light.image.data; d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255; }
@@ -18,7 +19,7 @@ export function daylight(picture, [x0, z0, x1, z1], height, renderer) {
   if (height) for (let z = Math.ceil(z0 / STEP); z * STEP <= z1; z++) for (let x = Math.ceil(x0 / STEP); x * STEP <= x1; x++) lie.image.data[mod(z, M) * M + mod(x, M)] = THREE.DataUtils.toHalfFloat(height(x * STEP, z * STEP));
   if (!renderer) return;
   for (const [t, n, a, b, e, f, sides] of [[light, N, cx, cz, w, h, [[0, 0], [N, 0], [0, N], [N, N]]], [lie, M, Math.ceil(x0 / STEP), Math.ceil(z0 / STEP), Math.floor((x1 - x0) / STEP) + 1, Math.floor((z1 - z0) / STEP) + 1, [[0, 0]]]])
-    for (let i = a; i < a + e;) { const u = mod(i, n), du = Math.min(n - u, a + e - i); for (let j = b; j < b + f;) { const v = mod(j, n), dv = Math.min(n - v, b + f - j); for (const [p, q] of sides) renderer.copyTextureToTexture(t, t, new THREE.Box2(new THREE.Vector2(u + p, v + q), new THREE.Vector2(u + p + du, v + q + dv)), new THREE.Vector2(u + p, v + q)); j += dv; } i += du; }
+    for (let i = a; i < a + e;) { const u = mod(i, n), du = Math.min(n - u, a + e - i); for (let j = b; j < b + f;) { const v = mod(j, n), dv = Math.min(n - v, b + f - j); for (const [p, q] of sides) renderer.copyTextureToTexture(from.get(t), t, new THREE.Box2(new THREE.Vector2(u + p, v + q), new THREE.Vector2(u + p + du, v + q + dv)), new THREE.Vector2(u + p, v + q)); j += dv; } i += du; }
 }
 
 Object.assign(THREE.ShaderLib.physical.uniforms, { dayLight: { value: light }, dayLie: { value: lie } });

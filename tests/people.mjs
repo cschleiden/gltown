@@ -6,7 +6,7 @@ await p.addInitScript(() => { window.__still = true; }); await p.goto(process.ar
 
 await p.waitForFunction(() => game.me.person, null, { timeout: 15000 });
 const idle = { right: 0, up: 0, lookX: 0, lookY: 0, zoom: 0 };
-await p.evaluate(async (idle) => { game.go(-115, 40); for (let k = 0; k < 160; k++) { for (let i = 0; i < 3; i++) game.tick(1 / 20, idle); await new Promise((r) => setTimeout(r, 25)); } window.crowd = game.scene.children.find((o) => o.isGroup && o.children.length > 5 && o.children[0].children[0]?.children.some((c) => c.isSkinnedMesh)); }, idle);
+await p.evaluate(async (idle) => { await game.go(-115, 40, 200); for (let k = 0; k < 160; k++) { for (let i = 0; i < 3; i++) game.tick(1 / 20, idle); await new Promise((r) => setTimeout(r, 25)); } window.crowd = game.scene.children.find((o) => o.isGroup && o.children.length > 5 && o.children[0].children[0]?.children.some((c) => c.isSkinnedMesh)); }, idle);
 console.log(await p.evaluate(() => crowd?.children.length));
 const shot = async (n, f) => { await p.evaluate(f); await p.screenshot({ path: `${process.argv[3]}/${n}.jpg`, type: 'jpeg', quality: 88 }); };
 const cam = "const cam = (x, y, z, a, b, c) => { const k = game.camera; k.position.set(x, y, z); k.lookAt(a, b, c); k.updateMatrixWorld(); game.draw(); }; const i = { right: 0, up: 0, lookX: 0, lookY: 0, zoom: 0 }, me = game.me;";
