@@ -3,7 +3,7 @@
 The points of the ground are 5 m apart. On a slope, or beside a steep bank, the triangles between them run across a street and make it ripple. So the heights
 of each carriageway are taken from the survey every 1.25 m and evened out along the street only, never across to what lies beside it. The sidewalk has the
 height of the kerb, and a few metres further out the ground is as surveyed. Where triangles of 5 m cannot show that, the square is cut into finer ones (FINE).
-Near bridges, tunnels, tracks and water, whose heights are settled elsewhere, nothing changes. `lay` does it for the whole city, before the tiles go their own ways."""
+Beside tunnel mouths, tracks and water, whose heights are settled elsewhere, nothing changes. `lay` does it for the whole city, before the tiles go their own ways."""
 import numpy as np
 import shapely
 from scipy.ndimage import distance_transform_edt
@@ -14,7 +14,7 @@ N = 4; CELL = STEP / N  # parts of a square a side, and their size in metres
 OUT, EVEN = 3., 9.  # metres: from the sidewalk to the untouched ground; how far heights are evened out
 SOFT = 3
 STEEP = .5  # rise per metre from which paving gives way to a bank faced with stone
-KEEP = dict(level=8, rail=6)  # metres around bridges, tunnels and tracks that stay
+TRACK = 6  # metres on either side of a track that stay
 FINE, NODES = {}, {}  # (column, row) of a square -> its (N + 1)² heights; points of the ground's grid that change
 
 
@@ -66,15 +66,18 @@ def lay():
     from .levels import EDITS, GROUND, LEVELS
     from .relief import heights
     roads = [w for w in GROUND if w.kind in (0, 2) and w.w >= 2.5 and w.line.length > 1]; tree = shapely.STRtree([w.line for w in roads]); rails = [w.line for w in GROUND if w.kind == "rail"]; tracks = shapely.STRtree(rails)
-    fixed = shapely.union_all([shapely.union_all([l.way.line for l in v.lines]).buffer(KEEP["level"]) for v in LEVELS]); shapely.prepare(fixed); M, NEW, MOVED = 40, {}, []
+    ramps = [l for v in LEVELS if v.sort == "tunnel" for l in v.lines if l.role == "ramp"]
+    fixed = shapely.union_all([l.way.line.buffer(l.way.half + 1) for l in ramps]); shapely.prepare(fixed)  # the open cuttings before tunnels have walls of their own
+    free = shapely.union_all([l.way.line.buffer(45) for v in LEVELS for l in v.lines]).difference(fixed); shapely.prepare(free)
+    edits = [k for k in EDITS if not shapely.contains_xy(free, k[0] * STEP, k[1] * STEP)]; M, NEW, MOVED = 40, {}, []
     for t in base.tiles_of():
         X, Z = t[0] * base.TILE, t[1] * base.TILE + base.OFF; x0, x1, z0, z1 = X - M, X + base.TILE + M, Z - M, Z + base.TILE + M; around = shapely.box(x0, z0, x1, z1)
         near = [roads[i] for i in tree.query(around, predicate="intersects")]
         if not near: continue
         xs, zs = np.arange(x0, x1 + .1, CELL), np.arange(z0, z1 + .1, CELL); gx, gz = np.meshgrid(xs, zs); nodes = grid(x0, x1, z0, z1); plain = refine(nodes)
-        hold = shapely.contains_xy(fixed, gx, gz) | shapely.contains_xy(shapely.union_all([rails[i].buffer(KEEP["rail"]) for i in tracks.query(around, predicate="intersects")]), gx, gz)
+        hold = shapely.contains_xy(fixed, gx, gz) | shapely.contains_xy(shapely.union_all([rails[i].buffer(TRACK) for i in tracks.query(around, predicate="intersects")]), gx, gz)
         still = squares(hold).any((2, 3)); i0, j0 = x0 // STEP, z0 // STEP
-        for i, j in EDITS:
+        for i, j in edits:
             i, j = i - i0, j - j0
             if -1 < i <= still.shape[1] and -1 < j <= still.shape[0]: still[max(0, j - 1):j + 1, max(0, i - 1):i + 1] = True
         hold[:] = False

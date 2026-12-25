@@ -3,7 +3,8 @@
 // the real one, by `shift` seconds; it goes back to the timetable when nobody is there to see it.
 import * as THREE from 'three';
 import { SEA } from './pieces.js';
-import { Shape, placed, track } from './rails.js';
+import { Shape, placed } from './shape.js';
+import { Tracks } from './track.js';
 import { carriage, leaf, lining } from './carriage.js';
 
 export const UNIT = 67.4, GAP = .7, HALF = 1.51, FLOOR = 1; const END = 17.2, MID = 16.5; // metres: a unit of four cars, between two units, half the width, the floor over the rail; its cars
@@ -177,9 +178,9 @@ export class Trains {
     if (still.p.length) { const o = still.mesh(mats.railway, true); o.castShadow = true; this.group.add(o); }
   }
   beyond() { // the track goes on outside the city, on a dam, since the land there is only roughly known
-    const ballast = new Shape(), tops = new Shape(), sides = new Shape(), { mats } = this.world;
-    for (const l of this.lines) { let pts = []; const draw = () => { if (pts.length > 1) track(pts, { deep: 5 }, { ballast, tops, sides }); pts = []; }; for (let i = 0; i < l.s.length; i++) { const out = !this.world.city.tiles[this.world.keyAt(l.x[i], l.z[i])], q = { x: l.x[i], z: l.z[i], y: l.y[i], h: l.point(Math.min(l.s[i], l.s.at(-1) - .1)).h, s: l.s[i] }; if (out) pts.push(q); else { if (pts.length) pts.push(q); draw(); } } draw(); }
-    for (const [o, n, colour] of [[ballast, 'ballast'], [tops, 'railtop'], [sides, 'railway', true]]) if (o.p.length) this.group.add(o.mesh(mats[n], colour));
+    const tracks = new Tracks(this.world);
+    for (const l of this.lines) { let pts = []; const draw = () => { if (pts.length > 1) tracks.add(pts, { deep: 5, use: 2 }); pts = []; }; for (let i = 0; i < l.s.length; i++) { const out = !this.world.city.tiles[this.world.keyAt(l.x[i], l.z[i])], q = { x: l.x[i], z: l.z[i], y: l.y[i], h: l.point(Math.min(l.s[i], l.s.at(-1) - .1)).h, s: l.s[i] }; if (out) pts.push(q); else { if (pts.length) pts.push(q); draw(); } } draw(); }
+    tracks.draw(this.group);
   }
 
   // Lets a train come to a stop. One that is near anyway comes as it is; otherwise the line's clock is put forward, once no train is in sight that would vanish.

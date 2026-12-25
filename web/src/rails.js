@@ -1,51 +1,10 @@
-// The railway in one tile: ballast, sleepers and rails, the overhead line, platforms and the stairs up to them. tools/world/rails.py says where they are; the trains are in trains.js.
+// The railway in one tile: the S-Bahn's tracks (drawn by track.js), the overhead line, platforms and the stairs up to them. tools/world/rails.py says where they are; the trains are in trains.js.
 import * as THREE from 'three';
-import { SEA, spread } from './pieces.js';
+import { SEA } from './pieces.js';
+import { Shape, placed } from './shape.js';
+import { BED, HALF, Tracks } from './track.js';
 
-const HALF = .7175 + .036, HEAD = .036, FOOT = .15, BED = .19; // from the middle of the track to the middle of a rail, half its width; how far below its top the sleepers and the ballast lie
 const m = (v) => v / 100, groups = (l, n) => { const out = []; for (let i = 0; i < l.length; i += n) out.push(l.slice(i, i + n)); return out; };
-
-export class Shape { // collects faces, each with its colour
-  constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.tone = new THREE.Color(); }
-  quad(a, b, c, d, hex = '#ffffff', uv) { // corners against the clock, seen from outside
-    const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...n) || 1; this.tone.set(hex); const P = [a, b, c, d];
-    for (const i of [0, 1, 2, 0, 2, 3]) { this.p.push(...P[i]); this.n.push(n[0] / l, n[1] / l, n[2] / l); this.u.push(...(uv?.[i] ?? [P[i][0] / 3.2, P[i][2] / 3.2])); this.c.push(this.tone.r, this.tone.g, this.tone.b); }
-  }
-  up(a, b, c, d, hex, uv) { ((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]) < 0) ? this.quad(a, b, c, d, hex, uv) : this.quad(d, c, b, a, hex, uv && [...uv].reverse()); } // whichever way round, it faces the sky
-  bar(a, b, r, hex, n = 4) { // a rod with n sides
-    const A = new THREE.Vector3(...a), D = new THREE.Vector3(...b).sub(A).normalize(), s = new THREE.Vector3(0, 1, 0).cross(D); if (s.lengthSq() < .01) s.set(1, 0, 0); s.normalize(); const t = new THREE.Vector3().crossVectors(D, s), at = (p, i) => { const q = (i + .5) / n * Math.PI * 2, x = Math.cos(q) * r * 1.2, y = Math.sin(q) * r * 1.2; return [p[0] + s.x * x + t.x * y, p[1] + s.y * x + t.y * y, p[2] + s.z * x + t.z * y]; };
-    for (let i = 0; i < n; i++) this.quad(at(a, i), at(a, i + 1), at(b, i + 1), at(b, i), hex);
-  }
-  box(at, x0, x1, y0, y1, z0, z1, hex) { // at(x, y, z) turns it into place
-    const q = (l, h = hex) => this.quad(...l.map((c) => at(...c)), h);
-    q([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]); q([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]]); q([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]]); q([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]]); q([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]]); q([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]]);
-  }
-  mesh(material, colour) {
-    const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', this.p, 3], ['normal', this.n, 3], ['uv', this.u, 2], ...(colour ? [['color', this.c, 3]] : [])]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
-    const o = new THREE.Mesh(g, material); o.receiveShadow = true; return o;
-  }
-}
-export const placed = (x, y, z, heading) => { const s = Math.sin(heading), k = Math.cos(heading); return (a, b, c) => [x + k * a + s * c, y + b, z - s * a + k * c]; }; // a to the left of where it looks, c ahead
-
-// The cross-section of a track, drawn along points { x, z, y, s, h }: ballast with its shoulders, and the two rails.
-export function track(points, { flush = [], lie, deep = .7 }, { ballast, tops, sides, sleepers }) {
-  const across = (p, o, y) => [p.x - Math.cos(p.h) * o, y, p.z + Math.sin(p.h) * o], open = (s) => { for (let i = 0; i < flush.length; i += 2) if (s > flush[i] && s < flush[i + 1]) return false; return true; };
-  const cut = [points[0]]; // points also where a street begins and ends
-  for (let i = 1; i < points.length; i++) { const a = points[i - 1], b = points[i]; for (const s of [...flush].sort((x, y) => x - y)) if (s > a.s + .01 && s < b.s - .01) { const t = (s - a.s) / (b.s - a.s), l = (u, v) => u + (v - u) * t; cut.push({ x: l(a.x, b.x), z: l(a.z, b.z), y: l(a.y, b.y), h: l(a.h, b.h), s }); } cut.push(b); }
-  for (let i = 1; i < cut.length; i++) {
-    const a = cut[i - 1], b = cut[i], free = open((a.s + b.s) / 2);
-    if (free) {
-      const edge = (p, o) => { const q = across(p, o, 0), top = p.y - BED; q[1] = Math.min(top - .06, Math.max(top - deep, (lie ? lie(q[0], q[2]) : -99) - .06)); return q; };
-      ballast.up(across(a, -1.6, a.y - BED), across(b, -1.6, b.y - BED), across(b, 1.6, b.y - BED), across(a, 1.6, a.y - BED));
-      for (const o of [-1, 1]) ballast.up(across(a, o * 1.6, a.y - BED), across(b, o * 1.6, b.y - BED), edge(b, o * (2.1 + deep * .5)), edge(a, o * (2.1 + deep * .5)));
-    } else for (const [u, v] of [[-1.75, -HALF - .05], [-HALF + .09, HALF - .09], [HALF + .05, 1.75]]) sides.up(across(a, u, a.y - .004), across(b, u, b.y - .004), across(b, v, b.y - .004), across(a, v, a.y - .004), '#4a4947'); // rubber boards between the rails
-    for (const o of [-HALF, HALF]) {
-      tops.up(across(a, o - HEAD, a.y), across(b, o - HEAD, b.y), across(b, o + HEAD, b.y), across(a, o + HEAD, a.y));
-      if (free) for (const e of [-1, 1]) { const w = o + e * HEAD, f = o + e * .07, P = [across(a, w, a.y), across(b, w, b.y), across(b, w, b.y - .045), across(a, w, a.y - .045)], Q = [across(a, o + e * .02, a.y - .05), across(b, o + e * .02, b.y - .05), across(b, f, b.y - FOOT), across(a, f, a.y - FOOT)]; for (const q of [P, Q]) e < 0 ? sides.quad(...q, '#6b5443') : sides.quad(...q.reverse(), '#6b5443'); }
-    }
-  }
-  if (sleepers) for (let i = 1, s = Math.ceil(points[0].s / .6) * .6; i < points.length; i++) for (const a = points[i - 1], b = points[i]; s < b.s; s += .6) if (open(s)) { const t = (s - a.s) / (b.s - a.s), l = (u, v) => u + (v - u) * t; sleepers.push([l(a.x, b.x), l(a.z, b.z), l(a.y, b.y), l(a.h, b.h), Math.atan((b.y - a.y) / (b.s - a.s))]); }
-}
 
 function mast(o, at, off, high, zig) { // off: how far from the track it stands; a steel post, two arms, the wire's holder
   const side = Math.sign(off), post = '#8a918f', arm = '#7b8180', clay = '#5d3a2a', w = Math.abs(off), P = (d, y, e = 0) => at(-side * (w - d), y, e); // d: from the post toward the track
@@ -59,10 +18,10 @@ function mast(o, at, off, high, zig) { // off: how far from the track it stands;
 export function sag(a, b, lift0, lift1, t) { return a + (b - a) * t + (lift0 + (lift1 - lift0) * t) - Math.min(lift0, lift1) * .72 * 4 * t * (1 - t); } // how high the carrying wire hangs over the contact wire
 
 export function rails(world, data, city) {
-  const group = new THREE.Group(), { mats } = world, ballast = new Shape(), tops = new Shape(), paint = new Shape(), floor = new Shape(), sleepers = [], lie = (x, z) => world.lie(x, z), wire = [];
-  for (const r of data.runs) { let s = r.s, was; const pts = groups(r.p, 4).map(([x, z, y, h]) => { const p = { x: m(x), z: m(z), y: m(y) - SEA, h: h / 1000 }; if (was) { s += Math.hypot(p.x - was.x, p.z - was.z); while (p.h - was.h > Math.PI) p.h -= 2 * Math.PI; while (was.h - p.h > Math.PI) p.h += 2 * Math.PI; } p.s = s; return was = p; }); track(pts, { flush: r.flush, lie }, { ballast, tops, sides: paint, sleepers });
+  const group = new THREE.Group(), { mats } = world, tracks = new Tracks(world), paint = new Shape(), floor = new Shape(), lie = (x, z) => world.lie(x, z), wire = [];
+  for (const r of data.runs) { let s = r.s, was; const pts = groups(r.p, 4).map(([x, z, y, h]) => { const p = { x: m(x), z: m(z), y: m(y) - SEA, h: h / 1000 }; if (was) { s += Math.hypot(p.x - was.x, p.z - was.z); while (p.h - was.h > Math.PI) p.h -= 2 * Math.PI; while (was.h - p.h > Math.PI) p.h += 2 * Math.PI; } p.s = s; return was = p; }); tracks.add(pts, { flush: r.flush, lie, use: r.own ? 1 : .5 });
     for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], e = (p, o, y) => [p.x - Math.cos(p.h) * o, y, p.z + Math.sin(p.h) * o]; world.deck([e(a, -1.6, a.y - BED), e(b, -1.6, b.y - BED), e(b, 1.6, b.y - BED), e(a, 1.6, a.y - BED)]); } }
-  spread(group, world, sleepers, [[new THREE.BoxGeometry(2.6, .16, .26).translate(0, -FOOT - .08, 0), mats.sleeper, { shadow: false, far: 90 }]], (o, [x, z, y, h, tilt]) => { o.position.set(x, y, z); o.rotation.set(-tilt, h, 0, 'YXZ'); });
+  tracks.draw(group);
   for (const [x, z, y, h, off, high, zig] of data.posts) { const at = placed(m(x), m(y) - SEA, m(z), h / 1000), a = at(-m(off), 0, 0); mast(paint, at, m(off), m(high), m(zig)); world.trunk(a[0], a[2], .22); }
   for (const w of data.wires) {
     const [ax, az, ay, bx, bz, by, l0, l1] = w.map(m), n = Math.max(2, Math.round(Math.hypot(bx - ax, bz - az) / 6)), at = (t, up) => [ax + (bx - ax) * t, (up ? sag(ay, by, l0, l1, t) : ay + (by - ay) * t) - SEA, az + (bz - az) * t];
@@ -106,7 +65,7 @@ export function rails(world, data, city) {
       run += l;
     }
   }
-  for (const [o, name, colour] of [[ballast, 'ballast'], [tops, 'railtop'], [paint, 'railway', true], [floor, 'platform']]) if (o.p.length) { const k = o.mesh(mats[name], colour); k.castShadow = name === 'railway' || name === 'platform'; group.add(k); }
+  for (const [o, name, colour] of [[paint, 'railway', true], [floor, 'platform']]) if (o.p.length) { const k = o.mesh(mats[name], colour); k.castShadow = name === 'railway' || name === 'platform'; group.add(k); }
   if (wire.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)); group.add(new THREE.LineSegments(g, WIRE)); }
   return group;
 }

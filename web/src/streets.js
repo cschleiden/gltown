@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GROWN, lawn } from './materials/lawn.js';
 import { mesh, SEA } from './pieces.js';
+import { BED, Tracks } from './track.js';
 
 export function soil(world, bank) { // the painted ground; bank: also how it goes down into the water
   const material = new THREE.MeshStandardMaterial({ map: world.picture, roughness: 1, userData: { own: true, painted: true } }), blur = world.blur;
@@ -24,7 +25,7 @@ export function soil(world, bank) { // the painted ground; bank: also how it goe
 }
 
 export function ground(world, anisotropy, cut) { // cut: the triangles that surfaces.py has cut around the carriageways
-  ['grass', 'water', 'town', 'parking', 'square', 'bed', 'path', 'lane', 'walk', 'zone', 'band_', 'kerb', 'setts_', 'guide', 'mended', 'line', 'steel'].forEach((n, i) => Object.assign(world.mats[n], { polygonOffset: true, polygonOffsetFactor: -.25 * i - .5, polygonOffsetUnits: -4 * i - 6 })); world.mats.street.polygonOffset = false; // which one shows where two lie together
+  ['grass', 'water', 'town', 'parking', 'square', 'path', 'lane', 'walk', 'zone', 'band_', 'kerb', 'setts_', 'guide', 'mended', 'line'].forEach((n, i) => Object.assign(world.mats[n], { polygonOffset: true, polygonOffsetFactor: -.25 * i - .5, polygonOffsetUnits: -4 * i - 6 })); world.mats.street.polygonOffset = false; Object.assign(world.mats.town, { polygonOffsetFactor: -.2, polygonOffsetUnits: -3 }); // which one shows where two lie together; the paving of yards reaches below the railway's ballast and must not shine through it
   const map = Object.assign(new THREE.Texture(world.image), { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, needsUpdate: true });
   const wide = world.x1 - world.x0 + 2 * world.rim, blur = (1.5 / wide).toFixed(6), at2 = world.onPicture = (x, z) => [(x - world.x0 + world.rim) / wide, (z - world.z0 + world.rim) / wide]; // the picture shows a little more than the tile
   world.picture = map; world.blur = blur; const material = world.soil = soil(world);
@@ -44,7 +45,7 @@ export function ground(world, anisotropy, cut) { // cut: the triangles that surf
 
 // How high each surface lies over the ground, how large its picture is, and how far it is drawn. No two of them overlap (tools/world/surfaces.py).
 const TOP = .1, ROAD = -.02, LOW = .012; // sidewalks, carriageways, dropped kerbs
-const SURFACE = { street: [ROAD, 8], drop: [TOP, 3.2, 'walk'], ramp: [TOP, 7, 'parking'], beside: [TOP, 7, 'parking'], stair: [.14, 1.6, 'walk'], bed: [.08, 4], band_: [TOP, 1.6], zone: [TOP, 2], square: [TOP, 2.6], walk: [TOP, 3.2], lane: [TOP, 8], drive: [TOP, 2.4, 'town'], path: [TOP, 5], parking: [TOP, 7], grass: [.04, 0], town: [TOP, 2], earth: [0, 0], line: [TOP, 1],
+const SURFACE = { street: [ROAD, 8], drop: [TOP, 3.2, 'walk'], ramp: [TOP, 7, 'parking'], beside: [TOP, 7, 'parking'], stair: [.14, 1.6, 'walk'], bed: [.05, 4], band_: [TOP, 1.6], zone: [TOP, 2], square: [TOP, 2.6], walk: [TOP, 3.2], lane: [TOP, 8], drive: [TOP, 2.4, 'town'], path: [TOP, 5], parking: [TOP, 7], grass: [.04, 0], town: [TOP, 2], earth: [0, 0], line: [TOP, 1],
   hem: [TOP, 1.25, 'setts_'], bank: [TOP, 1.8, 'stone'], setts_: [TOP, 2, 'zone'], guide: [TOP + .004, .6], mend: [ROAD, 5, 'mended'], worn: [ROAD, 6, 'mended'], seam: [ROAD, 2, 'mended'] };
 const OVER = { mend: .004, worn: .004, seam: .006, line: .012 }, SHADE = { mend: [.5, .5, .52], worn: [1.42, 1.4, 1.35], seam: [.2, .2, .21], bank: [.46, .48, .52] }; // what lies on another surface, how far above it, and what mends the asphalt
 const BLOCK = 750;
@@ -133,37 +134,19 @@ function kerbs(world, edge, flank) { // along the carriageway: a row of setts, t
   for (const o of stones.values()) add(world, o, world.mats.kerb, 170); for (const o of rows.values()) add(world, o, world.mats.gutter, 110);
 }
 
-function ribbon(world, o, pts, width, lift, square) {
-  const up = typeof lift === 'function' ? lift : () => lift; // a strip laid on the ground, cut fine enough to follow it
-  const cut = [];
-  for (let i = 0; i + 3 < pts.length; i += 2) {
-    const ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2.5));
-    for (let k = i ? 1 : 0; k <= n; k++) cut.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]);
+export function rails(world, lines) { // the tracks beside the S-Bahn's own: sidings and the freight line, each as x, z, x, z ... They follow the ground, and lie in the carriageway where a street crosses
+  const tracks = new Tracks(world), LIFT = .36, STEP = 1.6, RAMP = 4.5, tile = Object.hasOwn(world, 'decks');
+  for (const l of lines) {
+    const pts = []; let s = 0;
+    for (let i = 0; i + 3 < l.length; i += 2) { const [ax, az, bx, bz] = l.slice(i, i + 4), d = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(d / STEP)); for (let k = i ? 1 : 0; k <= n; k++) pts.push({ x: ax + (bx - ax) * k / n, z: az + (bz - az) * k / n, s: s + d * k / n }); s += d; }
+    if (s < 3) continue; const last = pts.length - 1, wide = (i, r) => Math.min(r, i, last - i);
+    pts.forEach((p, i) => { const a = pts[Math.max(0, i - 2)], b = pts[Math.min(last, i + 2)]; p.h = Math.atan2(b.x - a.x, b.z - a.z); const u = Math.cos(p.h), v = -Math.sin(p.h); p.sunk = world.dip?.(p.x, p.z) ?? 0; p.lie = Math.max(...[-1.4, 0, 1.4].map((o) => world.lie(p.x + u * o, p.z + v * o))); });
+    let far = 1e9; const near = pts.map((p) => (far = p.sunk < 0 ? 0 : far + STEP)); far = 1e9; for (let i = last; i >= 0; i--) near[i] = Math.min(near[i], far = pts[i].sunk < 0 ? 0 : far + STEP); // how far the next street is
+    const y = pts.map((p, i) => { if (p.sunk < 0) return world.lie(p.x, p.z) + p.sunk + TOP + .012; const r = wide(i, Math.min(5, Math.floor(near[i] / STEP))); let sum = 0; for (let k = i - r; k <= i + r; k++) sum += pts[k].lie; return sum / (2 * r + 1) + .1 + (LIFT - .1) * Math.min(1, near[i] / RAMP); });
+    const flush = []; pts.forEach((p, i) => { p.y = y[i]; if (p.sunk < 0) { if (!i || pts[i - 1].sunk >= 0) flush.push(Math.max(0, p.s - STEP / 2)); if (i === last || pts[i + 1].sunk >= 0) flush.push(p.s + STEP / 2); } });
+    const ends = [0, last].map((i) => !tile || (Math.min(pts[i].x - world.x0, world.x1 - pts[i].x, pts[i].z - world.z0, world.z1 - pts[i].z) > .6)); // elsewhere the next tile goes on
+    tracks.add(pts, { flush, lie: (x, z) => world.lie(x, z), deep: .3, use: 0, ends });
+    if (tile) for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; if (a.sunk < 0 || b.sunk < 0) continue; const e = (p, o) => [p.x - Math.cos(p.h) * o, p.y - BED, p.z + Math.sin(p.h) * o]; world.deck([e(a, -1.6), e(b, -1.6), e(b, 1.6), e(a, 1.6)]); }
   }
-  const base = o.p.length / 3, last = cut.length - 1, across = width > 7 ? 5 : width > 4 ? 3 : 2;
-  cut.forEach(([x, z], i) => {
-    const a = cut[Math.max(0, i - 1)], b = cut[Math.min(last, i + 1)]; let nx = -(b[1] - a[1]), nz = b[0] - a[0]; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
-    const e = Math.hypot(b[0] - x, b[1] - z) || 1, wide = i && i < last ? Math.min(1.5, 1 / Math.max(.1, Math.abs(((b[0] - x) * nz - (b[1] - z) * nx) / e))) : 1; // full width round a bend
-    for (let s = 0; s < across; s++) { const w = (s / (across - 1) - .5) * width * wide, X = x + nx * w, Z = z + nz * w; o.p.push(X, world.height(X, Z) + up(X, Z), Z); }
-    if (i < last) for (let s = 0; s < across - 1; s++) { const k = base + i * across + s; o.i.push(k, k + 1, k + across, k + 1, k + across + 1, k + across); }
-  });
-  for (const [x, z] of square ? [] : [cut[0], cut[last]]) { // round ends close the gaps at crossings
-    const k = o.p.length / 3, N = 10; o.p.push(x, world.height(x, z) + up(x, z), z);
-    for (let s = 0; s < N; s++) { const a = s / N * Math.PI * 2, X = x + Math.cos(a) * width / 2, Z = z + Math.sin(a) * width / 2; o.p.push(X, world.height(X, Z) + up(X, Z), Z); o.i.push(k, k + 1 + (s + 1) % N, k + 1 + s); }
-  }
-}
-
-export function rails(world, lines) { // each line as x, z, x, z ...
-  const steel = { p: [], i: [] };
-  for (const pts of lines) {
-    for (const off of [-.72, .72]) {
-      const o = []; for (let i = 0; i < pts.length; i += 2) { const a = Math.max(0, i - 2), b = Math.min(pts.length - 2, i + 2), dx = pts[b] - pts[a], dz = pts[b + 1] - pts[a + 1], l = Math.hypot(dx, dz) || 1; o.push(pts[i] - dz / l * off, pts[i + 1] + dx / l * off); }
-      ribbon(world, steel, o, .16, (x, z) => (world.dip(x, z) < 0 ? TOP + .01 : .2));
-    }
-  }
-  for (const [o, name, scale] of [[steel, 'steel', 1]]) {
-    if (!o.i.length) continue;
-    const n = [], u = []; for (let i = 0; i < o.p.length; i += 3) { n.push(0, 1, 0); u.push(o.p[i] / scale, o.p[i + 2] / scale); }
-    const m = mesh(o.p, n, null, world.mats[name], o.i); m.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); m.receiveShadow = true; world.group.add(m);
-  }
+  tracks.draw(world.group);
 }
