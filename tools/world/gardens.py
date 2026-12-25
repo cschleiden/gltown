@@ -31,6 +31,7 @@ KINDS = [30, 24, 18, 14, 14]  # how common hornbeam, privet, cherry laurel, thuj
 FAR = 24  # where a house has no plot in the cadastre, its garden reaches no further
 HOME = ("Wohnbaufläche", "Gebäude- und Freifläche Mischnutzung", "Gebäude- und Freifläche Land", "Garten", "Fläche gemischter Nutzung")  # plots with gardens
 OPEN = ("Forst", "Straßen", "Begleitfläche", "Weg", "Platz", "Bahn", "Acker", "Grünland", "Bach", "Fluss", "Graben", "Teich", "Gewässer", "Fußgänger", "Parkplatz", "Gehölz", "Brachland", "Unland")  # plots whose edges nobody closes
+LONE = 5  # metres of fence that may stand alone
 BAY = 2.7  # metres of wall per window, as in houses.js
 PAVED = 3.  # a strip narrower than this between sidewalk and house is paved (REACH in surfaces.py)
 polys = lambda g, least=0: [p for p in shapely.get_parts(g) if p.geom_type == "Polygon" and p.area > least]
@@ -61,7 +62,9 @@ lane = shapely.union_all([l.buffer(w / 2 + .35) for l, w, kind, side in ways if 
 woods = shapely.union_all([r["g"] for r in layer("land") if r["class"] in ("forest", "wood", "scrub") and "Polygon" in r["g"].geom_type])
 rail = shapely.union_all([l.buffer(2.6) for l in tracks]); used = plots.ground(wide)  # used: what the land is used for
 common = shapely.union_all([g for u, g in used if u.startswith(("Straßenverkehr", "Weg", "Platz"))])  # streets, paths and squares as they are cut in the cadastre
-public = shapely.union_all([clear_of, street, lane, town, *wet, rail]); kept_free = shapely.union_all([clear_of, *wet, rail, drives.buffer(.35), shapely.union_all([l.buffer(w / 2 + .35) for l, w, *_ in ways])])
+public = shapely.union_all([clear_of, street, lane, town, *wet, rail])
+brooks = [r["g"].buffer(.8) for r in layer("water") if r["class"] == "stream" and not r["is_intermittent"] and (r.get("level") or 0) >= 0]  # also those too short to be drawn
+kept_free = shapely.union_all([clear_of, *wet, *brooks, rail, drives.buffer(.35), shapely.union_all([l.buffer(w / 2 + .35) for l, w, *_ in ways])])
 open_ground = shapely.union_all([street.buffer(.9), common.buffer(.9)])  # a line next to this faces the public
 street, lane, public, kept_free, built, drive, open_ground = map(Land, (street, lane, public, kept_free, houses, drives, open_ground))
 
@@ -148,10 +151,24 @@ tile = shapely.box(X0, Z0, X1, Z1); fringe, out, stats, flowers, shrubs = [], []
 def cut(line): return [l for l in lines(line.intersection(tile)) if l.length > .02]  # each tile writes what lies on it, so a fence that crosses the edge is in both, half and half
 done, done_at = [], None  # lines that are settled
 def settled(line, reach=1.1): global done_at; done_at = done_at if done_at and len(done_at) == len(done) else shapely.STRtree(done); return shapely.union_all([done[k].buffer(reach, cap_style="flat") for k in done_at.query(line, predicate="dwithin", distance=reach)])
+stood = []
 def stand(line, what, look, high, source="guess"):
     for l in lines(line.difference(shapely.union_all([kept_free.at(line, .3).buffer(.3 if what == HEDGE else 0), trodden.at(line), built.at(line)])), 1.2):
-        l = l.simplify(.12); fringe.extend(map(tuple, along(l, .8)))
-        for l in cut(l): out.append((what, look, round(high), l)); stats[source, what] = stats.get((source, what), 0) + l.length
+        stood.append((source, what, look, round(high), l.simplify(.12)))
+def finish():
+    """Hands over what stands. A few metres of fence that touch nothing would look forgotten: guessed pieces go if all that hangs together is short."""
+    tree = shapely.STRtree([q[-1] for q in stood]); group = list(range(len(stood)))
+    def head(i):
+        while group[i] != i: i = group[i]
+        return i
+    for i, j in zip(*tree.query(tree.geometries, predicate="dwithin", distance=.8)): a, b = sorted((head(i), head(j))); group[b] = a
+    sets = {}
+    for i in range(len(stood)): sets.setdefault(head(i), []).append(stood[i])
+    for l in sets.values():
+        if all(q[0] == "guess" for q in l) and sum(q[-1].length for q in l) < (LONE / 2 if any(built.near(q[-1], .8) for q in l) else LONE) and all(tile.contains(q[-1]) for q in l): stats["dropped", l[0][1]] = stats.get(("dropped", l[0][1]), 0) + sum(q[-1].length for q in l); continue  # beyond the tile there may be more of it
+        for source, what, look, high, line in l:
+            fringe.extend(map(tuple, along(line, .8)))
+            for q in cut(line): out.append((what, look, high, q)); stats[source, what] = stats.get((source, what), 0) + q.length
 def planted(line, inward=None):  # the stretches of a line that are not paved
     keep = []
     for l in lines(line, 1.2):
@@ -268,6 +285,7 @@ for k in sorted(set(rest_of) | {k for k, l in has.items() if not any(homes[i].li
     u, g = lands[k]
     if u.startswith(OPEN) or not g.dwithin(tile, 3): continue
     for p in polys(clear(g), 40): found_on(p.exterior.difference(built.at(p, 1).buffer(.6)), bearing(p), True)
+finish()
 shrubs = [q for q in shrubs if X0 <= q[0] < X1 and Z0 <= q[1] < Z1]; beds = []
 for l, k in flowers:
     if l.is_empty: continue
