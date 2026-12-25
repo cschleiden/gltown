@@ -14,14 +14,14 @@ const $ = (id) => document.getElementById(id), STEP = 1 / 120, clamp = THREE.Mat
 const touch = matchMedia('(pointer: coarse)').matches; document.body.classList.toggle('touch', touch);
 
 async function start() {
-  let full = 0; const bar = (f) => { full = Math.max(full, f); $('bar').style.transform = `translateX(${(full - 1) * 100}%)`; }, data = await loadCity((f) => bar(f * .8)); bar(.88);
+  const data = await loadCity((f) => { $('bar').style.width = `${f * 100}%`; });
   $('note').textContent = 'Building the city'; await new Promise((r) => setTimeout(r, 30));
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: touch, powerPreference: 'high-performance' });
   let ratio = Math.min(devicePixelRatio, touch ? 1.5 : 2);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .86;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .15, 9000), heaven = sky(renderer, scene, data.sky, touch);
   scene.environmentIntensity = .88;
-  const signs = new THREE.Scene(), picture = touch ? null : finish(renderer, scene, camera, signs), reflect = touch ? null : mirror(renderer, scene), paint = () => { world.lawn.move(camera, me.x, me.z); reflect?.(ride.car ? ride : me); if (picture) { const train = world.trains.at; if (ride.car || !train) picture.follow(ride.car && ride.object, ride.half); else picture.follow(train.box, train.half); picture.draw(); } else renderer.render(scene, camera); };
+  const signs = new THREE.Scene(), picture = touch ? null : finish(renderer, scene, camera, signs), reflect = touch ? null : mirror(renderer, scene), paint = () => { reflect?.(ride.car ? ride : me); if (picture) { const train = world.trains.at; if (ride.car || !train) picture.follow(ride.car && ride.object, ride.half); else picture.follow(train.box, train.half); picture.draw(); } else renderer.render(scene, camera); };
   const world = new World(data, { small: touch, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), renderer }); scene.add(world.group);
   const me = new Walker(world), map = new CityMap(world, $, { jump: (p) => jump(p), close: () => show(false) }), input = new Input($('view'), $('stick'), document.querySelectorAll('[data-do]')); const crowd = new Crowd(world, data.city.tiles, touch); scene.add(me.object, crowd.group); me.dress('Male_Adult_20'); const ride = new Driving(world, me, scene, $);
   for (const p of world.places) { // signs over the landmarks
@@ -72,7 +72,7 @@ async function start() {
   }
   function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); picture?.resize(); camera.aspect = w / h; camera.fov = w < h ? 74 : 62; camera.updateProjectionMatrix(); if (open) map.redraw(); }
   addEventListener('resize', resize); resize();
-  $('note').textContent = 'Building the streets around you'; bar(1);
+  $('note').textContent = 'Building the streets around you';
   const s = window.claude?.hot?.data; if (s?.x !== undefined) await go(s.x, s.z, 160); else { await go(-28, -30, 160); yaw = me.heading = 2.1; } world.drawn = true;
   window.claude?.hot?.snapshot?.(() => ({ x: me.x, z: me.z }));
   let then = performance.now(), roamed = 1;
@@ -82,6 +82,6 @@ async function start() {
   };
   window.game = { map, me, ride, world, camera, renderer, scene, tick, go, show, draw: () => { world.thin(camera.position); paint(); }, look: (y, t, z = 1, first = own) => { yaw = y; tilt = t; zoom = z; own = first; jumpCamera = true; } };
   renderer.compile(scene, camera); if (!window.__still) { world.running = true; renderer.setAnimationLoop(frame); }
-  requestAnimationFrame(() => requestAnimationFrame(() => { $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 800); })); /* once the city is drawn below */ document.body.classList.add('ready'); map.load();
+  $('load').remove(); document.body.classList.add('ready'); map.load();
 }
 start().catch((e) => { console.error(e); $('note').textContent = `The city could not be loaded (${e.message}). Reload the page to try again.`; });

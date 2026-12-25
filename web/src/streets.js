@@ -1,23 +1,18 @@
 // Everything flat in one tile: the ground itself, lawns, paving, water, streets, paths and rails.
 import * as THREE from 'three';
-import { GROWN, lawn } from './materials/lawn.js';
 import { mesh, SEA } from './pieces.js';
 
 export function soil(world, bank) { // the painted ground; bank: also how it goes down into the water
-  const material = new THREE.MeshStandardMaterial({ map: world.picture, roughness: 1, userData: { own: true, painted: true } }), blur = world.blur;
+  const material = new THREE.MeshStandardMaterial({ map: world.picture, roughness: 1, userData: { own: true } }), blur = world.blur, noise = world.mats.noise;
   material.onBeforeCompile = (p) => { // the picture is coarse close up: ragged edges and fine grain hide it
-    Object.assign(p.uniforms, lawn); p.uniforms.stones = { value: world.mats.town.map }; p.uniforms.litter = { value: world.mats.litter.map };
+    p.uniforms.grain = { value: noise }; p.uniforms.lawn = { value: world.mats.grass.map }; p.uniforms.stones = { value: world.mats.town.map }; p.uniforms.grit = { value: world.mats.gravel.map };
     p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 at;').replace('#include <begin_vertex>', '#include <begin_vertex>\nat = position.xz;');
-    p.fragmentShader = p.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 at; uniform sampler2D stones, litter; ${GROWN}`).replace('#include <map_fragment>', `
-      vec3 a1 = texture2D(lawnNoise, at / 1.9).rgb, a2 = texture2D(lawnNoise, at / 23.).rgb; vec2 off = (a1.bg - .5) * ${blur};
-      vec3 c = texture2D(map, vMapUv + off).rgb; vec2 kind = kindOf(c, at); vec4 plan = planOf(at); float rag = ragged(at);
-      vec3 leaves = mix(texture2D(litter, at / 2.1).rgb, texture2D(litter, at.yx / 3.3 + .4).rgb, smoothstep(.4, .6, a2.b)), woods = mix(vec3(dot(leaves, vec3(.3, .6, .1))), leaves, .55) * (.5 + .7 * a2.g), earth = vec3(.15, .115, .075) * (.55 + .9 * a1.b);
-      woods = mix(woods, vec3(.045, .06, .018) * (.6 + a1.b), smoothstep(.56, .72, texture2D(lawnNoise, at / 6.1).g) * .75); // moss
-      vec3 green = lawnTone(c, at) * turfAt(at); float worn = planAt.z > 0. ? smoothstep(.09, -.02, grown(plan.r, plan, rag)) * step(.02, plan.r) : 0.; green = mix(green, earth, worn * .85 * step(plan.g, .3)); // trodden along paths
-      vec3 paved = c * texture2D(stones, at / 1.9).rgb * 3. * (.72 + .5 * a2.g);
-      diffuseColor.rgb *= green * kind.x + woods * kind.y + paved * (1. - kind.x - kind.y);${bank ? `
-      float wet = smoothstep(-.2, -.03, vDeep.x + (a1.r - .5) * .12), mud = smoothstep(-.32, -.1, vDeep.x + (a1.g - .5) * .3); // the bank: turf, then bare earth, dark where the water wets it
-      diffuseColor.rgb = mix(mix(diffuseColor.rgb, earth * .8, mud), vec3(.42, .41, .385) * (.75 + .5 * a1.r), smoothstep(.3, .7, vDeep.y)) * mix(1., .5, wet); // vDeep.y: a tank of concrete` : ''}`);
+    p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 at; uniform sampler2D grain, lawn, stones, grit;').replace('#include <map_fragment>', `vec3 g1 = texture2D(grain, at / 5.).rgb, g2 = texture2D(grain, at / 61.).rgb, g3 = texture2D(grain, at / 17.).rgb; vec2 off = (texture2D(grain, at / 2.3).rg - texture2D(grain, at.yx / 3.1).rg) * ${blur};
+      vec3 c = texture2D(map, vMapUv + off).rgb; float green = smoothstep(.38, .62, smoothstep(1., 1.3, c.g / c.r) + (g1.g - .8) * .5 + (texture2D(grain, at / 1.1).r - .85) * .5), soil = (1. - green) * smoothstep(1.7, 2.6, c.r / c.b); // green in the picture is lawn, brown is the floor of a wood, the rest is paved
+      vec3 blades = mix(texture2D(lawn, at / 3.7).rgb, texture2D(lawn, at.yx / 9.1 + .3).rgb, .35) * 4.6 * vec3(.98, .72, 1.9) * mix(vec3(1.), vec3(1.16, 1.04, .8), smoothstep(.5, .9, g3.r)), paved = texture2D(stones, at / 1.9).rgb * 3., litter = texture2D(grit, at / 1.3).rgb * 1.5 * (.55 + .6 * g3.g) * mix(vec3(1.), vec3(.55, .85, .5), smoothstep(.55, .8, g1.r));
+      diffuseColor.rgb *= c * (blades * green + litter * soil + paved * (1. - green - soil)) * (.72 + .36 * g2);${bank ? `
+      float wet = smoothstep(-.2, -.03, vDeep.x + (g1.r - .8) * .25), mud = smoothstep(-.32, -.1, vDeep.x + (texture2D(grain, at / 1.7).g - .85) * .6); vec3 earth = texture2D(grit, at / 1.1).rgb * vec3(.42, .33, .22); // the bank: turf, then bare earth, dark where the water wets it
+      diffuseColor.rgb = mix(mix(diffuseColor.rgb, earth, mud), vec3(.42, .41, .385) * (.7 + .4 * g2) * (.8 + .25 * g1.r), smoothstep(.3, .7, vDeep.y)) * mix(1., .5, wet); // vDeep.y: a tank of concrete` : ''}`);
     if (bank) { p.vertexShader = p.vertexShader.replace('varying vec2 at;', 'varying vec2 at; attribute vec2 deep; varying vec2 vDeep;').replace('at = position.xz;', 'at = position.xz; vDeep = deep;'); p.fragmentShader = p.fragmentShader.replace('varying vec2 at;', 'varying vec2 at; varying vec2 vDeep;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(1., .42, smoothstep(-.2, -.03, vDeep.x));'); }
   };
   material.customProgramCacheKey = () => `soil${bank ? 1 : 0}${blur}`; return material;

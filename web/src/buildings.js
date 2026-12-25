@@ -42,7 +42,7 @@ export function buildings(world, list, mats) {
     if (use === 0 && sides.length) { // the front door goes on the wall that is nearest to a street
       let best = null; for (const s of sides) if (s.l > 3) { const x = (s.a[0] + s.b[0]) / 2, z = (s.a[1] + s.b[1]) / 2, r = world.street(x + s.n[0] * 2, z + s.n[2] * 2, 40); if (r && (!best || r.d < best.d)) best = { d: r.d, x, z, s }; }
       if (best) { const { s, x, z } = best, ux = (s.b[0] - s.a[0]) / s.l * .58, uz = (s.b[1] - s.a[1]) / s.l * .58, X = x + s.n[0] * .05, Z = z + s.n[2] * .05, y = Math.max(ground - .1, world.height(x, z)), f = Math.sign(-uz * s.n[0] + ux * s.n[2]) || 1; const w = new THREE.Color('#fff');
-        quad(bin(hx, hz, 'door'), [[X - ux * f, y, Z - uz * f], [X + ux * f, y, Z + uz * f], [X + ux * f, y + 2.25, Z + uz * f], [X - ux * f, y + 2.25, Z - uz * f]], s.n, [[0, 0], [.25, 0], [.25, 1], [0, 1]], [w, w, w, w]); }
+        quad(bin(hx, hz, 'door'), [[X - ux * f, y, Z - uz * f], [X + ux * f, y, Z + uz * f], [X + ux * f, y + 2.25, Z + uz * f], [X - ux * f, y + 2.25, Z - uz * f]], s.n, [[0, 0], [1, 0], [1, 1], [0, 1]], [w, w, w, w]); }
     }
     const highest = top, roof = new THREE.Color(pick(ROOF, 2)).multiplyScalar(1.5);
     for (let n = 0; rect && n < rect.length; n += 8) {

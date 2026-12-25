@@ -1,5 +1,5 @@
-// Gardens: hedges, fences and walls along the plots, shrubs, flower beds, and paths to the front doors. Where everything stands comes from tools/world/gardens.py.
-// The plain shape of hedges, fences and walls is always there. Leaves, boards and flowers are only added around the player, over the plain shape, so nothing jumps.
+// Gardens: hedges, fences and walls along the plots, shrubs, flower beds, paths to the front doors, and blades of grass. Where everything stands comes from tools/world/gardens.py.
+// The plain shape of hedges, fences and walls is always there. Leaves, boards, flowers and blades are only added around the player, over the plain shape, so nothing jumps.
 import * as THREE from 'three';
 import { mergeGeometries } from './merge.js';
 import { bins } from './houses.js';
@@ -61,6 +61,11 @@ const PANELS = { // a metre of fence with real depth, one high; laid over the fl
   [PICKETS]: () => [...Array.from({ length: 6 }, (_, i) => box(.022, .98, .11, .012, .505, (i + .5) / 6 - .5, i % 2 ? '#f4f4f4' : '#e2e2e2')), box(.035, .1, 1, -.022, .76, 0, '#c4c4c4'), box(.035, .1, 1, -.022, .24, 0, '#c4c4c4'), box(.08, 1, .08, -.07, .5, -.5, '#cfcfcf')],
   [SCREEN]: () => [...Array.from({ length: 12 }, (_, i) => box(i % 2 ? .02 : .032, .076, 1, 0, .045 + i * .0828, 0, i % 2 ? '#dedede' : '#f2f2f2')), box(.09, 1.03, .09, 0, .515, -.5, '#d0d0d0')],
 };
+
+function turf(blades, seed) { // blades of grass on half a metre of lawn: each a thin triangle
+  const r = chance(seed), p = [], n = [], u = []; for (let i = 0; i < blades; i++) { const x = r() * .5, z = r() * .5, a = r() * TAU, w = lerp(.0035, .006, r()), h = lerp(.03, .075, r()), l = lerp(.2, .75, r()) * h, b = r() * TAU, k = i / blades, q = [Math.cos(b) * .35, 1, Math.sin(b) * .35]; p.push(x - Math.cos(a) * w, 0, z - Math.sin(a) * w, x + Math.cos(a) * w, 0, z + Math.sin(a) * w, x + Math.cos(b) * l, h, z + Math.sin(b) * l); for (let j = 0; j < 3; j++) n.push(...q); u.push(k, 0, k, 0, k, 1); }
+  return shape({ p, n, u });
+}
 
 // What stands in the gardens of one tile, as steps of some milliseconds each. The last one hands over to greenery (below) what is only drawn around the player.
 export function gardens(world, data, mats, greenery) {
@@ -138,25 +143,31 @@ export function gardens(world, data, mats, greenery) {
   };
 
   const plain = () => { for (const o of patches.values()) { const m = new THREE.Mesh(shape(o), mats[o.name]); m.castShadow = o.shadow && o.name !== 'walk' && o.name !== 'earth'; m.receiveShadow = true; group.add(m); } group.add(walls.meshes(mats)); };
-  { const { x0, z0, cols, fine, bits } = data.cover, row = Math.ceil(cols / 4); world.covers = (x, z) => { const i = Math.floor((x - x0) * fine), j = Math.floor((z - z0) * fine); return bits[j * row + (i >> 2)] >> (i & 3) * 2 & 3; }; } // 0 nothing that grows, 1 lawn, 2 tall grass, 3 the floor of a wood
-  return [...Array.from({ length: Math.ceil(data.edges.length / LOT) }, (_, k) => () => data.edges.slice(k * LOT, k * LOT + LOT).forEach(edge)), grow, plain, () => greenery.add(world, { near, runs, shrubs: data.shrubs, cover: data.cover })];
+  return [...Array.from({ length: Math.ceil(data.edges.length / LOT) }, (_, k) => () => data.edges.slice(k * LOT, k * LOT + LOT).forEach(edge)), grow, plain, () => greenery.add(world, { near, runs, shrubs: data.shrubs, cover: data.cover, tint: tints(world) })];
 }
 
-// Leaves, boards and flowers around the player, from all tiles that are there. The tiles add what they have and take it away again.
+const LIGHT = Float32Array.from({ length: 256 }, (_, v) => new THREE.Color().setRGB(v / 255, 0, 0, THREE.SRGBColorSpace).r);
+function tints(tile) { // the colour of the ground, a pixel for every metre, for the blades that grow on it
+  const N = tile.x1 - tile.x0, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }), [u, v] = tile.onPicture(tile.x0, tile.z0), [p, q] = tile.onPicture(tile.x1, tile.z1), { width: w, height: h } = tile.image; c.width = c.height = N;
+  g.drawImage(tile.image, u * w, v * h, (p - u) * w, (q - v) * h, 0, 0, N, N); return g.getImageData(0, 0, N, N).data;
+}
+
+// Leaves, boards, flowers and blades around the player, from all tiles that are there. The tiles add what they have and take it away again.
 export function greenery(mats, small) {
   const group = new THREE.Group(), lots = new Map(), colour = new THREE.Color(), last = new THREE.Vector3(1e9, 0, 0);
-  const REACH = small ? { full: 9, less: 24, panel: 14, shrub: 20, lump: 90, plant: 14 } : { full: 17, less: 48, panel: 30, shrub: 34, lump: 140, plant: 32 };
+  const REACH = small ? { full: 9, less: 24, panel: 14, shrub: 20, lump: 90, plant: 14, blade: 0 } : { full: 17, less: 48, panel: 30, shrub: 34, lump: 140, plant: 32, blade: 13 };
   const copies = (geo, mat, most, { shadow = false, tinted = true } = {}) => { const o = new THREE.InstancedMesh(geo, mat, most); o.count = 0; o.visible = false; o.frustumCulled = false; o.castShadow = shadow; o.receiveShadow = true; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (tinted) o.setColorAt(0, new THREE.Color('#fff')); group.add(o); return o; };
   const full = GREENS.map((g, k) => copies(metre(g, small ? 60 : 110, 1.08, 11 + k), mats.leaves, 260)), less = GREENS.map((g, k) => copies(metre(g, 24, 2, 31 + k), mats.leaves, 700));
   const panels = Object.fromEntries(Object.entries(PANELS).map(([k, f]) => [k, copies(mergeGeometries(f().map((g) => (g.index ? g.toNonIndexed() : g))), mats.laths, 260)]));
   const bushes = SHRUBS.map((s) => bush(s, small ? 40 : 80)), leafy = bushes.map(([g]) => copies(g, mats.leaves, 160)), blooms = bushes.map(([, g]) => g && copies(g, mats.flora, 160)), body = lump(), lumps = [false, true].map((c) => copies(body, mats[c ? 'conifer' : 'hedge'], 2600, { shadow: true }));
   const quad = (square, n, wide, lift = 0) => cards(Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI; return [new THREE.Vector3(0, .5 + lift, 0), UP, new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), 1, 1, new THREE.Vector3(Math.sin(a) * .3, 1, Math.cos(a) * .3).normalize()]; }), square, 4, 2);
   const plants = [4, 5, 6, 7].map((q) => copies(mergeGeometries([quad(3, 2), quad(q, 2, 1, .06)]), mats.flora, 420)), wild = [1, 2].map((q) => copies(quad(q, 2), mats.flora, 900));
+  const blades = REACH.blade ? copies(turf(38, 5), mats.blades, 3200) : null; if (blades) mats.blades.userData.ground.reach.value = REACH.blade;
 
-  const m = new THREE.Matrix4(), white = toneOf('#ffffff'), all = [...full, ...less, ...Object.values(panels), ...leafy, ...blooms.filter(Boolean), ...lumps, ...plants, ...wild], every = full.concat(leafy, plants, wild); for (const o of every) o.onBeforeRender = () => { mats.trees.tick(); mats.gardenTick(); };
+  const m = new THREE.Matrix4(), white = toneOf('#ffffff'), all = [...full, ...less, ...Object.values(panels), ...leafy, ...blooms.filter(Boolean), ...lumps, ...plants, ...wild, ...(blades ? [blades] : [])], every = full.concat(leafy, plants, wild); for (const o of every) o.onBeforeRender = () => { mats.trees.tick(); mats.gardenTick(); };
   const put = (o, tone) => { if (o.count >= o.instanceMatrix.count) return; o.setMatrixAt(o.count, m); if (tone) o.setColorAt(o.count, tone); o.count++; }, spin = (x, h, z, turn, w, t) => { const c = Math.cos(turn) * w, s = Math.sin(turn) * w; m.set(c, 0, s, x, 0, t, 0, h, -s, 0, c, z, 0, 0, 0, 1); }, dice = (i, j, k) => { const s = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
   group.userData.look = (p) => { // called a few times a second with the viewer's place
-    if (last.distanceTo(p) < 1) return; last.copy(p); for (const o of all) o.count = 0; const c = new THREE.Color(), R = REACH.lump, by = [...lots].filter(([t]) => p.x + R > t.x0 && p.x - R < t.x1 && p.z + R > t.z0 && p.z - R < t.z1);
+    if (blades) mats.blades.userData.ground.eye.value.copy(p); if (last.distanceTo(p) < 1) return; last.copy(p); for (const o of all) o.count = 0; const c = new THREE.Color(), R = REACH.lump, by = [...lots].filter(([t]) => p.x + R > t.x0 && p.x - R < t.x1 && p.z + R > t.z0 && p.z - R < t.z1);
     const cells = []; for (const [t, { near, ...o }] of by) for (let i = Math.floor((p.x - R) / CELL); i <= (p.x + R) / CELL; i++) for (let j = Math.floor((p.z - R) / CELL); j <= (p.z + R) / CELL; j++) { const q = near.get(i * 8192 + j); if (q) cells.push([Math.hypot((i + .5) * CELL - p.x, (j + .5) * CELL - p.z), q, t, o]); }
     cells.sort((a, b) => a[0] - b[0]); // the nearest first, should there be more than there is room for
     for (const [far, { units, shrubs, plants: grown }, t, { runs, shrubs: q }] of cells) {
@@ -173,9 +184,14 @@ export function greenery(mats, small) {
       }
       if (reach < REACH.plant) for (const f of grown) { if (Math.hypot(f.x - p.x, f.z - p.z) > REACH.plant) continue; f.y ??= y(f.x, f.z); spin(f.x, f.y + .04, f.z, f.turn, f.size * .8, f.size); put(plants[BEDS[f.kind][0] - 4], f.tone); }
     }
-    for (const [t, { cover: { x0, z0, cols, rows, fine: F, bits }}] of by) {
+    for (const [t, { cover: { x0, z0, cols, rows, fine: F, bits }, tint }] of by) {
       const wide = Math.ceil(cols / 4), covered = (i, j) => bits[j * wide + (i >> 2)] >> (i & 3) * 2 & 3, I = Math.floor((p.x - x0) * F), J = Math.floor((p.z - z0) * F), y = (x, z) => t.lie(x, z);
       const around = (r, step, visit) => { const n = Math.ceil(r * F); for (let j = Math.max(0, J - n & -step); j <= Math.min(rows - 1, J + n); j += step) for (let i = Math.max(0, I - n & -step); i <= Math.min(cols - 1, I + n); i += step) if ((i - I) ** 2 + (j - J) ** 2 <= n * n) visit(i, j, x0 + i / F, z0 + j / F); };
+      if (blades) around(REACH.blade, 1, (i, j, x, z) => {
+        const kind = covered(i, j); if (kind !== 1 && kind !== 2) return; const a = y(x, z), sx = (y(x + .5, z) - a) * 2, sz = (y(x, z + .5) - a) * 2, h = (kind === 2 ? 2.6 : 1) * lerp(.75, 1.3, dice(i >> 2, j >> 2, 1));
+        if ((i + j) & 1) m.set(-1, 0, 0, x + .5, -sx, h, -sz, a + .035 + (sx + sz) / 2, 0, 0, -1, z + .5, 0, 0, 0, 1); else m.set(1, 0, 0, x, sx, h, sz, a + .035, 0, 0, 1, z, 0, 0, 0, 1);
+        const N = cols / F, k = (clamp(Math.floor(z - z0 + dice(i, j, 6) - .25), 0, N - 1) * N + clamp(Math.floor(x - x0 + dice(i, j, 7) - .25), 0, N - 1)) * 4; put(blades, colour.setRGB(LIGHT[tint[k]], LIGHT[tint[k + 1]], LIGHT[tint[k + 2]]));
+      });
       around(REACH.plant, 2, (i, j, x, z) => { const d = dice(i, j, 2); if (d > .3) return; const kind = covered(i, j); if (kind < 2 || kind === 3 && d > .15) return; x += dice(i, j, 3) * .9; z += dice(i, j, 4) * .9; const s = lerp(.35, .7, dice(i, j, 5)); spin(x, y(x, z), z, d * 90, s * 1.2, kind === 2 ? s : s * .8); put(wild[kind - 2], white); });
     }
     for (const o of all) { o.visible = o.count > 0; if (o.visible) { o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; } }
