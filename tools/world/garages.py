@@ -3,6 +3,7 @@
 The survey says which building is a garage, but not where its doors are. A garage is about six metres deep, so its doors are on a side with that much
 behind it; of those, the side a car reaches most easily from a street is taken. How easily is worked out on a grid of 1 m: over paving (seen in the aerial
 photos) it is easy, over plants hard, through walls impossible. The way that is found becomes the driveway. Garages in one row face the same way."""
+import json
 import math
 import numpy as np
 import shapely
@@ -28,7 +29,7 @@ DOOR, PITCH, APRON = 2.5, 2.75, 5.  # metres: widest door, wall per door, paving
 STRAIGHT = 14  # a street this close in front of the doors is reached straight across, the full width of them
 WIDE = 2.9  # of a driveway
 FAR = 60  # longest driveway
-GREEN_AT = (-3500, -2150)  # corner of aerial/green.png, 1 pixel per metre: 0 paved, 255 plants, 128 hidden by a roof or a tree
+GREEN_AT = json.loads(p.read_text()) if (p := SRC / "aerial/at.json").exists() else (0, 0)  # corner of aerial/plants.png, 1 pixel per metre: 0 paved, 255 plants, 128 hidden by a roof or a tree
 
 ground_at = lambda x, z: ndimage.map_coordinates(H, [np.atleast_1d((z - Z0) / STEP), np.atleast_1d((x - X0) / STEP)], order=1, mode="nearest")
 size = (Z1 - Z0, X1 - X0)
@@ -37,7 +38,7 @@ def painted(shapes, touched=False):  # a grid of 1 m that is true where one of t
     return rasterize(l, size, transform=Affine(1, 0, X0, 0, 1, Z0), all_touched=touched, dtype=np.uint8).astype(bool) if l else np.zeros(size, bool)
 
 green = np.full(size, 128, np.uint8)
-if (p := SRC / "aerial/green.png").exists():
+if (p := SRC / "aerial/plants.png").exists():
     seen = np.asarray(Image.open(p).convert("L")); dx, dz = X0 - GREEN_AT[0], Z0 - GREEN_AT[1]
     x0, z0, x1, z1 = max(0, dx), max(0, dz), min(seen.shape[1], dx + size[1]), min(seen.shape[0], dz + size[0])
     if x1 > x0 and z1 > z0: green[z0 - dz:z1 - dz, x0 - dx:x1 - dx] = seen[z0:z1, x0:x1]

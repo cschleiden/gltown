@@ -19,7 +19,10 @@ LANDMARKS = {  # name in the map -> (label, height in metres where the map has n
     "Museum Maschinenhaus": ("Maschinenhaus", 11), "Alter Wasserturm": ("Alter Wasserturm", 17),
     "Kulturhaus Zanders": ("Kulturhaus Zanders", None),
     "St. Clemens": ("St. Clemens", None), "St. Konrad Kirche": ("St. Konrad", None), "Helig-Geist-Kirche": ("Heilig-Geist-Kirche", None),  # spelled like this in the map
-    "Paffrather Mühle": ("Paffrather Mühle", None), "Haus Blegge": ("Haus Blegge", None), "Schulmuseum": ("Schulmuseum", None)}
+    "Paffrather Mühle": ("Paffrather Mühle", None), "Haus Blegge": ("Haus Blegge", None), "Schulmuseum": ("Schulmuseum", None),
+    "Schloss Bensberg": ("Schloss Bensberg", None), "Rathaus Bensberg": ("Rathaus Bensberg", None), "St. Nikolaus": ("St. Nikolaus", None), "Evangelische Kirche Bensberg": ("Evangelische Kirche Bensberg", None),
+    "Kardinal-Schulte-Haus": ("Kardinal-Schulte-Haus", None), "St. Josef": ("St. Josef", None), "St. Maria Königin": ("St. Maria Königin", 12), "Mediterana": ("Mediterana", None), "Eissporthalle Bergisch Gladbach": ("Eissporthalle", None),
+    "Herz Jesu Kirche": ("Herz Jesu", None), "Andreaskirche": ("Andreaskirche", None)}
 GUESS = dict(church=12, roof=4)
 BY_HAND = {"Altes Rathaus", "Bergischer Löwe", "Villa Zanders", "St. Laurentius", "Gnadenkirche", "Alter Wasserturm"}  # drawn by landmarks.js
 walks = shapely.union_all([r["g"] for r in layer("segments") if r["class"] == "pedestrian"]).buffer(11)
@@ -230,7 +233,7 @@ for r in layer("buildings"):
     here = inside(*r["g"].centroid.coords[0])
     if r["is_underground"] or not wide.contains(r["g"].centroid):
         continue
-    name = name_of(r)
+    name = name_of(r); mark = LANDMARKS.get(name)
     for g in getattr(r["g"], "geoms", [r["g"]]):
         if g.geom_type != "Polygon" or g.area < 8:
             continue
@@ -238,7 +241,6 @@ for r in layer("buildings"):
         if g.is_empty or g.geom_type != "Polygon":
             continue
         kind = r["class"]
-        mark = LANDMARKS.get(name)
         if is_surveyed(g) or not any(s["record_id"] for s in r["sources"]): continue  # shapes guessed from satellite pictures are often market tents
         if r["height"]: h = r["height"]; stats["measured"] += 1
         elif r["num_floors"]: h = r["num_floors"] * 3 + (0 if r["roof_shape"] == "flat" else 1.5); stats["floors"] += 1
