@@ -1,5 +1,6 @@
 // What the old town hall needs beyond the usual surfaces: rough-cast plaster, geraniums, panes, and a sheet of ornaments.
 // The rubble is a scan (tools/fetch_materials.py). Everything else is drawn here after photographs; none is copied.
+import { glazed } from '../night.js';
 import * as THREE from 'three';
 import { maker, sheet, grey, clouds, rnd } from './kit.js';
 
@@ -152,7 +153,7 @@ export function townhall(anisotropy, scans) {
     boards: std(make(boards()), { ...tint, bumpScale: 2, roughness: .95, side: THREE.DoubleSide }),
     ashlar: std(make(ashlar(), [1.67, 1.67]), { ...tint, bumpScale: 2.2, side: THREE.DoubleSide }),
     blooms: std(make(blooms()), { ...cut, roughness: .8 }),
-    panes: std(make(panes()), { ...tint, roughness: .07, defines: { STANDARD: '' } }),
+    panes: glazed(std(make(panes()), { ...tint, roughness: .07, defines: { STANDARD: '' } }), 'true', .6),
     ornaments: std(make(ornaments()), { ...cut, roughness: .75 }),
     fittings: std(make(fittings()), { ...cut, roughness: .75 }),
     enamel: std(make(enamel(), [1.5625, 1.5625]), { ...tint, bumpScale: 1.4, roughness: .5, side: THREE.DoubleSide }),

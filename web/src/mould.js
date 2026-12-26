@@ -36,6 +36,6 @@ export function finished(map, { inside = 1, looks = 1 } = {}) {
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 fin; varying vec2 vFin; ${looks > 1 ? 'attribute float look;' : ''}`).replace('#include <uv_vertex>', `#include <uv_vertex>\nvFin = fin; ${looks > 1 ? `vMapUv.y -= look / ${looks}.;` : ''}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFin;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFin.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFin.y > 1.5 ? 0. : vFin.y;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vFin.y > 1.5) totalEmissiveRadiance += diffuseColor.rgb * 1.6;').replace('#include <aomap_fragment>', inside < 1 ? `reflectedLight.indirectDiffuse *= ${inside.toFixed(2)}; reflectedLight.indirectSpecular *= ${(inside * .5).toFixed(2)}; totalEmissiveRadiance += diffuseColor.rgb * .1;` : '#include <aomap_fragment>');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vFin.y > 1.5) totalEmissiveRadiance += diffuseColor.rgb * 1.6;').replace('#include <aomap_fragment>', inside < 1 ? `reflectedLight.indirectDiffuse *= ${inside.toFixed(2)}; reflectedLight.indirectSpecular *= ${(inside * .5).toFixed(2)}; totalEmissiveRadiance += diffuseColor.rgb * (.1 + mood.x * .4); // with its lamps on in the evening\n` : '#include <aomap_fragment>');
   }; return m;
 }
