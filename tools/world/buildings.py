@@ -6,7 +6,7 @@ import shapely
 import shapely.affinity
 import zlib
 from pathlib import Path
-from . import passages
+from . import lowered, passages
 from .base import E0, N0, SRC, area, dump, inside, layer, name_of, survey as surveyed_near, wide
 from .railway import HIGH, LINES
 from .heights import GUESSED, known_height
@@ -37,7 +37,7 @@ def use_of(kind, g, h):
     if kind in ("retail", "commercial") or walks.intersects(g): return 3
     return 0
 # The surveyed buildings: every wall and roof as it is. File: tools/pack_lod2.py
-LOD2, function = surveyed_near(); LOD2 = passages.open_up([b for b in LOD2 if not (b[1] or "").startswith("53001")])  # without the bridges, which levels.py looks after
+LOD2, function = surveyed_near(); LOD2 = passages.open_up(lowered.lower([b for b in LOD2 if not (b[1] or "").startswith("53001")]))  # without the bridges, which levels.py looks after
 NUMBERS = {f"{r['street']} {r['number']}": r["g"] for r in layer("addresses")}
 FACADES = {k: v for f in sorted((Path(__file__).parents[2] / "facades").glob("*.json")) for k, v in json.loads(f.read_text()).items()}
 PICTURED = [n for n in FACADES if n in NUMBERS and "tower" not in FACADES[n]]  # houses here with a written-out front, by address
@@ -54,7 +54,7 @@ def use_lod2(b, g, h):
     if 51000 < sort < 51009 or (sort, code) == (51009, 9999): return 2  # silos, chimneys, tanks
     if code in (1610, 1611): return 1
     if code == 3041 or any(c.contains(g.centroid) for c in churches): return 5
-    if code in (2460, 2461, 2463, 2465, 1310) or g.area < 30 and h < 5: return 2
+    if code in (2460, 2461, 2463, 2465, 1310) or b[0] in lowered.LOWERED or g.area < 30 and h < 5: return 2
     if 2100 <= code < 2150 or not 1000 <= code < 2000 and works.contains(g.centroid) and g.area > 250: return 4
     if code in (1100, 1120, 1123, 1130, 1131, 2010, 2020, 2050, 2051, 2052, 2053, 2054, 2055, 2071, 2310) and h > 4 or (walks.intersects(g) and h > 4): return 3
     return 0
