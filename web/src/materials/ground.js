@@ -13,17 +13,17 @@ export function ground(anisotropy, scans) {
     grass: std({}, flat(1)), // only a name: lawns wear the painted ground (streets.js)
     litter: std({ map: picture('litter') }), // leaves on the floor of a wood, for the painted ground
     water: std({}, { color: '#5b7a80', roughness: .08, metalness: .25, ...flat(2) }),
-    parking: overgrown(std(scan('asphalt', 1.75), { color: '#bbb7b1', ...flat(3) }), .8),
+    parking: overgrown(std(scan('asphalt', 1.75), { color: '#b9b8b6', ...flat(3) }), .8),
     square: std(scan('setts', 1), { color: '#f1e9e2', ...flat(4) }),
     walk: std(scan('slabs', 1.78), flat(5)),
     path: overgrown(std(scan('trail', 2.8), { color: '#bdbab4', ...flat(6) }), .6),
     zone: std(scan('pavers', 1), { color: '#b9bab8', ...flat(7) }),
     town: overgrown(std(scan('pavers', 1), { color: '#b9bab8', ...flat(2) }), .6),
     band_: std(scan('pavers', 1), { color: '#a9897f', ...flat(7) }),
-    street: std(scan('asphalt', 2), { color: '#a8a49e', ...flat(8) }),
-    lane: overgrown(std(scan('asphalt', 2), { color: '#b2aea8', ...flat(6) })),
+    street: std(scan('asphalt', 2), { color: '#a3a3a4', ...flat(8) }),
+    lane: overgrown(std(scan('asphalt', 2), { color: '#aeadad', ...flat(6) })),
     gutter: std(scan('setts', 1), { color: '#a3aeba', ...flat(1) }),
-    mended: std(scan('asphalt', 1.4), { color: '#a8a49e', vertexColors: true, ...flat(9) }), // patches, trenches and tar; streets.js gives the shade
+    mended: std(scan('asphalt', 1.4), { color: '#a3a3a4', vertexColors: true, ...flat(9) }), // patches, trenches and tar; streets.js gives the shade
     setts_: std(scan('setts', 1), { color: new THREE.Color('#a9b9cc').multiplyScalar(1.7), ...flat(6) }),
     guide: std(make(knobs()), flat(7)),
     kerb: std(make(kerbs()), flat(9)),
