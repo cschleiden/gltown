@@ -21,12 +21,13 @@ for r in layer("infra"):
     if c == "parking_space" and g.geom_type == "Polygon" and rnd.random() < .55:
         q = list(g.minimum_rotated_rectangle.exterior.coords); a, b = sorted(((q[i], q[i + 1]) for i in (0, 1)), key=lambda e: -math.dist(*e))
         if 1.9 < math.dist(*b) < 4 and math.dist(*a) < 8: cars.append((g.centroid.x, g.centroid.y, math.atan2(a[1][0] - a[0][0], a[1][1] - a[0][1]) + (math.pi if rnd.random() < .5 else 0))); bays.append(math.dist(*a) + .3)
+CAR, LANE = 2., 3.05  # metres: a parked car with its distance from the kerb, and what has to stay free beside it by the German rules
 joined = shapely.STRtree([shapely.Point(p) for l, _, _ in road_shapes for p in (l.coords[0], l.coords[-1])])
 lanes = shapely.STRtree([l for l, _, _ in road_shapes])
 flats = shapely.STRtree([g.centroid for g, h in zip(survey, rises) if h > 9 and g.area > 90])  # where many live in one house, the kerb is full
 for n, (l, w, c) in enumerate(road_shapes):
     if c not in ("primary", "secondary", "tertiary", "residential", "unclassified", "living_street", "pedestrian"): continue
-    w -= 3 if c not in ("living_street", "pedestrian") else 0
+    w = ways[n][1]
     def beside(t, off):
         p, q = l.interpolate(t), l.interpolate(min(l.length, t + .5)); o = l.interpolate(max(0, t - .5)); dx, dz = q.x - o.x, q.y - o.y; k = math.hypot(dx, dz) or 1
         return p.x - dz / k * off, p.y + dx / k * off, math.atan2(dx, dz)
@@ -48,6 +49,7 @@ for n, (l, w, c) in enumerate(road_shapes):
     if c in ("residential", "living_street"):
         for t in np.arange(12, l.length - 12, 6.4):
             if near(pockets[1], t, 3.5).any(): continue
+            if (near(kerbs[0] + kerbs[1], t, 2.4).min() if kerbs else w) < CAR + LANE: continue  # where no lane would be left, nobody may park
             x, z, a = beside(t, (min(near(kerbs[1], t, 2.4).min(), w / 2 + 1.5) if kerbs else w / 2) - 1.05)
             if rnd.random() < (.68 if len(flats.query(shapely.Point(x, z), predicate="dwithin", distance=32)) else .36):
                 if not clear(x, z, 1.3, True) or way_in(x, z, a, 4.6, 3.4) or thirties.dwithin(shapely.Point(x, z), 5): continue
