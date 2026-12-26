@@ -6,11 +6,18 @@ import { PRINT } from './materials/station.js';
 import { builder } from './masonry.js';
 import { SEA } from './pieces.js';
 
-const AT = [-521.03, 132.43], K = .7634, S = .6459, LEVEL = 88.47, STEP = 4.05; // STEP: from one steel frame to the next
+export const LEVEL = 88.47; // of the platform, above the sea
+const AT = [-521.03, 132.43], K = .7634, S = .6459, STEP = 4.05; // STEP: from one steel frame to the next
 const local = (x, z) => [(x - AT[0]) * K - (z - AT[1]) * S, (x - AT[0]) * S + (z - AT[1]) * K], place = (x, z) => [AT[0] + x * K + z * S, AT[1] - x * S + z * K];
 export const HOME = place(90, 10);
 const within = (x0, x1, z0, z1) => (x, z) => { const [a, b] = local(x, z); return a > x0 && a < x1 && b > z0 && b < z1; };
 export const atStation = within(-4, 172, -4, 31), covered = within(90, 138.5, -2, 4.2); // covered: under the white roof
+// The bus station: each bay's kerb from the bay's front, where the bus's nose stands, to its back (map; the aerial photo of 2025 shows the same teeth). 7 is where buses arrive.
+const BAYS = { 1: [53.8, 6.1, 67.4, 8.6], 2: [71.6, 5.6, 83.8, 7.8], 3: [88.2, 5.8, 100.2, 7.8], 4: [104.4, 5.9, 116.3, 7.9], 5: [121, 5.6, 132.7, 7.8], 6: [136.4, 5.4, 149.2, 8.4], 7: [157.8, 7.4, 168.7, 7.5], 8: [69.3, 23.7, 53.3, 21.8], 9: [85.5, 23.3, 72.9, 21.2], 10: [101.6, 23.3, 88.8, 21.2], 11: [117.8, 23, 105.1, 20.7], 12: [133.9, 23.3, 121.3, 21], 13: [149.9, 23.1, 137.6, 21], 14: [165.8, 23, 153.2, 20.7] };
+const frame = (i) => 52.4 + (i ? i * 4 + 1 : 0) * STEP, wide = (i) => (i ? 3 : 4) * STEP; // the glass roof of bay 1 + i begins here, that of bay 8 + i the same; its width
+export const BOARDS = [...Array.from({ length: 6 }, (_, i) => [i + 1, frame(i), 5.42, 2.72]), [7, 158.6, 5.6, 2.45], ...Array.from({ length: 7 }, (_, i) => [i + 8, frame(i) + .15 + wide(i), 25.6, 2.72])]; // signs across the walkway, printed by bays.js: number, x, z of the middle, height of the lower edge
+export const BOARD = [1.66, .54]; // their size
+export const boardAt = (x, z) => { const [a, b] = place(x, z); return [a, b, Math.atan2(K, -S)]; }; // where in the game, and which way one face looks: along x
 export const gone = within(136, 172, -4, 9); // the survey still has a building here that the photo of 2025 no longer shows
 
 const STEEL = '#4a4d57', SOFT = '#5b5f69', ZINC = '#a9adad', WHITE = '#f4f4f1', RED = '#b02c44', GLASS = '#e4f0ec', CONCRETE = '#b3afa6';
@@ -23,7 +30,7 @@ export function station(world) {
     k.add('prints', g.rotateY(turn).translate(x, y, z), '#ffffff', 0);
   };
   const steel = (x0, x1, y0, y1, z0, z1, hex = STEEL) => k.box('steelwork', hex, x0, x1, y0, y1, z0, z1, 2), o = { k, ground, print, steel };
-  white(o); stands(o); island(o); things(o); yard(world, k);
+  white(o); stands(o); island(o); things(o); BOARDS.forEach((b) => board(o, b)); yard(world, k);
   return { done(mats) { const g = k.done(mats); for (const m of g.children) { m.castShadow = [mats.steelwork, mats.cladding, mats.frosted].includes(m.material); if (m.material.transparent) m.renderOrder = 2; } return g; } };
 }
 
@@ -53,7 +60,12 @@ function stands(o) { // between platform and buses: tall dark posts, beams from 
   const { k, print, steel, ground } = o, z = 4.35, y = 4.1, X = (i) => 52.4 + i * STEP;
   for (let i = -1; i < 25; i++) { const x = X(i); k.wear.under = 5.3; steel(x - .1, x + .1, Math.min(-.3, ground(x, z) - .3), 5.3, z - .18, z + .18); k.wear.under = 99; k.post(x, z, .24); }
   steel(X(0), X(24), y - .1, y + .1, z - .06, z + .06);
-  for (let i = 0; i < 6; i++) { const a = X(i * 4), c = X(i * 4 + (i ? 3 : 4)); wing(o, a, c, z + .18, 7.2, 8.6, y); screen(o, a + STEP + .1, a + 2 * STEP - .1, z); print(`stand${i % 4 + 1}`, X(i * 4) + .5, 2.75, .5, .5, z + .1); print(`stand${i % 4 + 1}`, X(i * 4) + .5, 2.75, .5, .5, z - .1, Math.PI); steel(X(i * 4) + .22, X(i * 4) + .78, 2.47, 3.03, z - .09, z + .09, '#d9d9d4'); steel(X(i * 4) + .1, X(i * 4) + .24, 2.72, 2.78, z - .03, z + .03); }
+  for (let i = 0; i < 6; i++) { const a = frame(i), c = a + wide(i); wing(o, a, c, z + .18, 7.2, 8.6, y); screen(o, a + STEP + .1, a + 2 * STEP - .1, z); }
+  for (const x of [158.52, 158.68]) for (const e of [4.72, 6.48]) steel(x - .03, x + .03, -.3, 3.05, e - .03, e + .03); for (const e of [4.72, 6.48]) k.post(158.6, e, .1);
+}
+function board({ steel, ground }, [n, x, z, y]) { // the sign of a bay, hung from the roof: a flat box in a frame
+  const g = n > 7 ? ground(x, 26) : 0, w = BOARD[0] / 2, h = BOARD[1]; steel(x - .05, x + .05, g + y, g + y + h, z - w, z + w, '#e4e4de'); for (const [a, b] of [[y - .02, y], [y + h, y + h + .02]]) steel(x - .06, x + .06, g + a, g + b, z - w - .02, z + w + .02, SOFT);
+  if (n !== 7) for (const d of [-w * .7, w * .7]) steel(x - .015, x + .015, g + y + h, g + 4.12, z + d - .015, z + d + .015, SOFT);
 }
 function screen({ k, steel, ground }, x0, x1, z, low = 0, top = 3.2) { // a wall of glass between two posts
   k.face('clearglass', '#ffffff', [[x0, low + .15, z], [x1, low + .15, z], [x1, low + top, z], [x0, low + top, z]], 2.4); const n = Math.round((x1 - x0) / .95); for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n; steel(x - .03, x + .03, low, low + top, z - .04, z + .04); } for (const y of [.12, 1.05, top - .04]) steel(x0, x1, low + y - .02, low + y + .02, z - .025, z + .025); for (const x of [x0 + .5, (x0 + x1) / 2, x1 - .5]) k.post(x, z, .3);
@@ -67,7 +79,7 @@ function island(o) { // the bus stands on the other side: steel frames in a row,
     if (i === 6) continue; for (const [d, hex] of [[4.22, RED], [4.16, '#b8304a']]) k.face('steelwork', hex, d === 4.22 ? [[x + .06, g + d, z1], [X(i + 1) - .06, h + d, z1], [X(i + 1) - .06, h + d + .1, z0], [x + .06, g + d + .1, z0]] : [[x + .06, g + d, z0], [X(i + 1) - .06, h + d, z0], [X(i + 1) - .06, h + d, z1], [x + .06, g + d, z1]], 2);
     for (let j = 1; j < 4; j++) steel(x + j * STEP / 4 - .02, x + j * STEP / 4 + .02, g + 4.1, g + 4.17, z0, z1, SOFT);
   }
-  for (let i = 0; i < 7; i++) { const x = X(3 + i * 4), g = low(x); wing(o, x, x + (i ? 3 : 4) * STEP, z0 - .1, 20.6, 22.3, g + 4); screen(o, x + STEP + .1, x + 2 * STEP - .1, z1, g, 2.4); bench(o, x + 1.5 * STEP, z1 - .5, g, Math.PI); print('times', x + .55, g + 1.55, .7, 1, z0 - .02, Math.PI); print('map', x + .55, g + 1.55, .7, 1, z0 + .02); steel(x + .1, x + 1, g + 1, g + 2.1, z0 - .015, z0 + .015, SOFT); bin(o, x + 2.9 * STEP, z1 - .4, g); }
+  for (let i = 0; i < 7; i++) { const x = frame(i) + .15, g = low(x); wing(o, x, x + wide(i), z0 - .1, 20.6, 22.3, g + 4); screen(o, x + STEP + .1, x + 2 * STEP - .1, z1, g, 2.4); bench(o, x + 1.5 * STEP, z1 - .5, g, Math.PI); print('times', x + .55, g + 1.55, .7, 1, z0 - .02, Math.PI); print('map', x + .55, g + 1.55, .7, 1, z0 + .02); steel(x + .1, x + 1, g + 1, g + 2.1, z0 - .015, z0 + .015, SOFT); bin(o, x + 2.9 * STEP, z1 - .4, g); }
 }
 
 function bench({ k, print, steel }, x, z, y, turn) { // perforated steel, as in the photo; turn: 0 looks along +z
@@ -89,11 +101,20 @@ function things(o) { // on the platform
   for (const [x, z] of [[56, 2.4], [79.5, 2.1], [140.6, 2.3]]) { k.box('steelwork', '#6e6a64', x - .42, x + .42, .003, .012, z - .3, z + .3, 2); k.box('steelwork', '#8d877d', x - .36, x + .36, .012, .016, z - .24, z + .24, 2); } // covers in the paving
 }
 
-function yard(world, k) { // the asphalt between both rows, where the game's map only knows a paved square
-  const near = [[-4, 14], [8, 14], [22, 11.6], [30, 9.6], [42, 7.4], [150, 7.2], [166, 7.8], [172, 9], [186, 9]], far = [[-4, 24], [12, 23], [20, 22.4], [34, 21.6], [38, 20.6], [166, 20.4], [172, 22], [186, 23]], at = (l, x) => { for (let i = 1; i < l.length; i++) if (x <= l[i][0]) return l[i - 1][1] + (l[i][1] - l[i - 1][1]) * (x - l[i - 1][0]) / (l[i][0] - l[i - 1][0]); return l.at(-1)[1]; };
-  const y = (x, z) => { const p = place(x, z); return world.lie(...p) + SEA - LEVEL + .06; }, row = (x) => Array.from({ length: 7 }, (_, j) => { const z = at(near, x) + (at(far, x) - at(near, x)) * j / 6; return [x, y(x, z), z]; });
-  const strip = (z0, z1, x) => { for (let j = 0, n = Math.ceil((z1(x) - z0(x)) / 1.6); j < n; j++) { const p = (x, j) => { const z = z0(x) + (z1(x) - z0(x)) * j / n; return [x, y(x, z), z]; }; k.face('stand', '#ffffff', [p(x, j), p(x, j + 1), p(x + 2, j + 1), p(x + 2, j)], 3.2); } };
-  for (let x = 24; x < 166; x += 2) strip(() => 4.15, (x) => at(near, x), x); for (let x = 38; x < 166; x += 2) strip((x) => at(far, x), () => 28.7, x); // the paving on both sides
-  for (let x = -4; x < 185; x += 2) { const a = row(x), c = row(x + 2); for (let j = 0; j < 6; j++) k.face('yard', '#ffffff', [a[j], a[j + 1], c[j + 1], c[j]], 2.6);
-    for (const [r, s, w] of [[a[0], c[0], -.16], [a[6], c[6], .16]]) { const q = [r, s].map((p) => [p[0], p[1] + .07, p[2]]); k.face('steelwork', CONCRETE, w < 0 ? [[q[0][0], q[0][1], q[0][2]], [q[1][0], q[1][1], q[1][2]], [q[1][0], q[1][1], q[1][2] + w], [q[0][0], q[0][1], q[0][2] + w]] : [[q[0][0], q[0][1], q[0][2] + w], [q[1][0], q[1][1], q[1][2] + w], q[1], q[0]], 2); k.face('steelwork', '#9a968d', w < 0 ? [r, s, q[1], q[0]] : [s, r, q[0], q[1]], 2); } }
+function yard(world, k) { // the asphalt between both rows, where the game's map only knows a paved square: its kerbs step back and forth like the teeth of a saw, so that each bus can leave on its own
+  const row = (from, to, end) => Array.from({ length: to - from + 1 }, (_, i) => BAYS[from + i]).flatMap(([fx, fz, bx, bz], i, l) => { const n = l[i + 1]; return end > 0 ? [[fx, fz], [bx, bz], ...(n ? [[bx + .6, n[1] - .1]] : [])] : [[bx, bz], [fx, fz], ...(n ? [[n[2] - .5, fz]] : [])]; });
+  const near = [[-4, 14], [8, 14], [22, 11.6], [30, 9.6], [42, 7.5], [43.4, 7.6], [43.9, 5.7], ...row(1, 6, 1), [149.4, 7.4], ...row(7, 7, 1), [178, 8.4], [186, 9]];
+  const far = [[-4, 24], [12, 23], [20, 22.7], [34, 22.7], [36, 25], [38.5, 22.6], [42, 21.9], ...row(8, 14, -1), [168, 23.3], [170, 24.4], [171.3, 26.1], [171.7, 28.3], [172.4, 32], [186, 32]];
+  const at = (l, x) => { for (let i = 1; i < l.length; i++) if (x <= l[i][0]) return l[i - 1][1] + (l[i][1] - l[i - 1][1]) * (x - l[i - 1][0]) / (l[i][0] - l[i - 1][0]); return l.at(-1)[1]; };
+  const y = (x, z, up = .13) => { const p = place(x, z); return world.lie(...p) + SEA - LEVEL + up + .05 * Math.min(1, Math.max(0, (x - 160) / 8)); }, xs = [...new Set([...near, ...far].map((p) => p[0]).concat(Array.from({ length: 191 }, (_, i) => i - 4)))].sort((a, b) => a - b);
+  const strip = (mat, hex, z0, z1, from, to, cell, scale, up) => { for (let i = 0; i + 1 < xs.length; i++) { const a = xs[i], c = xs[i + 1]; if (a < from || c > to) continue; const n = Math.max(1, Math.ceil(Math.max(z1(a) - z0(a), z1(c) - z0(c)) / cell)), p = (x, j) => { const l = z0(x), z = l + Math.max(0, z1(x) - l) * j / n; return [x, y(x, z, up), z]; }; for (let j = 0; j < n; j++) k.face(mat, hex, [p(a, j), p(a, j + 1), p(c, j + 1), p(c, j)], scale); } };
+  const N = (x) => at(near, x), F = (x) => at(far, x), to = (v) => () => v, LIGHT = '#cfccc2', SLAB = '#a19e97';
+  strip('yard', '#ffffff', N, F, -4, 186, 1.2, 2.6); strip('stand', '#ffffff', to(4.15), (x) => Math.min(5.25, N(x)), 24, 186, 1.6, 3.2); strip('stand', '#ffffff', to(5.25), N, 24, 53.8, 1.6, 3.2); strip('stand', '#ffffff', to(5.25), N, 149.2, 186, 1.6, 3.2);
+  strip('slab', SLAB, to(5.4), N, 53.8, 149.2, 1.6, 2); strip('slab', LIGHT, to(5.25), to(5.4), 53.8, 149.2, 2, 2); // up to a straight line of light stone the walkway is paved, from there to the teeth it is concrete
+  strip('stand', '#ffffff', F, to(28.7), 36, 53.3, 1.6, 3.2); strip('slab', SLAB, F, to(23.85), 53.3, 165.8, 1.6, 2); strip('slab', LIGHT, to(23.85), to(24), 53.3, 165.8, 2, 2); strip('stand', '#ffffff', to(24), to(28.7), 53.3, 165.8, 1.6, 3.2); strip('stand', '#ffffff', F, to(28.7), 165.8, 171.3, 1.6, 3.2);
+  strip('slab', '#d8d8d2', to(14.72), to(14.84), 44, 166, 2, 2, .14); // the line between the two directions
+  for (const [l, s] of [[near, 1], [far, -1]]) for (let i = 0; i + 1 < l.length; i++) { // the kerb: light stone, a hand above the asphalt
+    const [a, b] = [l[i], l[i + 1]], d = Math.hypot(b[0] - a[0], b[1] - a[1]), ex = (b[0] - a[0]) / d, ez = (b[1] - a[1]) / d, w = .28, n = Math.ceil(d / 2); if (s < 0 && (b[0] <= 36 && b[0] > 20 || a[0] >= 171.7)) continue; // open towards the street
+    for (let j = 0; j < n; j++) { const p = (t, out, up) => { const x = a[0] + ex * t + ez * out * s, z = a[1] + ez * t - ex * out * s; return [x, y(x, z) + up, z]; }, t = d * j / n, u = d * (j + 1) / n + (j + 1 === n ? .1 : 0), q = [p(t, 0, .09), p(u, 0, .09), p(u, w, .09), p(t, w, .09)], v = [p(t, 0, 0), p(u, 0, 0), p(u, 0, .09), p(t, 0, .09)]; k.face('steelwork', LIGHT, s > 0 ? q : q.reverse(), 2); k.face('steelwork', '#b4b1a8', s > 0 ? v : v.reverse(), 2); }
+  }
 }

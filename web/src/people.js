@@ -69,9 +69,9 @@ export class Crowd {
 
   // Bus stops: somebody stands there now and then, gets on when a bus opens its doors, and others get off.
   async #wait(eye, first) {
-    const spots = []; for (const t of this.world.tiles.values()) for (const g of t.stops ?? []) { const d = Math.hypot(g.x - eye.x, g.z - eye.z); if (d > this.near || !first && d < 35) continue; const n = Math.abs(Math.round(g.x * 13 + g.z * 7)) % 4, there = this.list.filter((o) => o.stop === g).length; if (there < n && !this.halts.some((h) => h.stop === g)) spots.push(g); } if (!spots.length) return;
-    const g = spots[Math.floor(Math.random() * spots.length)], dx = -Math.sin(g.a), dz = -Math.cos(g.a), back = .8 + Math.random() * 3.6, off = .35 + Math.random() * .9, x = g.x - dx * back - dz * off, z = g.z - dz * back + dx * off; if (this.list.some((o) => Math.hypot(o.x - x, o.z - z) < .8) || this.world.inside(x, z)) return; // a street's right is (-dz, dx)
-    await this.#add({ x, z, stop: g, home: { x, z }, heading: g.a + (Math.random() - .5) * 1.2, line: null, speed: 1.2, pause: 0, pace: 0, off: 0 });
+    const spots = []; const { traffic } = this.world, bays = (traffic?.loose() ?? []).filter((g) => g.number && traffic.serves(g).length); for (const l of [bays, ...[...this.world.tiles.values()].map((t) => t.stops ?? [])]) for (const g of l) { const d = Math.hypot(g.x - eye.x, g.z - eye.z); if (d > this.near || !first && d < 35) continue; const n = Math.abs(Math.round(g.x * 13 + g.z * 7)) % 4, there = this.list.filter((o) => o.stop === g).length; if (there < n && !this.halts.some((h) => h.stop === g)) spots.push(g); } if (!spots.length) return;
+    const g = spots[Math.floor(Math.random() * spots.length)], a = g.a ?? g.face, dx = -Math.sin(a), dz = -Math.cos(a), back = .8 + Math.random() * (g.number ? 6 : 3.6), off = .35 + Math.random() * .9, x = g.x - dx * back - dz * off, z = g.z - dz * back + dx * off; if (this.list.some((o) => Math.hypot(o.x - x, o.z - z) < .8) || this.world.inside(x, z)) return; // a street's right is (-dz, dx)
+    await this.#add({ x, z, stop: g, home: { x, z }, heading: a + (Math.random() - .5) * 1.2, line: null, speed: 1.2, pause: 0, pace: 0, off: 0 });
   }
   async #add(what) { this.busy = true; try { const o = await Person.make(this.looks[Math.floor(Math.random() * this.looks.length)]); Object.assign(o, what); this.group.add(o.object); this.list.push(o); } catch (e) { this.most = 0; console.warn('people', e); } this.busy = false; }
   #alight(h) { // somebody gets off and walks on along the nearest line
@@ -80,7 +80,7 @@ export class Crowd {
   }
   #stands(o, dt, d) { // who waits at a stop; true once they are on the bus
     const h = this.halts.find((h) => h.stop === o.stop), to = h ?? o.home, gx = to.x - o.x, gz = to.z - o.z, far = Math.hypot(gx, gz); if (h) h.bus.waits = Math.max(h.bus.waits, Math.min(far / 1.2 + 2.6, 9)); if (h && far < .45) return true;
-    const want = far > (h ? .1 : .5) ? o.speed : 0, turn = want ? Math.atan2(gx, gz) : o.stop.a; o.pace += (want - o.pace) * Math.min(1, dt * 4); if (want) o.heading += Math.atan2(Math.sin(turn - o.heading), Math.cos(turn - o.heading)) * Math.min(1, dt * 5); o.x += Math.sin(o.heading) * o.pace * dt; o.z += Math.cos(o.heading) * o.pace * dt; if (!h) this.world.push(o, .3); this.#show(o, dt, d); return false;
+    const want = far > (h ? .1 : .5) ? o.speed : 0, turn = want ? Math.atan2(gx, gz) : o.stop.a ?? o.stop.face; o.pace += (want - o.pace) * Math.min(1, dt * 4); if (want) o.heading += Math.atan2(Math.sin(turn - o.heading), Math.cos(turn - o.heading)) * Math.min(1, dt * 5); o.x += Math.sin(o.heading) * o.pace * dt; o.z += Math.cos(o.heading) * o.pace * dt; if (!h) this.world.push(o, .3); this.#show(o, dt, d); return false;
   }
   #show(o, dt, d) { o.object.position.set(o.x, this.world.height(o.x, o.z) + .1, o.z); o.object.rotation.y = o.heading; o.late = (o.late ?? 0) + dt; if (d < 30 || o.late > .06) { o.pose(o.late, o.pace); o.late = 0; } }
 
