@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 const [url, out] = process.argv.slice(2);
 const b = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const p = await b.newPage({ viewport: { width: 1500, height: 800 } }); p.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/ERR_|GPU stall/.test(m.text()) && console.log(m.text().slice(0, 700))); p.on('pageerror', (e) => console.log('pageerror', e.stack));
-await p.route(/googleapis/, (r) => r.abort()); await p.addInitScript(() => { window.__still = true; }); await p.goto(url); await p.waitForFunction(() => window.game, null, { timeout: 40000 });
+await p.route(/googleapis/, (r) => r.abort()); await p.addInitScript(() => { window.__still = true; }); await p.goto(url); await p.waitForFunction(() => window.game, null, { timeout: 90000 });
 const shot = async (name, f, arg) => { const r = await p.evaluate(f, arg); await p.screenshot({ path: `${out}/${name}.jpg`, type: 'jpeg', quality: 88, timeout: 60000 }); if (r) console.log(name, JSON.stringify(r)); };
 const row = async ({ part, parts, signs }) => {
   const { clutter, THINGS } = await import(new URL('./src/clutter.js', location.href)), { SIGNS } = await import(new URL('./src/signs.js', location.href)), { scene, camera, world } = game;

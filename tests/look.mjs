@@ -9,7 +9,7 @@ p.on('console', (m) => m.type() === 'error' && !/ERR_/.test(m.text()) && console
 p.on('pageerror', (e) => console.log('pageerror', e.stack));
 await p.route(/googleapis/, (r) => r.abort()); await p.addInitScript(() => { window.__still = true; });
 if (process.env.CLOCK) await p.addInitScript((s) => { const now = Date.now, d = s * 1000 - now() % 6e5; Date.now = () => now() + d; }, +process.env.CLOCK);
-await p.goto(url); await p.waitForFunction(() => window.game, null, { timeout: 40000 });
+await p.goto(url); await p.waitForFunction(() => window.game, null, { timeout: 90000 });
 await p.evaluate(() => Promise.all(game.world.group.children.map((o) => o.userData.ready)));
 if (process.env.CLEAN) await p.evaluate(() => { for (let e = game.renderer.domElement; e !== document.body; e = e.parentElement) for (const o of e.parentElement.children) if (o !== e && !/SCRIPT|STYLE/.test(o.tagName)) o.style.setProperty('display', 'none', 'important'); });
 const l = Math.hypot(...front), [nx, nz] = front.map((v) => v / l), put = ([x, y, z]) => [at[0] + x * nz + z * nx, base - 80 + y, at[1] - x * nx + z * nz];

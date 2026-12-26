@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 const b = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const p = await b.newPage({ viewport: { width: 320, height: 200 } }); p.on('pageerror', (e) => console.log('pageerror', e.stack)); await p.addInitScript(() => { window.__still = true; });
-await p.goto(process.argv[2]); await p.waitForFunction(() => window.game, null, { timeout: 40000 });
+await p.goto(process.argv[2]); await p.waitForFunction(() => window.game, null, { timeout: 90000 });
 const { count, places } = await p.evaluate(async () => {
   const { THINGS } = await import(new URL('./src/clutter.js', location.href)), { world } = game, { tile, off, tiles } = world.city, count = {}, places = [], seen = new Set();
   const low = (x, z) => world.tileAt(x, z) && world.height(x, z) - world.lie(x, z) < -.1; // the carriageway lies 12 cm lower, a dropped kerb at most 9

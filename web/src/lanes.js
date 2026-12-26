@@ -5,7 +5,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => M
 
 export class Lanes {
   constructor(world, router) {
-    this.world = world; const { ways, out } = router, [x0, z0, x1, z1] = world.city.bounds, edge = (x, z) => Math.min(x - x0, x1 - x, z - z0, z1 - z) < 40;
+    this.world = world; this.walks = new WeakMap(); const { ways, out } = router, [x0, z0, x1, z1] = world.city.bounds, edge = (x, z) => Math.min(x - x0, x1 - x, z - z0, z1 - z) < 40;
     this.ways = ways.filter((w) => w.kind <= 2 && w.who & 6 && w.a !== w.b);
     for (const w of this.ways) { const m = this.#middle(w), s = world.street(m[0], m[1], 5, (t) => !t.kind && (!w.name || t.name === w.name)) ?? world.street(m[0], m[1], 5, (t) => !t.kind); w.wide = s ? s.s.w : 0; w.deep = s?.s.level === 2; w.both = (w.who & 6) === 6; w.users = new Map(); w.slim = w.both && w.wide < 4.9; }
     const good = new Set(this.ways.filter((w) => w.wide >= 2.9)); this.out = out.map((l) => l?.filter(([w]) => good.has(w)) ?? []);
@@ -16,7 +16,6 @@ export class Lanes {
     while (gone) { gone = false; for (const r of runs) if (!r.dead && !r.exit && !(this.next[r.to] ?? []).some((n) => !n.dead && n.way !== r.way)) r.dead = gone = true; }
     this.runs = runs.filter((r) => !r.dead); this.next = this.next.map((l) => l.filter((r) => !r.dead));
     const up = [], top = (n) => { while (up[n] !== undefined) n = up[n]; return n; }; for (const w of good) if (w.long < 14 && !w.ring) { const a = top(w.a), b = top(w.b); if (a !== b) up[a] = b; } this.knot = top; // junctions a few metres apart are one
-    this.#crossings();
   }
   #middle({ q, long }) { let s = long / 2; for (let i = 0; i + 3 < q.length; i += 2) { const l = Math.hypot(q[i + 2] - q[i], q[i + 3] - q[i + 1]); if (s <= l) return [q[i] + (q[i + 2] - q[i]) * s / (l || 1), q[i + 1] + (q[i + 3] - q[i + 1]) * s / (l || 1)]; s -= l; } return [q[0], q[1]]; }
 
@@ -31,10 +30,14 @@ export class Lanes {
       const round = -4 * Math.PI * area / long ** 2; if (round < .72) continue; for (const [w, ahead] of list) { w.ring = true; w.who = ahead ? 2 : 4; w.both = w.slim = false; }
     }
   }
-  #crossings() { // where people cross, by the way they cross
-    this.walks = new Map(); for (const t of Object.values(this.world.city.tiles)) for (const [p] of t.walks.filter((w) => w[1] === 2)) { const l = { ax: p[0] / 10, az: p[1] / 10, bx: p.at(-2) / 10, bz: p.at(-1) / 10 }, k = `${Math.floor((l.ax + l.bx) / 100)},${Math.floor((l.az + l.bz) / 100)}`; (this.walks.get(k) ?? this.walks.set(k, []).get(k)).push(l); } // squares of 50 m
+  *#walksNear(x, z) { // where people cross, in squares of 50 m; they come with the squares of the city (world.js)
+    const c = Math.floor(x / 50), r = Math.floor(z / 50);
+    for (let i = c - 1; i <= c + 1; i++) for (let j = r - 1; j <= r + 1; j++) {
+      const w = this.world.city.tiles[this.world.keyAt(i * 50 + 25, j * 50 + 25)]?.walks; if (!w) continue; let m = this.walks.get(w);
+      if (!m) { this.walks.set(w, m = new Map()); for (const [p] of w.filter((w) => w[1] === 2)) { const l = { ax: p[0] / 10, az: p[1] / 10, bx: p.at(-2) / 10, bz: p.at(-1) / 10 }, k = `${Math.floor((l.ax + l.bx) / 100)},${Math.floor((l.az + l.bz) / 100)}`; (m.get(k) ?? m.set(k, []).get(k)).push(l); } }
+      yield* m.get(`${i},${j}`) ?? [];
+    }
   }
-  *#walksNear(x, z) { const c = Math.floor(x / 50), r = Math.floor(z / 50); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) yield* this.walks.get(`${c + i},${r + j}`) ?? []; }
 
   // The points of a lane every two metres, and how far right of the middle a car drives there; what stands in the street pushes it over. free: whether a car gets through.
   lay(run, wide = HALF) {

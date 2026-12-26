@@ -29,5 +29,5 @@ if (!phone) {
   await shot('kombibad', 'await g.world.arrive(-3002,-866,320);g.me.place(-3002,-866,0);g.look(2.3,.08,4,false)');
   await shot('turm', 'await g.world.arrive(190,150,320);g.me.place(190,150,0);g.look(.95,-.15,1,true)');
 }
-await shot('map', 'await g.map.load();g.show(true)');
+await shot('map', 'await g.map.load();g.show(true);await g.map.paper.arrived();g.map.redraw(1e4)');
 await b.close();

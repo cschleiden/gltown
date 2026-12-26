@@ -7,7 +7,7 @@ const check = (what, ok, more = '') => { console.log(ok ? 'ok   ' : 'WRONG', wha
 p.on('console', (m) => m.type() === 'error' && !/ERR_/.test(m.text()) && check('console', false, m.text().slice(0, 400))); p.on('pageerror', (e) => check('page', false, e.stack));
 await p.route(/googleapis/, (r) => r.abort()); await p.addInitScript(() => { window.__still = true; }); await p.goto(url); await p.waitForFunction(() => window.game, null, { timeout: 60000 }); await p.evaluate(() => game.map.load());
 await p.evaluate(() => { window.still = { right: 0, up: 0, lookX: 0, lookY: 0, zoom: 0 }; window.run = (s) => { for (let i = 0; i < s * 30; i++) game.tick(1 / 30, still); }; window.look = () => { run(.5); game.map.redraw(1e4); return { ...game.map.view }; }; });
-const shot = async (n) => { await p.evaluate(() => { if (game.map.open) look(); else game.draw(); }); await p.waitForTimeout(250); /* it fades in */ await p.screenshot({ path: name(n), type: 'jpeg', quality: 88 }); }, view = () => p.evaluate(() => look());
+const shot = async (n) => { await p.evaluate(async () => { if (!game.map.open) return game.draw(); look(); await game.map.paper.arrived(); look(); }); await p.waitForTimeout(250); /* it fades in */ await p.screenshot({ path: name(n), type: 'jpeg', quality: 88 }); }, view = () => p.evaluate(() => look());
 await p.evaluate(() => run(1)); await shot('street');
 await p.click('#mini'); await shot('near'); const [w, h] = phone ? [390, 760] : [1200, 720], v0 = await view();
 const under = (a, b) => p.evaluate(([a, b]) => game.map.from(a, b), [a, b]), near = (q, r, m) => Math.hypot(q.x - r.x, q.z - r.z) < m;

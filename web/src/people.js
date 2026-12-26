@@ -45,15 +45,18 @@ export class Person {
 // Passers-by near you: many in the pedestrian streets, a few on the sidewalks elsewhere. The lines they follow come from tools/world/walks.py.
 const STREET = 1, CROSSING = 2;
 export class Crowd {
-  constructor(world, tiles, small) {
-    this.world = world; this.group = new THREE.Group(); this.list = []; this.most = small ? 7 : 22; this.near = small ? 45 : 75; this.looks = NAMES.slice(1, small ? 5 : NAMES.length); this.busy = false; this.lines = [];
-    for (const { walks } of Object.values(tiles)) for (const [q, kind] of walks) { const p = q.map((v) => v / 10); let l = 0; for (let i = 2; i < p.length; i += 2) l += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); this.lines.push({ p, l, kind, ring: l > 8 && Math.hypot(p[0] - p.at(-2), p[1] - p.at(-1)) < .2 }); }
+  constructor(world, small) {
+    this.world = world; this.group = new THREE.Group(); this.list = []; this.most = small ? 7 : 22; this.near = small ? 45 : 75; this.looks = NAMES.slice(1, small ? 5 : NAMES.length); this.busy = false; this.lines = new WeakMap();
+  }
+  #lines(walks) { // of a tile
+    const have = this.lines.get(walks); if (have) return have; const out = []; this.lines.set(walks, out); for (const [q, kind] of walks) { const p = q.map((v) => v / 10); let l = 0; for (let i = 2; i < p.length; i += 2) l += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); out.push({ p, l, kind, ring: l > 8 && Math.hypot(p[0] - p.at(-2), p[1] - p.at(-1)) < .2 }); } return out;
   }
 
   #off(line) { return (Math.random() - .5) * [.7, 5, 1.2][line.kind]; } // close to the line on a sidewalk, anywhere in a pedestrian street
   #around(eye) { // the streets close by
-    if (this.from && Math.hypot(this.from.x - eye.x, this.from.z - eye.z) < 15) return this.close; this.from = { x: eye.x, z: eye.z };
-    this.close = this.lines.filter(({ p }) => { for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], t = Math.min(1, Math.max(0, ((eye.x - p[i]) * dx + (eye.z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(p[i] + dx * t - eye.x, p[i + 1] + dz * t - eye.z) < this.near) return true; } return false; });
+    const { world, near } = this, tiles = new Set([[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => world.city.tiles[world.keyAt(eye.x + a * near, eye.z + b * near)]?.walks).filter(Boolean)); // they come with the squares (world.js)
+    if (this.from && Math.hypot(this.from.x - eye.x, this.from.z - eye.z) < 15 && (this.from.n >= tiles.size)) return this.close; this.from = { x: eye.x, z: eye.z, n: tiles.size };
+    this.close = [...tiles].flatMap((t) => this.#lines(t)).filter(({ p }) => { for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], t = Math.min(1, Math.max(0, ((eye.x - p[i]) * dx + (eye.z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(p[i] + dx * t - eye.x, p[i + 1] + dz * t - eye.z) < this.near) return true; } return false; });
     this.wanted = Math.round(Math.min(1, .2 + this.close.filter((l) => l.kind === STREET).reduce((s, l) => s + Math.min(150, l.l), 0) / 400) * this.most); return this.close;
   }
 

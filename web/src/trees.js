@@ -1,5 +1,6 @@
 // Trees: every species grows from a few numbers into trunk, branches, twigs and leaves. Close ones are drawn in full, those further off with fewer and larger twigs, and the rest as a picture.
 import * as THREE from 'three';
+import { Hash } from './tile.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), TURN = 2.39996, TAU = Math.PI * 2, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const chance = (s) => () => (s = s * 16807 % 2147483647) / 2147483647;
@@ -99,18 +100,17 @@ function foliage(square, tree, every, larger, folded) { // twigs as cards, shade
   return geometry(o);
 }
 
-export function trees(world, tiles, mats, most) { // all trees of the city; those of a tile are set down again when its real ground is there
-  let all = 0; for (const t of Object.values(tiles)) all += t.trees.length / 5; const share = Math.min(1, most / all), list = [], owner = new Map(); // on a phone some are left out, evenly
-  for (const [key, { trees: l }] of Object.entries(tiles)) { const from = list.length / 5; for (let i = 0; i < l.length / 5; i++) if (Math.floor((i + 1) * share) > Math.floor(i * share)) for (let k = 0; k < 5; k++) list.push(l[i * 5 + k]); owner.set(key, [from, list.length / 5]); }
-  const group = new THREE.Group(), small = most < 20000, n = list.length / 5, FULL = small ? [24, 12] : [42, 40], PLAIN = small ? [80, 70] : [150, 240]; // up to how far, and how many at most
+export function trees(world, mats, most) { // the trees of the squares that are loaded (world.js); those of a tile are set down again when its real ground is there
+  const { tiles, tile } = world.city, count = Object.entries(tiles).map(([k, t]) => [...k.split('_').map(Number), t.planted]), reach = (world.FAR + tile * 2) / tile; // on a phone some are left out, evenly, so many that the rest fits wherever you are
+  const share = Math.min(1, most / Math.max(1, ...count.map(([i, j]) => count.reduce((s, [a, b, n]) => s + (Math.hypot(a - i, b - j) < reach ? n : 0), 0))));
+  const group = new THREE.Group(), small = most < 20000, FULL = small ? [24, 12] : [42, 40], PLAIN = small ? [80, 70] : [150, 240]; // up to how far, and how many at most
   const kinds = SPECIES.flatMap((s, k) => SIZES.map(([H, seed]) => { const t = grow(s, H, 7919 * (k + 1) + seed * 101); return { s, k, H, R: t.R, tree: t }; }));
-  const at = [], tone = [], c = new THREE.Color(), rnd = chance(5), m = new THREE.Matrix4(), turn = new THREE.Quaternion();
-  for (let i = 0; i < n; i++) {
-    const [x, z, h, sort, r] = list.slice(i * 5, i * 5 + 5).map((v, j) => (j === 3 ? v : v / 10)), k = sort % 100, s = SPECIES[k], kind = k * 3 + (h < 10.5 ? 0 : 1 + (rnd() < .5)), g = kinds[kind], wide = clamp(r * .8, h * s.wide[0], h * s.wide[1]);
-    at.push({ x, z, y: world.height(x, z), h, r: wide, kind, turn: rnd() * TAU, i }); world.trunk(x, z, s.stems ? .3 : clamp(h * .0165, .12, .45));
-    const l = .86 + rnd() * .28, y = (rnd() - .5) * .14; tone.push((sort < 100 ? c.setRGB(l * (1 + y), l, l * (1 - Math.abs(y))) : c.setRGB(l * .95, l * .24, l * .62)).clone()); // 100 and more: with red leaves, such as a purple maple
-    at[i].size = [wide / g.R, h / g.H];
-  }
+  const squares = new Map(), m = new THREE.Matrix4(), turn = new THREE.Quaternion();
+  const plant = (key, l, at, trunks) => { const [a, b] = key.split('_').map(Number), rnd = chance(((a * 73856093) ^ (b * 19349663)) & 0x3fffffff | 1); for (let q = 0; q < l.length / 5; q++) { // always the same tree in the same place
+    if (Math.floor((q + 1) * share) === Math.floor(q * share)) continue; const [x, z, h, sort, r] = l.slice(q * 5, q * 5 + 5).map((v, j) => (j === 3 ? v : v / 10)), k = sort % 100, s = SPECIES[k], kind = k * 3 + (h < 10.5 ? 0 : 1 + (rnd() < .5)), g = kinds[kind], wide = clamp(r * .8, h * s.wide[0], h * s.wide[1]);
+    const way = rnd() * TAU, light = .86 + rnd() * .28, y = (rnd() - .5) * .14, tone = sort < 100 ? new THREE.Color().setRGB(light * (1 + y), light, light * (1 - Math.abs(y))) : new THREE.Color().setRGB(light * .95, light * .24, light * .62); // 100 and more: with red leaves, such as a purple maple
+    at.push({ x, z, y: world.height(x, z), h, r: wide, kind, turn: way, i: at.length, size: [wide / g.R, h / g.H], tone }); trunks.add(x, z, x, z, { x, z, r: s.stems ? .3 : clamp(h * .0165, .12, .45) });
+  } };
   const place = (t) => m.compose(V(t.x, t.y, t.z), turn.setFromAxisAngle(UP, t.turn), V(t.size[0], t.size[1], t.size[0])), wood = (s) => (s.white ? mats.birch : mats.bark), plain = new THREE.Color('#fff');
   const layer = (most, make) => kinds.map((g) => make(g).map(([geo, mat, tinted]) => { const o = new THREE.InstancedMesh(geo, mat, most); o.castShadow = o.receiveShadow = true; o.frustumCulled = o.visible = false; o.count = 0; o.setColorAt(0, plain); o.userData.tinted = tinted; if (tinted) o.onBeforeRender = mats.trees.tick; group.add(o); return o; }));
   const full = layer(FULL[1], ({ s, k, tree }) => [[woodwork(s, tree, [9, 5, 3]), wood(s), false], [foliage(k, tree, 1, 1, true), mats.leaves, true]]);
@@ -119,11 +119,14 @@ export function trees(world, tiles, mats, most) { // all trees of the city; thos
   // The pictures of all kinds on one sheet, taken when the first frame is drawn.
   const COLS = 6, side = small ? 128 : 256, sheet = new THREE.WebGLRenderTarget(COLS * side, COLS * side, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4, depthBuffer: false }); mats.trees.far.map = mats.trees.shadow.map = sheet.texture;
   kinds.forEach((g, i) => { const all = new THREE.Box3(); for (const o of full[i]) { o.geometry.computeBoundingBox(); all.union(o.geometry.boundingBox); } g.half = Math.max(all.max.x, -all.min.x, all.max.z, -all.min.z) * 1.03; g.top = all.max.y * 1.02; g.foot = .35; }); // what a picture has to hold
-  const card = new THREE.PlaneGeometry(2, 1).translate(0, .5, 0), far = new THREE.InstancedMesh(card, mats.trees.far, n), kind = new Float32Array(n * 4); far.customDepthMaterial = mats.trees.shadow;
-  const stand = (t, i) => { const g = kinds[t.kind]; m.makeScale(t.size[0] * g.half, t.size[1] * (g.top + g.foot), t.size[0] * g.half).setPosition(t.x, t.y - t.size[1] * g.foot, t.z); far.setMatrixAt(i, m); };
-  at.forEach((t, i) => { stand(t, i); far.setColorAt(i, tone[i]); kind.set([t.kind % COLS / COLS, Math.floor(t.kind / COLS) / COLS, (i % 2 ? 1 : -1) / COLS, 1], i * 4); });
-  const shown = new THREE.InstancedBufferAttribute(kind, 4).setUsage(THREE.DynamicDrawUsage); card.setAttribute('kind', shown); far.castShadow = true; far.frustumCulled = false; group.add(far);
-  let taken = false; far.onBeforeRender = (renderer) => {
+  const plane = new THREE.PlaneGeometry(2, 1).translate(0, .5, 0);
+  const stand = (far, t, i) => { const g = kinds[t.kind]; m.makeScale(t.size[0] * g.half, t.size[1] * (g.top + g.foot), t.size[0] * g.half).setPosition(t.x, t.y - t.size[1] * g.foot, t.z); far.setMatrixAt(i, m); };
+  const field = (at) => { // the pictures of all trees of a square
+    const card = new THREE.BufferGeometry(), kind = new Float32Array(at.length * 4); card.setIndex(plane.index.clone()); for (const k of ['position', 'normal', 'uv']) card.setAttribute(k, plane.attributes[k].clone());
+    const far = new THREE.InstancedMesh(card, mats.trees.far, at.length); far.customDepthMaterial = mats.trees.shadow; at.forEach((t, i) => { stand(far, t, i); far.setColorAt(i, t.tone); kind.set([t.kind % COLS / COLS, Math.floor(t.kind / COLS) / COLS, (i % 2 ? 1 : -1) / COLS, 1], i * 4); });
+    card.setAttribute('kind', new THREE.InstancedBufferAttribute(kind, 4).setUsage(THREE.DynamicDrawUsage)); far.castShadow = true; far.computeBoundingSphere(); far.boundingSphere.radius += 5; far.onBeforeRender = take; group.add(far); return far;
+  };
+  let taken = false; const take = (renderer) => {
     if (taken) return; taken = true; const scene = new THREE.Scene(), was = { target: renderer.getRenderTarget(), color: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), clear: renderer.autoClear, shadow: renderer.shadowMap.autoUpdate };
     renderer.shadowMap.autoUpdate = false; renderer.autoClear = false; renderer.setClearColor(new THREE.Color().setRGB(.36, .43, .24), 0); const smooth = new THREE.WebGLRenderTarget(COLS * side, COLS * side, { samples: 4 }); renderer.setRenderTarget(smooth); renderer.clear(); // only needed here
     const eye = new THREE.OrthographicCamera(0, COLS, COLS, 0, .1, 10); eye.position.z = 5; // one unit of this scene is one picture
@@ -134,17 +137,23 @@ export function trees(world, tiles, mats, most) { // all trees of the city; thos
   };
 
   const last = V(1e9), near = [], drawn = new Set();
-  group.userData.settle = (key) => { const [a, b] = owner.get(key) ?? [0, 0]; for (let i = a; i < b; i++) { at[i].y = world.height(at[i].x, at[i].z); stand(at[i], i); } if (b > a) { far.instanceMatrix.addUpdateRange(a * 16, (b - a) * 16); far.instanceMatrix.needsUpdate = true; } last.set(1e9, 0, 0); };
+  group.userData.add = function* (key, data) { // step by step, a tile each
+    const s = { at: [], owner: new Map(), trunks: new Hash() }; for (const [k, t] of Object.entries(data)) { const from = s.at.length; plant(k, t.trees, s.at, s.trunks); s.owner.set(k, [from, s.at.length]); yield; }
+    if (s.at.length) { for (const t of s.at) t.y = world.height(t.x, t.z); s.far = field(s.at); const kind = s.far.geometry.attributes.kind; for (const t of s.at) t.kinds = kind; } squares.set(key, s); last.set(1e9, 0, 0);
+  };
+  group.userData.remove = (key) => { const s = squares.get(key); if (!s) return; squares.delete(key); for (const t of s.at) drawn.delete(t); if (s.far) { group.remove(s.far); s.far.geometry.dispose(); s.far.dispose(); } last.set(1e9, 0, 0); };
+  group.userData.near = (x, z, r, visit) => { squares.get(world.squareOf(world.keyAt(x, z)))?.trunks.near(x, z, r, visit); };
+  group.userData.settle = (key) => { const s = squares.get(world.squareOf(key)), [a, b] = s?.owner.get(key) ?? [0, 0]; for (let i = a; i < b; i++) { s.at[i].y = world.height(s.at[i].x, s.at[i].z); stand(s.far, s.at[i], i); } if (b > a) { s.far.instanceMatrix.addUpdateRange(a * 16, (b - a) * 16); s.far.instanceMatrix.needsUpdate = true; } last.set(1e9, 0, 0); };
   group.userData.look = (p) => { // called a few times a second with the viewer's place
     if (last.distanceTo(p) < 1.5) return; last.copy(p); near.length = 0;
-    for (const t of at) { const d = Math.hypot(t.x - p.x, t.z - p.z) - t.r; if (d < PLAIN[0]) { t.d = d; near.push(t); } }
+    for (const { at, far } of squares.values()) { if (!far || far.boundingSphere.center.distanceTo(p) - far.boundingSphere.radius > PLAIN[0]) continue; for (const t of at) { const d = Math.hypot(t.x - p.x, t.z - p.z) - t.r; if (d < PLAIN[0]) { t.d = d; near.push(t); } } }
     near.sort((a, b) => a.d - b.d); for (const l of [full, less]) for (const parts of l) for (const o of parts) o.count = 0;
-    for (const i of drawn) kind[i * 4 + 3] = 1; drawn.clear(); let a = 0, b = 0;
+    for (const t of drawn) { t.kinds.array[t.i * 4 + 3] = 1; t.kinds.needsUpdate = true; } drawn.clear(); let a = 0, b = 0;
     for (const t of near) {
-      const l = a < FULL[1] && t.d < FULL[0] ? (a++, full) : b < PLAIN[1] ? (b++, less) : null; if (!l) break; place(t); kind[t.i * 4 + 3] = 0; drawn.add(t.i);
-      for (const o of l[t.kind]) { o.setMatrixAt(o.count, m); o.setColorAt(o.count, o.userData.tinted ? tone[t.i] : plain); o.count++; }
+      const l = a < FULL[1] && t.d < FULL[0] ? (a++, full) : b < PLAIN[1] ? (b++, less) : null; if (!l) break; place(t); t.kinds.array[t.i * 4 + 3] = 0; t.kinds.needsUpdate = true; drawn.add(t);
+      for (const o of l[t.kind]) { o.setMatrixAt(o.count, m); o.setColorAt(o.count, o.userData.tinted ? t.tone : plain); o.count++; }
     }
-    for (const l of [full, less]) for (const parts of l) for (const o of parts) { o.visible = o.count > 0; if (o.visible) { o.instanceMatrix.needsUpdate = o.instanceColor.needsUpdate = true; } } shown.needsUpdate = true;
+    for (const l of [full, less]) for (const parts of l) for (const o of parts) { o.visible = o.count > 0; if (o.visible) { o.instanceMatrix.needsUpdate = o.instanceColor.needsUpdate = true; } }
   };
   group.userData.kinds = kinds; return group;
 }
