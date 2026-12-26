@@ -78,7 +78,7 @@ async function start() {
   let told = 1, drawn = 1;
   function tick(dt, i) {
     if (i.map) show(!open); if (i.close && open) show(false); if (i.swap && !open) { own = !own; tilt = level(); if (trips.on && !own) yaw += 1.2; jumpCamera = true; }
-    if (open) i = { ...i, enter: false, call: false, gas: 0, brake: 0, hand: !!ride.car, right: 0, up: 0, reset: false, jump: false, lookX: 0, lookY: 0, zoom: 0 }; if (i.reset) go(me.x, me.z);
+    if (open) i = { ...i, enter: false, call: false, gas: 0, brake: 0, hand: !!ride.car, right: 0, steer: 0, up: 0, reset: false, jump: false, lookX: 0, lookY: 0, zoom: 0 }; if (i.reset) go(me.x, me.z);
     if (i.pick >= 0 && !ride.car && !open) bus.pick(i.pick); if (i.close) bus.close(); if (i.help) hud.help(); else if (i.close) hud.help(false); if (i.info) hud.numbers();
     if (i.call && !ride.car) { trips.call(); if (bus.faced) { bus.faced = false; yaw = me.heading; tilt = .05; } }
     if (i.enter && trips.on) { if (trips.leave()) { own = walked; yaw = me.heading; tilt = level(); jumpCamera = true; } } else if (i.enter && !ride.car && trips.enter()) { walked = own; own = true; yaw = me.heading; tilt = 0; zoom = 1; jumpCamera = true; }
@@ -117,7 +117,7 @@ async function start() {
     if (paced.early((now - then) / 1000)) return; const took = (now - then) / 1000, dt = clamp(took, .001, .1); then = now; if (!open && !document.hidden && paced.step(dt, ride.car?.speed ?? null)) sharpen(); if ((roamed += dt) > .25) { roamed = 0; const v = ride.car ?? trips.motion(), s = v ? Math.min(4, 130 / (v.speed + 1)) : 0; world.roam(me.x + (v?.vx ?? 0) * s, me.z + (v?.vz ?? 0) * s); } world.build(paced.driving ? 3 : 5); tick(dt, input.read()); if (!open) paint(); // the map covers everything
     rate.n++; rate.t += took; rate.most = Math.max(rate.most, took); if (rate.t > 1) { if (hud.info) $('fps').textContent = `${Math.round(rate.n / rate.t)} fps, slowest ${Math.round(rate.most * 1000)} ms, ${picture ? `${shown.toFixed(2)} from ` : ''}${ratio.toFixed(2)}${paced.driving ? `, ${Math.round(paced.late * 100)} % late` : ''}`; rate.n = rate.t = rate.most = 0; }
   };
-  window.game = { traffic, birds, sound, crowd, map, me, ride, rail, bus, trips, world, paced, camera, renderer, scene, tick, go, show, draw: () => { world.thin(camera.position); paint(); }, look: (y, t, z = 1, first = own) => { yaw = y; tilt = t; zoom = z; own = first; jumpCamera = true; } };
+  window.game = { input, traffic, birds, sound, crowd, map, me, ride, rail, bus, trips, world, paced, camera, renderer, scene, tick, go, show, draw: () => { world.thin(camera.position); paint(); }, look: (y, t, z = 1, first = own) => { yaw = y; tilt = t; zoom = z; own = first; jumpCamera = true; } };
   renderer.compile(scene, camera); if (!window.__still) { world.running = true; renderer.setAnimationLoop(frame); }
   requestAnimationFrame(() => requestAnimationFrame(() => { $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 800); })); /* once the city is drawn below */ document.body.classList.add('ready'); map.load().then(() => map.router && traffic.start(map.router));
 }

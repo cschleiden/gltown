@@ -143,7 +143,7 @@ The car asks `world.height(x, z, y)` for the ground; y is its own height, for pl
 ## Camera and HUD
 
 `web/src/chase.js` is the camera behind the player, on foot and in a car: distances, lens (`lens`), how it leans with hills, falls back under gas and lifts over parked cars. It eases by time, never by frames; `tests/smooth.mjs` measures that. Views from within and from outside a train or bus are in `view` in `main.js`.
-`web/src/hud.js` has the speedometer (`Dial`), the keys that fade after 10 seconds the first time one walks, drives or rides, the list of all keys (H) and the line with frames a second, slowest frame of the last second, sharpness and height (I, or a tap on the street sign on a phone; it is remembered). How it all looks is in `index.html`; `.touch` rules are for phones. The small map is `drawMini` in `map.js`, in the dark colours `NIGHT` of `paper.js`; the large map uses `DAY`.
+`web/src/hud.js` has the speedometer (`Dial`), the keys that fade after 10 seconds the first time one walks, drives or rides, the list of all keys (H) and the line with frames a second, slowest frame of the last second, sharpness and height (I, or a tap on the street sign on a phone; it is remembered). How it all looks is in `index.html`; `.touch` rules are for phones. On a phone one thumbstick (`input.js`) does it all: walking, and in a car gas, brake and steering; its ring comes to where the thumb lands in the lower left. The small map is `drawMini` in `map.js`, in the dark colours `NIGHT` of `paper.js`; the large map uses `DAY`.
 
 ## The S-Bahn
 
