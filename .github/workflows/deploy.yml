@@ -64,20 +64,13 @@ jobs:
           if [[ "$latest" != "$GITHUB_SHA" ]]; then exit 0; fi
           parent=()
           if git ls-remote --exit-code origin refs/heads/plesk-live >/dev/null; then
-            git fetch --no-tags origin refs/heads/plesk-live:refs/remotes/origin/plesk-live
+            git fetch --no-tags --depth=10 origin refs/heads/plesk-live:refs/remotes/origin/plesk-live  # publish_tree.py keeps up to 10 releases
             parent=(-p "$(git rev-parse origin/plesk-live)")
           fi
-          export GIT_INDEX_FILE="$RUNNER_TEMP/release-index"
-          git read-tree --empty
-          git read-tree --prefix=web/ HEAD:web
-          git read-tree --prefix=landing/ origin/main:landing
-          python3 tools/stamp_web.py web "$RUNNER_TEMP/stamped"
-          for name in index.html release.json; do
-            git update-index --add --cacheinfo "100644,$(git hash-object -w "$RUNNER_TEMP/stamped/$name"),web/$name"
-          done
+          release=$(python3 tools/publish_tree.py web HEAD origin/main "${parent[1]:-}")
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          release=$(git commit-tree "$(git write-tree)" "${parent[@]}" -m "Publish $GITHUB_SHA from $GITHUB_REF_NAME")
+          release=$(git commit-tree "$release" "${parent[@]}" -m "Publish $GITHUB_SHA from $GITHUB_REF_NAME")
           git push origin "$release:refs/heads/plesk-live"
           echo "current=true" >> "$GITHUB_OUTPUT"
       - name: Request Plesk pull

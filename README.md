@@ -8,8 +8,18 @@ A clone of `main` on GitHub has everything: the game, the built city in `web/dat
 
 - Run: `python3 -m http.server -d web 8000`, then open http://localhost:8000. Nothing to install or build.
 - Build the city again after a change to `tools/`, `facades/` or `sites/`: install the packages below, then `mkdir -p web/data && python -W ignore tools/build_world.py data web/data`.
-- Deploy: `.github/workflows/deploy.yml` validates branch pushes, but only `main` publishes `web/` through `plesk-live`. The published HTML contains content fingerprints for modules and game assets; unchanged files keep their URLs. `landing/` is the page shown while there is no `web/data/`.
-- The server sends no `Cache-Control`, so browsers may keep `index.html` for a while by heuristic. The deploy therefore also writes `web/release.json`, and the stamped page fetches it with `cache: 'no-store'` on load; when it names another release, the page reloads once, which revalidates the HTML. Unstamped pages (local runs) skip the check. Do not mark the assets `immutable`: the server uses the same underlying file path for different query strings.
+- Deploy: `.github/workflows/deploy.yml` validates branch pushes, but only `main` publishes `web/` through `plesk-live`. `tools/publish_tree.py` builds that tree: next to every file in `web/` it adds a copy whose name carries its content hash (`src/main.js` → `src/main.0123456789abcdef.js`), and the published `index.html` uses those names in its import map, its tags and the `asset-versions` manifest that `assetURL()` reads for fetches. Unchanged files keep their names. The unhashed originals stay published for links and older pages, and the hashed files of releases up to a week back stay too, so a page still open from one keeps loading. `landing/` is the page shown while there is no `web/data/`.
+- Caching: a hashed name only ever holds one set of bytes, so those files can be cached for a year as `immutable`; everything else, above all `index.html` and `release.json`, must be `no-cache`. The stamped page also fetches `release.json` with `cache: 'no-store'` on load and reloads once when it names another release, in case a browser kept an old page anyway. Unstamped pages (local runs) skip the check. In Plesk, under **Apache & nginx Settings → Additional nginx directives** for `gltown.de`, use (this replaces any other `add_header Cache-Control` line there):
+
+  ```nginx
+  set $gltown_cache "no-cache";
+  if ($uri ~ "\.[0-9a-f]{16}\.[A-Za-z0-9]+$") {
+      set $gltown_cache "public, max-age=31536000, immutable";
+  }
+  add_header Cache-Control $gltown_cache;
+  ```
+
+  The `if` only sets a variable, so it decides by the request path before nginx picks a location. nginx allows `add_header` only at server or location level, so the server-level line reaches every location that sets no `add_header` of its own; Plesk's static-file and Apache proxy locations set none. Check a hashed URL from the page and `/` with `curl -sS -D - -o /dev/null`.
 - `web/data/` stands in `.gitignore`, so that branches of single pieces do not carry it. On `main` it is tracked; new files in it need `git add -f web/data`.
 
 `web/` is the game: plain modules, no build step. Serve it with any file server and open index.html.
