@@ -46,7 +46,7 @@ THREE.ShaderChunk.lights_physical_pars_fragment += `
     shine *= mix(.3, 1., open);
   }
   #endif`;
-THREE.ShaderChunk.lights_physical_fragment += '\n#ifdef LEAFY\n material.specularColor *= .6; material.specularColorBlended = material.specularColor; material.specularF90 = .15; { vec3 c = material.diffuseColor; float green = smoothstep(.0, .3, (c.g - max(c.r * .9, c.b)) / max(c.g, .001)); material.diffuseColor = mix(vec3(dot(c, vec3(.3, .6, .1))), c, mix(.82, .56, green)) * mix(vec3(.70, .84, 1.05), vec3(.72, .74, .86), green); } // blossoms keep their colour\n#endif'; // leaves shade each other, so a crown or hedge never shines white against the sun
+THREE.ShaderChunk.lights_physical_fragment += '\n#ifdef LEAFY\n material.specularColor *= .6; material.specularColorBlended = material.specularColor; material.specularF90 = .15; { vec3 c = material.diffuseColor; float green = smoothstep(.0, .3, (c.g - max(c.r * .9, c.b)) / max(c.g, .001)); material.diffuseColor = mix(vec3(dot(c, vec3(.3, .6, .1))), c, mix(.82, .52, green)) * mix(vec3(.70, .84, 1.05), vec3(.73, .76, 1.2), green); } // blossoms keep their colour\n#endif'; // leaves shade each other, so a crown or hedge never shines white against the sun
 THREE.ShaderChunk.lights_fragment_maps += `
   #if defined(USE_FOG) && defined(USE_ENVMAP) && defined(STANDARD) && defined(RE_IndirectDiffuse) && defined(RE_IndirectSpecular)
   daylight(cameraPosition + vFar, inverseTransformDirection(geometryNormal, viewMatrix), irradiance, radiance);
