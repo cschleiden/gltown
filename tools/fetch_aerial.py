@@ -1,5 +1,5 @@
 """Roof and ground colours from the NRW aerial photos.
-usage: fetch_aerial.py PACK.bin DATA X0 X1 Z0 Z1     PACK.bin comes from tools/fetch_state.js and unpack_state.py; the box is the area of the ground pictures, laid into those that are there
+usage: fetch_aerial.py PACK.bin[,PACK.bin...] DATA X0 X1 Z0 Z1     PACK.bin comes from tools/fetch_state.js and unpack_state.py; the box is the area of the ground pictures, laid into those that are there
 (metres from the origin in lod2.json.gz, x east, z south) and must lie inside the photos. Reads lod2.json.gz, canopy.tif and overture/segments.parquet from DATA.
 Writes DATA/aerial/roofs.json {survey id of a building or a part of it: [colour of its slopes, of its flat roofs]}, "#rrggbb" or 0
        DATA/aerial/soil.webp  ground colour, 1 px per m, the box: no houses, cars, shade or tree crowns, the gaps filled in
@@ -14,12 +14,13 @@ from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 import shapely
 
-PACK, DATA = Path(sys.argv[1]), Path(sys.argv[2]); X0, X1, Z0, Z1 = map(int, sys.argv[3:7])
+PACKS, DATA = map(Path, sys.argv[1].split(",")), Path(sys.argv[2]); X0, X1, Z0, Z1 = map(int, sys.argv[3:7])
 (DATA / 'aerial').mkdir(exist_ok=True)
 R = .2  # m per pixel of the photo
-raw = PACK.read_bytes(); end = raw.index(b"\n"); at = end + 1; tiles = {}
-for name, size in json.loads(raw[:end]):
-    layer, e, n = name[:-4].split("_"); tiles[layer, int(e), int(n)] = raw[at:at + size]; at += size
+tiles = {}
+for pack in PACKS:
+    raw = pack.read_bytes(); end = raw.index(b"\n"); at = end + 1
+    for name, size in json.loads(raw[:end]): layer, e, n = name[:-4].split("_"); tiles[layer, int(e), int(n)] = raw[at:at + size]; at += size
 tiles = {k: v for k, v in tiles.items() if X0 - 600 < k[1] - 368785 < X1 + 100 and Z0 - 600 < 5650566 - k[2] - 500 < Z1 + 100}  # only those that show the box or touch it
 W = min(k[1] for k in tiles); S = min(k[2] for k in tiles); E = max(k[1] for k in tiles) + 500; N = max(k[2] for k in tiles) + 500
 w, h = round((E - W) / R), round((N - S) / R)
