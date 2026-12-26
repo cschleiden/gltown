@@ -1,5 +1,6 @@
 // The settings (O or the gear): tabs on the left of the screen, so that you see what a change does to the city beside them. A new setting needs a default in settings.js and a row here.
 import { chosen, set, reset, stale, on, keeps, fellBack, touch, GFX, LEVELS } from './settings.js';
+import { assetURL } from './assets.js';
 import { t, automatic, language } from './texts.js';
 
 const NAMES = { auto: 'Automatic', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', own: 'My own' };
@@ -77,7 +78,7 @@ export class Menu {
     const rows = el('div', 'rows', ...tab.rows.filter((r) => !r.single || this.game.unfolded).map((r) => this.#make(r)));
     this.note = el('p', 'note'); this.again = el('button', 'again', t('Restart now')); this.back = el('button', 'back', t('Back to defaults'));
     this.again.onclick = () => this.game.restart(); this.back.onclick = () => { reset(tab.rows.flatMap((r) => r.k && !GFX.includes(r.k) ? [r.k] : [])); for (const r of tab.rows) if (r.put) r.put(r.normal); this.draw(); };
-    const [file, left, down, wide, tone] = tab.art, art = el('div', 'art'); Object.assign(art.style, { backgroundImage: `url(./splash/${file})`, backgroundSize: `${1e4 / wide}% auto`, backgroundPosition: `${left / (100 - wide) * 100}% ${down / (100 - wide * .73) * 100}%` });
+    const [file, left, down, wide, tone] = tab.art, art = el('div', 'art'); Object.assign(art.style, { backgroundImage: `url(${assetURL(`./splash/${file}`)})`, backgroundSize: `${1e4 / wide}% auto`, backgroundPosition: `${left / (100 - wide) * 100}% ${down / (100 - wide * .73) * 100}%` });
     this.panel.style.setProperty('--tone', tone); this.panel.replaceChildren(el('header', '', art, el('h2', '', t('Settings')), this.fps, shut), tabs, rows, el('footer', '', this.note, el('div', 'last', this.back, this.again)));
     rows.scrollTop = top; this.#rows[held]?.focus.focus(); this.update();
   }

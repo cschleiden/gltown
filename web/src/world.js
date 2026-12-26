@@ -22,9 +22,10 @@ import { mesh, SEA } from './pieces.js';
 export { SEA };
 import { NEAR } from './windows.js';
 import { fine } from './settings.js';
+import { assetURL } from './assets.js';
 
 async function load(url, onBytes = () => {}) {
-  const r = await fetch(url);
+  const r = await fetch(assetURL(url));
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   const parts = [], reader = r.body.getReader();
   for (let c; !(c = await reader.read()).done;) { parts.push(c.value); onBytes(c.value.length); }
@@ -36,7 +37,7 @@ export const fetchPacked = async (url) => unpack(await load(url));
 const picture = (blob, how) => createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...how }), UP = { imageOrientation: 'flipY' };
 
 export async function loadCity(progress) {
-  const total = Number(await (await fetch('./data/size.json')).text()); let got = 0; // written by tools/build_world.py
+  const total = Number(await (await fetch(assetURL('./data/size.json'))).text()); let got = 0; // written by tools/build_world.py
   const bytes = (n) => { got += n; progress(Math.min(1, got / total)); };
   const scan = async (name, url) => [name, await load(url, bytes).then(async (b) => picture(b, { ...UP, ...await half(b) }))];
   const [city, sheet, sky, ...scans] = await Promise.all([load('./data/city.json', bytes).then(unpack), load('./data/city.webp', bytes).then((b) => picture(b)), scan('sky', './sky/sky.webp'), scan('leaves', './trees/leaves.webp'), ...SURFACES.flatMap((n) => [n, n !== 'litter' && `${n}-n`, DEEP[n] && `${n}-d`].filter(Boolean)).map((n) => scan(n, `./textures/${n}.webp`))]);

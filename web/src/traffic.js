@@ -8,6 +8,7 @@ import { cars as lights } from './signals.js';
 import { boards } from './bays.js';
 import { HOME } from './station.js';
 import { chosen } from './settings.js';
+import { assetURL } from './assets.js';
 
 const ARRIVE = '7'; // the bay of the bus station where buses only arrive
 const GO = 4, YELLOW = 2, PULL = 1.7, EASE = 2, HARD = 6.5, GAP = 2, TIME = 1.25; // speeding up, braking gently and hard, m/s²; metres and seconds behind the car ahead
@@ -34,7 +35,7 @@ export class Traffic {
     this.walls = { near: (x, z, r, visit) => this.#walls(x, z, r, visit) };
   }
   // router: the streets of the map, which come after the first picture
-  async start(router) { const looks = await this.world.cars.movers(Math.ceil(this.most * this.room)); if (!looks) return; this.looks = looks; const list = await fetch('./data/buses.json').then((r) => r.json()).then((d) => { this.names = d.names ?? []; this.edges = d.bays ?? []; return d.lines; }, () => []), lanes = new Lanes(this.world, router); this.lines = lanes.lines(router.ways, list, this.edges); this.buses = new Buses(this.small ? 2 : 6, this.world.anisotropy, lanes.signs, this.small); this.riders = new Riders(this.small ? 1 : 3); this.group.add(looks.group, this.buses.group, this.riders.group); this.lanes = lanes; }
+  async start(router) { const looks = await this.world.cars.movers(Math.ceil(this.most * this.room)); if (!looks) return; this.looks = looks; const list = await fetch(assetURL('./data/buses.json')).then((r) => r.json()).then((d) => { this.names = d.names ?? []; this.edges = d.bays ?? []; return d.lines; }, () => []), lanes = new Lanes(this.world, router); this.lines = lanes.lines(router.ways, list, this.edges); this.buses = new Buses(this.small ? 2 : 6, this.world.anisotropy, lanes.signs, this.small); this.riders = new Riders(this.small ? 1 : 3); this.group.add(looks.group, this.buses.group, this.riders.group); this.lanes = lanes; }
 
   // Once a frame. eye: the player or their car; people: everybody on foot; view: { x, z, yaw } of the camera.
   step(dt, eye, me, ride, people, view) {
