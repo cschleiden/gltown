@@ -49,6 +49,9 @@ THREE.ShaderChunk.alphahash_fragment += `
   #if ROAD == 2 && defined(DEEP)
   joint_ = 1. - smoothstep(.35, .75, texture2D(roughnessMap, vMapUv).r);
   #endif
+  #if ROAD == 1 && defined(GRAIN)
+  { vec3 grey = vec3(.3, .6, .1); float wide = dot(textureLod(map, vMapUv, 6.).rgb, grey) * dot(textureLod(map, grainUv, 6.).rgb, grey) / (.305 * .305); diffuseColor.rgb /= mix(1., clamp(wide, .5, 1.8), .8 * smoothstep(60., 25., length(vFar))); } // the scan's own blotches, a step wide, would show on every street: only its stones stay
+  #endif
   diffuseColor.rgb = trodden(diffuseColor.rgb, cameraPosition + vFar);
   #endif`;
 THREE.ShaderChunk.emissivemap_fragment += `

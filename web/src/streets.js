@@ -53,7 +53,7 @@ export function* ground(world, anisotropy, cut) { // one square at a time; cut: 
 const TOP = .1, ROAD = -.02, LOW = .012; // sidewalks, carriageways, dropped kerbs
 const SURFACE = { street: [ROAD, 8], drop: [TOP, 3.2, 'walk'], ramp: [TOP, 7, 'parking'], beside: [TOP, 7, 'parking'], stair: [.14, 1.6, 'walk'], bed: [.05, 4], band_: [TOP, 1.6], zone: [TOP, 2], square: [TOP, 2.6], walk: [TOP, 3.2], lane: [TOP, 8], drive: [TOP, 2.4, 'town'], path: [TOP, 5], parking: [TOP, 7], grass: [.04, 0], town: [TOP, 2], earth: [0, 0], line: [TOP, 1],
   hem: [TOP, 1.25, 'setts_'], bank: [TOP, 1.8, 'stone'], setts_: [TOP, 2, 'zone'], guide: [TOP + .004, .6], mend: [ROAD, 5, 'mended'], worn: [ROAD, 6, 'mended'], seam: [ROAD, 2, 'mended'] };
-const OVER = { mend: .004, worn: .004, seam: .006, line: .012 }, SHADE = { mend: [.70, .70, .72], worn: [1.20, 1.19, 1.16], seam: [.34, .34, .35], bank: [.46, .48, .52] }; // what lies on another surface, how far above it, and what mends the asphalt
+const OVER = { mend: .004, worn: .004, seam: .006, line: .012 }, SHADE = { mend: [.70, .70, .72], worn: [1.20, 1.19, 1.16], seam: [.52, .52, .53], bank: [.46, .48, .52] }; // what lies on another surface, how far above it, and what mends the asphalt
 const BLOCK = 750;
 
 export function* pieces({ n, d }) { // small polygons: corners, then triangles as numbers of corners
