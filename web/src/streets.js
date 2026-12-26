@@ -143,8 +143,7 @@ function* kerbs(world, edge, flank) { // along the carriageway: a row of setts, 
   for (const o of stones.values()) { add(world, o, world.mats.kerb, 170); yield; } for (const o of rows.values()) { add(world, o, world.mats.gutter, 110); yield; }
 }
 
-export function rails(world, lines) { for (const _ of railsBy(world, lines)); } // all at once
-export function* railsBy(world, lines) { // a little at a time; the tracks beside the S-Bahn's own: sidings and the freight line, each as x, z, x, z ... They follow the ground, and lie in the carriageway where a street crosses
+export function rails(world, lines) { // the tracks beside the S-Bahn's own: sidings and the freight line, each as x, z, x, z ... They follow the ground, and lie in the carriageway where a street crosses
   const tracks = new Tracks(world), LIFT = .36, STEP = 1.6, RAMP = 4.5, tile = Object.hasOwn(world, 'decks');
   for (const l of lines) {
     const pts = []; let s = 0;
@@ -157,7 +156,6 @@ export function* railsBy(world, lines) { // a little at a time; the tracks besid
     const ends = [0, last].map((i) => !tile || (Math.min(pts[i].x - world.x0, world.x1 - pts[i].x, pts[i].z - world.z0, world.z1 - pts[i].z) > .6)); // elsewhere the next tile goes on
     tracks.add(pts, { flush, lie: (x, z) => world.lie(x, z), deep: .3, use: 0, ends });
     if (tile) for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; if (a.sunk < 0 || b.sunk < 0) continue; const e = (p, o) => [p.x - Math.cos(p.h) * o, p.y - BED, p.z + Math.sin(p.h) * o]; world.deck([e(a, -1.6), e(b, -1.6), e(b, 1.6), e(a, 1.6)]); }
-    yield;
   }
   tracks.draw(world.group);
 }

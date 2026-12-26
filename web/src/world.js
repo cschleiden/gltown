@@ -101,9 +101,8 @@ export class World {
     while (this.#work.length && performance.now() < end) {
       const [d, t] = this.#work.map((t) => [this.#distance(t.key, this.#at.x, this.#at.z), t]).reduce((a, b) => (!a[1].busy && (b[1].busy || b[0] < a[0]) ? b : a)); // the nearest first, but no step is left half done
       if (d > this.REACH + 150) { this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); t.dispose(); continue; } // you have moved on
-      if (!t.step()) { if (t.waits) break; continue; }
-      if (this.running && !t.warmed) { t.warmed = true; release(t.group); t.steps.push(() => this.warm(t.group)); continue; } // what the graphics card needs for it goes there first, a bit at a time
-      this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); this.tiles.set(t.key, t); this.group.add(t.group); if (!t.warmed) release(t.group);
+      if (!t.step()) continue;
+      this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); this.tiles.set(t.key, t); this.group.add(t.group); release(t.group);
       daylight(t.day, [t.x0, t.z0, t.x1, t.z1], (x, z) => t.lie(x, z), this.drawn ? this.renderer : null);
       this.backdrop.show(t.key, false); this.trees.userData.settle(t.key); this.#changed();
     }
@@ -131,7 +130,7 @@ export class World {
       const x = x0 + i * step, z = z0 + j * step, h = m[j * cols + i], e = step * .9;
       const inside = ours(x, z) || ours(x - e, z) || ours(x + e, z) || ours(x, z - e) || ours(x, z + e), deep = ours(x, z) && ours(x - e, z) && ours(x + e, z) && ours(x, z - e) && ours(x, z + e);
       pos.push(x, h - SEA - (deep ? 40 : inside ? 6 : 3), z);
-      c.set(h > 130 ? (i * 7 + j * 13) % 3 ? '#5f7c43' : '#6d8a4c' : (i * 5 + j * 3) % 4 ? '#93a36c' : '#a59f80'); if (deep) c.set('#0b0b0a'); /* under the city: nothing may shine through the hair-thin seams of a road */ col.push(c.r, c.g, c.b);
+      c.set(h > 130 ? (i * 7 + j * 13) % 3 ? '#5f7c43' : '#6d8a4c' : (i * 5 + j * 3) % 4 ? '#93a36c' : '#a59f80'); col.push(c.r, c.g, c.b);
       if (i < cols - 1 && j < rows - 1) { const k = j * cols + i; index.push(k, k + cols, k + 1, k + 1, k + cols, k + cols + 1); }
     }
     this.group.add(mesh(pos, null, col, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), index));

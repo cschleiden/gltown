@@ -42,8 +42,8 @@ export function mirror(renderer, scene) {
     for (let k = 0; k < 6; k++) { around.texture.generateMipmaps = k === 5; copy.uniforms.face.value = ready[k].texture; renderer.setRenderTarget(around, k); renderer.render(stage, eye); }
     renderer.autoClear = true; ['x', 'y', 'z'].forEach((a, k) => { from[k] += (done[a] - from[k]) * much; }); from[3] = 1;
   };
-  return (me, busy) => { // busy: this frame has other costly work, so the next one takes the picture; me: the player, who is left out, since a mirror right beside them would show nothing else
-    here.set(me.x, me.y + 2.1, me.z); const far = here.distanceTo(was), leap = far > 12, on = leap || (busy ? !++n : ++n % (far > .02 ? 2 : 6) === 0); if (!on && !fading) return; was.copy(here);
+  return (me) => { // me: the player, who is left out, since a mirror right beside them would show nothing else
+    here.set(me.x, me.y + 2.1, me.z); const far = here.distanceTo(was), leap = far > 12, on = leap || ++n % (far > .02 ? 2 : 6) === 0; if (!on && !fading) return; was.copy(here);
     const { visible } = me.object, shadows = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
     if (on) { me.object.visible = false; if (leap) i = 0; if (!i) { six.position.copy(here); six.updateMatrixWorld(true); } renderer.shadowMap.autoUpdate = leap && shadows; do { take(); renderer.shadowMap.autoUpdate = false; } while (leap && i); me.object.visible = visible; }
     if (fading) { fade(leap ? 1 : .2); fading = leap ? 0 : fading - 1; }

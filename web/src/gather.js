@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 // How weathered a wall is and how far below the eaves (weather.js), in thousandths and centimetres: 4 bytes instead of 8.
-const wear = (g) => { const a = g.attributes.old; if (!(a?.array instanceof Float32Array)) return 0; const l = a.array, to = new Uint16Array(l.length); for (let i = 0; i < l.length; i += 2) { to[i] = Math.max(0, Math.round(l[i] * 1000)); to[i + 1] = Math.max(0, Math.round(l[i + 1] * 100)); } g.setAttribute('old', new THREE.BufferAttribute(to, 2)); return a.count; };
+const wear = (g) => { const a = g.attributes.old; if (a?.array instanceof Float32Array) g.setAttribute('old', new THREE.BufferAttribute(Uint16Array.from(a.array, (v, i) => Math.max(0, Math.round(v * (i % 2 ? 100 : 1000)))), 2)); };
 
 // Which way a corner faces needs no more than a byte each way: 4 bytes instead of 12.
 export function slim(g) {
@@ -13,8 +13,8 @@ export function slim(g) {
 }
 
 export function* gather(group) { // a little at a time
-  yield; const sets = new Map(); group.updateMatrixWorld(true); const still = new THREE.Matrix4();
-  const all = []; group.traverse((o) => all.push(o)); let done = 0; for (const o of all) if (o.isMesh && (done += wear(o.geometry)) > 40000) { done = 0; yield; } for (const o of all) if (o.isMesh && !o.isBatchedMesh && !o.material.userData?.shared && slim(o.geometry) && (done += o.geometry.attributes.position.count) > 20000) { done = 0; yield; }
+  const sets = new Map(); group.updateMatrixWorld(true); const still = new THREE.Matrix4();
+  const all = []; group.traverse((o) => all.push(o)); let done = 0; for (const o of all) if (o.isMesh) wear(o.geometry); for (const o of all) if (o.isMesh && !o.isBatchedMesh && !o.material.userData?.shared && slim(o.geometry) && (done += o.geometry.attributes.position.count) > 20000) { done = 0; yield; }
   for (const o of all) {
     if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.isBatchedMesh || Array.isArray(o.material) || o.material.transparent || o.customDepthMaterial || o.children.length || o.userData.far || !o.matrixWorld.equals(still)) continue;
     const a = o.geometry.attributes; if (o.material.defines?.AGES !== undefined && !a.old) o.geometry.setAttribute('old', new THREE.BufferAttribute(new Uint16Array(a.position.count * 2), 2)); // so that a garage or a wall is drawn along with the houses

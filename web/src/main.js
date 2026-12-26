@@ -11,7 +11,6 @@ import { mirror } from './reflections.js';
 import { Driving } from './driving.js';
 import { thrift } from './thrift.js';
 import { setup } from './press.js';
-import { warm } from './warm.js';
 import { shallow } from './materials/depth.js';
 import { Passenger } from './passenger.js';
 import { BusRide, Trips } from './busride.js';
@@ -35,9 +34,8 @@ async function start() {
   setup(renderer, new URLSearchParams(location.search).get('pack')); if (!touch) crisp();
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .15, 9000), heaven = sky(renderer, scene, data.sky, touch);
   scene.environmentIntensity = .88;
-  let busy = false; // the wide shadows are drawn in this frame
-  const signs = new THREE.Scene(), picture = touch ? null : finish(renderer, scene, camera, signs), reflect = touch ? null : mirror(renderer, scene), paint = () => { const plan = world.lawn.move(camera, me.x, me.z); reflect?.(ride.car ? ride : me, busy || plan); if (picture) { const train = world.trains.at, { box } = trips; if (box) picture.follow(box, traffic.buses.half); else if (ride.car || !train) picture.follow(ride.car && ride.object, ride.half); else picture.follow(train.box, train.half); picture.draw(); } else renderer.render(scene, camera); };
-  const world = new World(data, { small: touch, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), renderer }); scene.add(world.group); world.warm = warm(renderer, scene, camera, picture?.target ?? null);
+  const signs = new THREE.Scene(), picture = touch ? null : finish(renderer, scene, camera, signs), reflect = touch ? null : mirror(renderer, scene), paint = () => { world.lawn.move(camera, me.x, me.z); reflect?.(ride.car ? ride : me); if (picture) { const train = world.trains.at, { box } = trips; if (box) picture.follow(box, traffic.buses.half); else if (ride.car || !train) picture.follow(ride.car && ride.object, ride.half); else picture.follow(train.box, train.half); picture.draw(); } else renderer.render(scene, camera); };
+  const world = new World(data, { small: touch, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), renderer }); scene.add(world.group);
   const me = new Walker(world), map = new CityMap(world, $, { jump: (p) => jump(p), close: () => show(false) }), input = new Input($('view'), $('stick'), document.querySelectorAll('[data-do]')); const crowd = new Crowd(world, touch); scene.add(me.object, crowd.group); me.dress('Male_Adult_20'); const ride = new Driving(world, me, scene, $), rail = new Passenger(world, me, $), bus = new BusRide(world, me, $), trips = new Trips(rail, bus), traffic = world.traffic = new Traffic(world, touch), birds = new Birds(world, touch), sound = new Sound(world, $); scene.add(traffic.group, birds.mesh);
   for (const p of world.places) { // signs over the landmarks
     const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 512; c.height = 96; g.font = '600 52px Barlow, sans-serif'; const w = Math.min(500, g.measureText(p.name).width + 44);
@@ -45,7 +43,7 @@ async function start() {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = p.sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, fog: false, toneMapped: false })); s.position.set(p.x, world.height(p.x, p.z) + p.h + 6, p.z); (picture ? signs : scene).add(s);
   }
 
-  let yaw = 0, tilt = .16, zoom = 1, own = false, walked = false, open = false, seen = 0, named = '', jumpCamera = true;
+  let yaw = 0, tilt = .16, zoom = 1, own = false, walked = false, left = 0, open = false, seen = 0, named = '', jumpCamera = true;
   const go = async (x, z, reach) => { // to the nearest street; where the city is not loaded yet, you stand still until it is
     if (trips.on) { trips.drop(); own = walked; } const s = world.spot(x, z); if (ride.car && s.w > 5) { s.x -= Math.cos(s.heading) * s.w / 4; s.z += Math.sin(s.heading) * s.w / 4; } const put = (heading) => { if (ride.car) ride.place(s.x, s.z, heading); else me.place(s.x, s.z, heading); }; put(s.heading); traffic.scatter(); yaw = s.heading; tilt = own ? 0 : .16; jumpCamera = true;
     await world.arrive(s.x, s.z, reach); if (me.x === s.x && me.z === s.z) { put(me.heading); jumpCamera = true; }
@@ -55,7 +53,7 @@ async function start() {
   $('mini').onclick = () => show(true);
   if (!touch) $('view').addEventListener('click', () => { if (!document.pointerLockElement) $('view').requestPointerLock?.()?.catch?.(() => {}); });
 
-  const target = new THREE.Vector3(), eye = new THREE.Vector3(), spot = new THREE.Vector3(), side = new THREE.Vector3(), last = new THREE.Vector3(), from = new THREE.Vector3(), aim = new THREE.Vector3(), went = new THREE.Vector3(); let thinned = 1, glide = 0; // glide: on the way from one view to another, 1 at its start
+  const target = new THREE.Vector3(), eye = new THREE.Vector3(), spot = new THREE.Vector3(), side = new THREE.Vector3(), last = new THREE.Vector3(), from = new THREE.Vector3(); let thinned = 1, glide = 0; // glide: on the way from one view to another, 1 at its start
   function view(dt, i) {
     const { car } = ride; if (car) yaw = ride.look(dt, i.lookX, own); else yaw += trips.turned - i.lookX * .0032; tilt = clamp(tilt + i.lookY * .0028, own ? -1.4 : -.6, 1.4); zoom = clamp(zoom * Math.exp(i.zoom * .001), .5, 6);
     const bob = own ? Math.abs(Math.cos(me.phase)) * .035 * Math.min(1, me.pace / 3) : 0; me.object.visible = !own && !car && !trips.on; if (car && own && ride.looked > 1.2 && car.speed > 1.5) tilt *= Math.exp(-dt * 2.5);
@@ -69,10 +67,10 @@ async function start() {
       const s2 = spot.copy(target).add(side), ok = car ? 1 : world.clear(target, s2); target.addScaledVector(side, Math.max(0, ok - .15));
       spot.set(target.x - Math.sin(yaw) * Math.cos(t) * far, target.y + Math.sin(t) * far + .12, target.z - Math.cos(yaw) * Math.cos(t) * far);
       const free = world.clear(target, spot); if (free < 1) spot.lerpVectors(target, spot, Math.max(.08, free - .25 / far));
-      spot.y = Math.min(Math.max(spot.y, world.surface(spot.x, spot.z, me.y) + .3), world.levels.ceiling(spot.x, spot.z, me.y) - .3); if (jumpCamera) eye.copy(spot); else { const e = Math.exp(-dt * 24); went.subVectors(spot, aim).multiplyScalar((1 - e) / (dt * 24)); eye.sub(aim).multiplyScalar(e).add(spot).sub(went); } aim.copy(spot); camera.position.copy(eye); // follows a place that moved evenly from aim to spot during the frame, so that it stays as far behind after a long frame as after a short one
+      spot.y = Math.min(Math.max(spot.y, world.surface(spot.x, spot.z, me.y) + .3), world.levels.ceiling(spot.x, spot.z, me.y) - .3); if (jumpCamera) eye.copy(spot); else eye.lerp(spot, 1 - Math.exp(-dt * 24)); camera.position.copy(eye);
       if (tilt < t) target.y += (t - tilt) * 4;
     }
-    jumpCamera = false; if (glide > 0) { glide = Math.max(0, glide - dt / .4); camera.position.lerp(from, glide * glide * (3 - 2 * glide)); } last.copy(camera.position); camera.lookAt(target); busy = heaven.move(camera.position, me, yaw, dt);
+    jumpCamera = false; if (glide > 0) { glide = Math.max(0, glide - dt / .4); camera.position.lerp(from, glide * glide * (3 - 2 * glide)); } last.copy(camera.position); camera.lookAt(target); heaven.move(camera.position, me, yaw, dt);
     if ((thinned += dt) > .3) { thinned = 0; world.thin(camera.position); }
     for (const p of world.places) { const d = Math.hypot(p.x - eye.x, p.z - eye.z), s = Math.max(6, d * .16); p.sign.scale.set(s, s * .1875, 1); p.sign.material.opacity = clamp((500 - d) / 150, 0, .92) * clamp((d - 25) / 20, 0, 1); p.sign.visible = p.sign.material.opacity > 0; }
   }
@@ -86,7 +84,7 @@ async function start() {
     if (i.enter && trips.on) { if (trips.leave()) { own = walked; yaw = me.heading; tilt = own ? 0 : .16; jumpCamera = true; } } else if (i.enter && !ride.car && trips.enter()) { walked = own; own = true; yaw = me.heading; tilt = 0; zoom = 1; jumpCamera = true; }
     else if (i.enter) { if (ride.car ? ride.leave() : ride.enter()) { tilt = own && ride.car ? 0 : .16; if (!ride.car) yaw = me.heading; jumpCamera = own || !ride.car; zoom = 1; } else if (ride.car?.speed > 1.5) ride.say('Stop first to get out'); }
     const s = Math.sin(yaw), c = Math.cos(yaw); let jump = i.jump; const wish = { x: s * i.up - c * i.right, z: c * i.up + s * i.right, run: i.run }, change = () => { from.copy(last); glide = 1; jumpCamera = true; };
-    if (ride.car) { ride.step(dt, i); ride.settle(dt); } else if (trips.on) { if (trips.step(dt, wish)) { own = walked; if (!own) tilt = .16; change(); } } else if (trips.through(wish)) { walked = own; own = true; if (!walked) tilt = 0; change(); } else for (let k = 0, t = Math.min(dt, .1), n = Math.max(1, Math.ceil(t / STEP - 1e-6)); k < n; k++) { me.step(t / n, { ...wish, jump }); jump = false; } // steps that fill the frame exactly
+    if (ride.car) { ride.step(dt, i); ride.settle(dt); } else if (trips.on) { if (trips.step(dt, wish)) { own = walked; if (!own) tilt = .16; change(); } } else if (trips.through(wish)) { walked = own; own = true; if (!walked) tilt = 0; change(); } else for (left = Math.min(left + dt, .1); left >= STEP; left -= STEP) { me.step(STEP, { ...wish, jump }); jump = false; }
     world.trains.inside = own; world.trains.step(dt, me, ride.car); trips.follow(); const edge = trips.border(); if (edge) { go(edge.x, edge.z).then(() => { yaw = me.heading; }); trips.say(edge.text ?? 'This is the edge of the city. The train goes on to Köln without you.'); }
     if (!ride.car) { if (!trips.on) { me.settle(dt); ride.search(dt); } else if (ride.near) { ride.near = null; ride.show(); } } trips.search(dt, !!ride.car); if (!open) { crowd.step(Math.min(dt, .1), ride.car ? ride : me); traffic.step(Math.min(dt, .1), ride.car ? ride : me, me, ride, crowd.list, { x: camera.position.x, z: camera.position.z, yaw }); birds.step(Math.min(dt, .1), ride.car ? ride : me, crowd, traffic); } bus.follow(dt); view(dt, i); if (i.sound) sound.toggle(); sound.step(dt, { me, ride, rail: trips, traffic, birds }, { x: camera.position.x, z: camera.position.z, yaw, own });
     if ((hud += dt) > .1) { const since = hud; hud = 0; const near = world.street(me.x, me.z, 25, (q) => q.name)?.s.name; if (near && near !== named) $('street').textContent = named = near; $('street').hidden = !named; $('alt').textContent = `${Math.round(me.y + SEA)} m above sea level`; map.guide(since, me, !!ride.car); map.drawMini(me, yaw, ride.car?.speed ?? me.pace); }

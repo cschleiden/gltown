@@ -4,8 +4,7 @@ import * as THREE from 'three';
 
 const CELL = 2.5, N = 1280, STEP = 5, M = 640, REACH = (N * CELL) / 2; // both pictures cover 3.2 km
 const light = new THREE.DataTexture(new Uint8Array(N * N * 16), N * 2, N * 2), lie = new THREE.DataTexture(new Uint16Array(M * M), M, M, THREE.RedFormat, THREE.HalfFloatType);
-for (const t of [light, lie]) { t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; t.clone = () => t; } lie.wrapS = lie.wrapT = THREE.RepeatWrapping;
-// clone: three.js would copy them for every new material, and send all 26 MB to the graphics card again for each copy
+for (const t of [light, lie]) { t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; } lie.wrapS = lie.wrapT = THREE.RepeatWrapping;
 const from = new Map([light, lie].map((t) => [t, new THREE.DataTexture(t.image.data, t.image.width, t.image.height, t.format, t.type)])); // the same numbers, never sent to the graphics card: three.js copies a texture it already sent within the card, not from here
 const PLAIN = [[255, 255, 255], [150, 150, 150], [0, 0, 0], [245, 255, 180]]; // open country: all sky, sunlit ground, no walls
 const mod = (a, n) => ((a % n) + n) % n;
@@ -38,7 +37,7 @@ THREE.ShaderChunk.lights_physical_pars_fragment += `
     float open = mix(min(1., sky * 1.7), sky, up), under = .5 - .5 * n.y;
     vec3 ground = PI * envMapIntensity * vec3(.392, .332, .238) * under; // what the sky picture has below its horizon
     vec3 back = PI * vec3(1., .9, .76) * (dot(below * below, w) * mix(vec3(1.), dayAt(c, vec2(1.)), .7) * under + dot(walls * walls, w) * (1. - high) * vec3(1., .94, .84) * mix(.75, .6, up));
-    irradiance = max(irradiance - ground, 0.) * open * vec3(1.12, 1.17, 1.27) + mix(ground, back, known); // the open sky is bluer than its clouds in the photograph
+    irradiance = max(irradiance - ground, 0.) * open * vec3(.93, .985, 1.09) + mix(ground, back, known); // the open sky is bluer than its clouds in the photograph
     shine *= mix(.3, 1., open);
   }
   #endif`;

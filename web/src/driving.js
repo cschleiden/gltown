@@ -19,7 +19,7 @@ function assemble({ shape, colour, signs }, { wheels: w, size }, stop) {
 }
 
 export class Driving {
-  constructor(world, me, scene, $) { Object.assign(this, { world, me, scene, $, car: null, near: null, stop: { value: 0 }, looked: 9, turned: 0, yaw: 0, age: 1, half: new THREE.Vector3() }); this.aside = this.aside.bind(this); }
+  constructor(world, me, scene, $) { Object.assign(this, { world, me, scene, $, car: null, near: null, stop: { value: 0 }, left: 0, looked: 9, turned: 0, yaw: 0, age: 1, half: new THREE.Vector3() }); this.aside = this.aside.bind(this); }
 
   get object() { return this.parts.group; } get x() { return this.car.x; } get z() { return this.car.z; } get y() { return this.car.y; } // stands for the player in what follows the player
   get wide() { return 2.6 + Math.min(9, this.car.speed * .55); }
@@ -42,7 +42,7 @@ export class Driving {
   enter(parked = this.near) {
     if (!parked || this.car) return false; const { world, me } = this, m = world.cars.model(parked), spec = build(m);
     this.parked = parked; this.model = m; this.near = null; this.parts = assemble(world.cars.take(parked), m, this.stop); this.half.set(m.size[0] / 2 + .05, m.size[1] / 2 + .06, m.size[2] / 2 + .05); this.scene.add(this.parts.group);
-    this.car = new Vehicle(spec, this.#ground()); this.car.place(parked.x, parked.z, parked.heading); this.yaw = parked.heading; this.turned = 0; this.#follow(); me.object.visible = false; document.body.classList.add('driving'); this.settle(0); this.show(true); return true;
+    this.car = new Vehicle(spec, this.#ground()); this.car.place(parked.x, parked.z, parked.heading); this.yaw = parked.heading; this.turned = 0; this.left = 0; this.#follow(); me.object.visible = false; document.body.classList.add('driving'); this.settle(0); this.show(true); return true;
   }
 
   leave() {
@@ -57,7 +57,7 @@ export class Driving {
   #follow() { Object.assign(this.me, { x: this.car.x, z: this.car.z, y: this.car.y, heading: this.car.heading, pace: 0, vy: 0, air: false }); }
 
   step(dt, i) { // once a frame
-    const { car } = this, n = Math.max(1, Math.ceil(Math.min(dt, .1) / TICK - 1e-6)), wish = { gas: i.gas, brake: i.brake, steer: -i.right, hand: i.hand }; for (let k = 0; k < n; k++) car.step(wish, Math.min(dt, .1) / n); // the steps fill the frame exactly: what is left over would show as a jerk of 13 cm at 110 km/h
+    const { car } = this; for (this.left = Math.min(this.left + dt, .1); this.left >= TICK; this.left -= TICK) car.step({ gas: i.gas, brake: i.brake, steer: -i.right, hand: i.hand });
     this.#follow(); this.stop.value += ((car.brake > .05 || i.hand ? 1 : 0) - this.stop.value) * Math.min(1, dt * 20);
   }
 

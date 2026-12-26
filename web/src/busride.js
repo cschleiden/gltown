@@ -41,7 +41,7 @@ export class BusRide {
   through({ x, z }) { // on foot: does this step lead through an open door?
     if (this.on || !this.traffic.lanes || Math.hypot(x, z) < .05) return false; const d = this.#doorway(); if (!d || d.far > .55 || d.off > .55 || (x * d.x + z * d.z) / Math.hypot(x, z) < .4) return false; this.#board(d.c, clamp(d.at, d.u - .4, d.u + .4), -Math.min(SILL - .02, HALF + d.off)); return true;
   }
-  #board(c, u, v) { this.on = { c, u, v, h: undefined, up: 0, low: 0, seat: null }; c.waits = Math.min(Math.max(c.waits, 4), 12); this.traffic.guest = c; this.traffic.buses.guest = c; this.called = this.door = null; document.body.classList.add('riding'); this.#place(); this.me.object.visible = false; this.age = this.plan = 1; }
+  #board(c, u, v) { this.on = { c, u, v, h: undefined, up: 0, low: 0, seat: null }; c.waits = Math.max(c.waits, 4); this.traffic.guest = c; this.traffic.buses.guest = c; this.called = this.door = null; document.body.classList.add('riding'); this.#place(); this.me.object.visible = false; this.age = this.plan = 1; }
   #ashore() { const { on, me } = this; on.v = -Math.max(SILL + .02, -on.v); this.#place(); const { x, y, z, heading, pace } = me; this.#off(); me.place(x, z, heading, y); me.pace = pace; return true; }
   enter() { const d = this.door; if (!d || this.on) return false; this.me.pace = 0; this.#board(d.c, d.u, -.8); this.me.heading = this.on.h + Math.PI / 2; this.#show(); return true; }
   leave() {
@@ -87,7 +87,6 @@ export class BusRide {
     if ((this.age += dt) < .12) return; this.age = 0; const { me } = this, free = !this.on && !driving && !busy; this.door = free ? this.#doorway() : null; this.stop = null; let near = NEAR * 2; if (free) for (const l of [this.traffic.loose(), ...[...this.world.tiles.values()].map((t) => t.stops ?? [])]) for (const g of l) { const d = Math.hypot(g.x - me.x, g.z - me.z); if (d < NEAR && d + (this.#lines(g).length ? 0 : NEAR) < near) { near = d + (this.#lines(g).length ? 0 : NEAR); this.stop = g; this.far = d; } } if (this.stop && this.far > train) this.stop = null; if (this.list && this.list.stop !== this.stop) this.list = null;
     if (this.called) { const { c, stop } = this.called; if (!this.traffic.list.includes(c) || c.at || Math.hypot(stop.x - me.x, stop.z - me.z) > 60) this.called = null; } this.#show(busy && !this.on);
   }
-  #leave() { const n = this.traffic.loose().filter((g) => g.number && this.#lines(g).length).map((g) => +g.number).sort((a, b) => a - b); return `buses only arrive here${n.length ? `, they leave from bays ${n[0]} to ${n.at(-1)}` : ''}`; } // at the bay where nothing can be called
   say(text) { this.said = text; this.until = performance.now() + 4000; this.age = 1; this.#show(); }
   #show(quiet) {
     const { on, door, stop, called, $ } = this, rows = []; let items = []; const b = document.body.classList, bus = (c) => `${c.path.bus.name} to ${c.path.bus.to}`; if (!quiet && this.said && performance.now() < this.until) rows.push(['', this.said]);
@@ -99,7 +98,7 @@ export class BusRide {
       if (this.list) { if (!rows.length) rows.push(['', this.list.name ? `Where should the ${this.list.name} go?` : `${name}: which bus?`]); items = this.#choices(stop); }
       else {
         for (const c of this.traffic.list) if (c.shape.bus && c.at && (stop.number ? c.at.stop === stop : Math.hypot(c.x - stop.x, c.z - stop.z) < 24) && c.dx * -Math.sin(stop.a ?? Math.atan2(-c.dx, -c.dz)) + c.dz * -Math.cos(stop.a ?? Math.atan2(-c.dx, -c.dz)) > 0) rows.push(['', `Here now: ${bus(c)}`]);
-        if (mine && mine.why === 'you') rows.push(['', `The ${mine.path.bus.name} waits for you to step off the road`]); else if (mine) rows.push(['', `${bus(mine)} is on its way, ${Math.max(10, Math.round(Math.hypot(mine.x - stop.x, mine.z - stop.z) / 10) * 10)} m`]); else if (asked) rows.push(['', `${asked.name} to ${asked.to} sets off in a moment`]); else rows.push(['', !all.length ? `${name}: ${this.traffic.serves(stop).length ? this.#leave() : 'no bus line stops here'}` : all.length === 1 ? `${name}: ${names[0]} to ${all[0].to}` : `${name}: ${names.length > 1 ? 'lines' : 'line'} ${names.join(', ')}`]);
+        if (mine && mine.why === 'you') rows.push(['', `The ${mine.path.bus.name} waits for you to step off the road`]); else if (mine) rows.push(['', `${bus(mine)} is on its way, ${Math.max(10, Math.round(Math.hypot(mine.x - stop.x, mine.z - stop.z) / 10) * 10)} m`]); else if (asked) rows.push(['', `${asked.name} to ${asked.to} sets off in a moment`]); else rows.push(['', !all.length ? `${name}: ${this.traffic.serves(stop).length ? 'buses only arrive here' : 'no bus line stops here'}` : all.length === 1 ? `${name}: ${names[0]} to ${all[0].to}` : `${name}: ${names.length > 1 ? 'lines' : 'line'} ${names.join(', ')}`]);
         if (all.length > 1) rows.push(['T', mine || asked ? 'Another bus' : 'Choose a bus']); else if (all.length && !mine && !asked) rows.push(['T', 'Call the bus']);
       }
     }

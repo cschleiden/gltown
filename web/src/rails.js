@@ -18,12 +18,12 @@ function mast(o, at, off, high, zig) { // off: how far from the track it stands;
 
 export function sag(a, b, lift0, lift1, t) { return a + (b - a) * t + (lift0 + (lift1 - lift0) * t) - Math.min(lift0, lift1) * .72 * 4 * t * (1 - t); } // how high the carrying wire hangs over the contact wire
 
-export function* rails(world, data, city) { // a little at a time
+export function rails(world, data, city) {
   const group = new THREE.Group(), { mats } = world, tracks = new Tracks(world), paint = new Shape(), floor = new Shape(), top = new Shape(), lie = (x, z) => world.lie(x, z), wire = [];
   for (const r of data.runs) { let s = r.s, was; const pts = groups(r.p, 4).map(([x, z, y, h]) => { const p = { x: m(x), z: m(z), y: m(y) - SEA, h: h / 1000 }; if (was) { s += Math.hypot(p.x - was.x, p.z - was.z); while (p.h - was.h > Math.PI) p.h -= 2 * Math.PI; while (was.h - p.h > Math.PI) p.h += 2 * Math.PI; } p.s = s; return was = p; }); tracks.add(pts, { flush: r.flush, lie, use: r.own ? 1 : .5 });
-    for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], e = (p, o, y) => [p.x - Math.cos(p.h) * o, y, p.z + Math.sin(p.h) * o]; world.deck([e(a, -1.6, a.y - BED), e(b, -1.6, b.y - BED), e(b, 1.6, b.y - BED), e(a, 1.6, a.y - BED)]); } yield; }
-  yield; tracks.draw(group); yield;
-  for (const [x, z, y, h, off, high, zig] of data.posts) { const at = placed(m(x), m(y) - SEA, m(z), h / 1000), a = at(-m(off), 0, 0); mast(paint, at, m(off), m(high), m(zig)); world.trunk(a[0], a[2], .22); yield; }
+    for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], e = (p, o, y) => [p.x - Math.cos(p.h) * o, y, p.z + Math.sin(p.h) * o]; world.deck([e(a, -1.6, a.y - BED), e(b, -1.6, b.y - BED), e(b, 1.6, b.y - BED), e(a, 1.6, a.y - BED)]); } }
+  tracks.draw(group);
+  for (const [x, z, y, h, off, high, zig] of data.posts) { const at = placed(m(x), m(y) - SEA, m(z), h / 1000), a = at(-m(off), 0, 0); mast(paint, at, m(off), m(high), m(zig)); world.trunk(a[0], a[2], .22); }
   for (const w of data.wires) {
     const [ax, az, ay, bx, bz, by, l0, l1] = w.map(m), n = Math.max(2, Math.round(Math.hypot(bx - ax, bz - az) / 6)), at = (t, up) => [ax + (bx - ax) * t, (up ? sag(ay, by, l0, l1, t) : ay + (by - ay) * t) - SEA, az + (bz - az) * t];
     wire.push(...at(0), ...at(1)); for (let i = 0; i < n; i++) { wire.push(...at(i / n, true), ...at((i + 1) / n, true)); if (i) wire.push(...at(i / n), ...at(i / n, true)); }
@@ -55,7 +55,7 @@ export function* rails(world, data, city) { // a little at a time
       const w = wide(r) || 1; border(quad[3], quad[2], [(r.b[0] - r.a[0]) / w, (r.b[1] - r.a[1]) / w]);
     }
     for (const [is, r, s] of [[f.first, rows[0], rows[1]], [f.last, rows.at(-1), rows.at(-2)]]) if (is) { const dx = r.a[0] - s.a[0], dz = r.a[1] - s.a[1], l = Math.hypot(dx, dz); border(at(r, 0), at(r, 1), [dx / l, dz / l]); }
-    yield; equip(f, rows, at, wide, group, paint, world, city); yield;
+    equip(f, rows, at, wide, group, paint, world, city);
   }
   for (const s of data.stairs) { // from the platform down to the street
     const pts = groups(s.p, 2).map(([x, z]) => [m(x), m(z)]), long = pts.slice(1).reduce((l, p, i) => l + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0), top = m(s.top) - SEA, low = m(s.low) - SEA; let run = 0;
@@ -67,7 +67,7 @@ export function* rails(world, data, city) { // a little at a time
       run += l;
     }
   }
-  for (const [o, name, colour] of [[paint, 'railway', true], [floor, 'platform'], [top, 'platformtop']]) if (o.p.length) { const k = o.mesh(mats[name], colour); k.castShadow = name === 'railway' || name === 'platform'; group.add(k); yield; }
+  for (const [o, name, colour] of [[paint, 'railway', true], [floor, 'platform'], [top, 'platformtop']]) if (o.p.length) { const k = o.mesh(mats[name], colour); k.castShadow = name === 'railway' || name === 'platform'; group.add(k); }
   if (wire.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)); group.add(new THREE.LineSegments(g, WIRE)); }
   return group;
 }
