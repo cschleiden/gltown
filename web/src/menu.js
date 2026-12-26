@@ -5,15 +5,16 @@ import { t, automatic, language } from './texts.js';
 const NAMES = { auto: 'Automatic', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', own: 'My own' };
 const el = (tag, name, ...kids) => { const e = document.createElement(tag); if (name) e.className = name; e.append(...kids); return e; };
 
+// art: the piece of a loading screen above it: file, then left, top and width in % of the picture (none of it may show the lettering in the middle).
 // The rows of each tab. pick: a choice, [value, text] each; from, to, step: a slider; neither: on or off. get, put: for what is kept elsewhere; full: only there with full picture effects; single: folded away at first.
 const percent = (v) => (language() === 'de' ? `${v} %` : `${v}%`), share = (from, to, step = 5) => ({ from, to, step, text: percent });
 const TABS = (game) => [
-  { name: 'Game', rows: [
+  { name: 'Game', art: ['rathaus.webp', 54, 5, 40], rows: [
     { k: 'language', name: 'Language', note: 'Automatic follows the language of your browser. Street names and signs stay German.', pick: () => [['auto', t('Automatic ({0})', automatic())], ['de', 'Deutsch'], ['en', 'English']] },
     { k: 'time', name: 'Time of day', note: touch ? 'The game starts at this time of day.' : 'The game starts at this time of day. L switches it while you play.', pick: () => [['day', t('Afternoon')], ['evening', t('Evening')], ['night', t('Night')]] },
     ...(touch ? [{ name: 'City map', note: 'Search for places and be shown the way.', act: 'Open', run: () => game.map() }] : []),
   ] },
-  { name: 'Graphics', rows: [
+  { name: 'Graphics', art: ['sunset.jpg', 67, 2, 33], rows: [
     { k: 'quality', name: 'Quality', note: 'How much detail there is. Automatic finds what suits your device.', pick: () => LEVELS.filter((l) => l !== 'own' || chosen.own).map((l) => [l, t(NAMES[l])]) },
     { k: 'resolution', name: 'Resolution', note: () => t('How finely the city is drawn, now {0} × {1}. Less is faster.', ...game.size()), ...share(40, 100) },
     { k: 'adapt', name: 'Adjust while playing', note: 'Draws a little less finely when the game gets too slow, most of all while driving.' },
@@ -35,17 +36,17 @@ const TABS = (game) => [
     { single: true, k: 'textures', name: 'Surfaces', note: 'How sharp walls, roofs and streets are up close. Full needs four times the memory. Needs a restart.', pick: () => [['half', t('Half')], ['full', t('Full')]] },
     { single: true, name: 'Graphics card', note: 'What the browser calls it.', says: () => game.card },
   ] },
-  { name: 'Display', rows: [
+  { name: 'Display', art: ['golf.webp', 8, 0, 42], rows: [
     { name: 'Frame rate and height', note: 'Shows how fast the game runs and how high you are. The I key does the same.', get: () => game.hud.info, put: (v) => { if (v !== game.hud.info) game.hud.numbers(); }, normal: false },
     { k: 'map', name: 'Small map', note: touch ? 'The map in the corner. Without it, the map opens from this menu.' : 'The map in the corner. M opens the large one either way.' },
     { k: 'names', name: 'Names of landmarks', note: 'The signs that float over them.' },
     ...(touch ? [] : [{ k: 'keys', name: 'Key hints', note: 'The most important keys, for the first seconds on foot, in a car or on a train.' }]),
   ] },
-  { name: 'Sound', rows: [
+  { name: 'Sound', art: ['bahnhof.webp', 65, 3, 35], rows: [
     { name: 'Sound', note: touch ? 'All sounds of the city.' : 'All sounds of the city. The N key does the same.', get: () => game.sound.on, put: (v) => { if (v !== game.sound.on) game.sound.toggle(); }, normal: true },
     { k: 'volume', name: 'Volume', note: 'How loud the city is.', ...share(0, 100) },
   ] },
-  { name: 'Controls', rows: [
+  { name: 'Controls', art: ['golf.webp', 18, 36, 41], rows: [
     { k: 'mouse', name: touch ? 'Look speed' : 'Mouse speed', note: touch ? 'How far the view turns when you swipe.' : 'How far the view turns when you move the mouse.', ...share(20, 300, 10) },
     { k: 'turned', name: 'Look up and down reversed', note: 'Moving up then looks down.' },
     ...(touch ? [] : [{ name: 'All keys', note: 'Every key at a glance.', act: 'Show', run: (menu) => { menu.show(false); game.hud.help(true); } }]),
@@ -76,7 +77,8 @@ export class Menu {
     const rows = el('div', 'rows', ...tab.rows.filter((r) => !r.single || this.game.unfolded).map((r) => this.#make(r)));
     this.note = el('p', 'note'); this.again = el('button', 'again', t('Restart now')); this.back = el('button', 'back', t('Back to defaults'));
     this.again.onclick = () => this.game.restart(); this.back.onclick = () => { reset(tab.rows.flatMap((r) => r.k && !GFX.includes(r.k) ? [r.k] : [])); for (const r of tab.rows) if (r.put) r.put(r.normal); this.draw(); };
-    this.panel.replaceChildren(el('header', '', el('h2', '', t('Settings')), this.fps, shut), tabs, rows, el('footer', '', this.note, el('div', 'last', this.back, this.again)));
+    const [file, left, down, wide] = tab.art, art = el('div', 'art'); Object.assign(art.style, { backgroundImage: `url(./splash/${file})`, backgroundSize: `${1e4 / wide}% auto`, backgroundPosition: `${left / (100 - wide) * 100}% ${down / (100 - wide * .9) * 100}%` });
+    this.panel.replaceChildren(el('header', '', art, el('h2', '', t('Settings')), this.fps, shut), tabs, rows, el('footer', '', this.note, el('div', 'last', this.back, this.again)));
     rows.scrollTop = top; this.#rows[held]?.focus.focus(); this.update();
   }
   #make(r) {
