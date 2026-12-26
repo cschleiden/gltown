@@ -1,10 +1,14 @@
 // Run before the module graph loads. Artwork never blocks entry into the city.
 (() => {
   const load = document.getElementById('load'), art = document.getElementById('art');
-  const screens = { // each file, and which part of its width an upright phone shows (the logo is there)
-    'sunset.jpg': 50, 'rathaus.webp': 69, 'golf.webp': 99, 'rain.jpg': 50, 'bahnhof.webp': 39, 'kombibad.webp': 35, 'winter.jpg': 50,
+  // The original paintings include their logo. Each place gets a separate logo and ink panel.
+  const places = {
+    'rathaus.webp': ['Historisches Rathaus', '#ba451f'],
+    'schloss.webp': ['Schloss Bensberg', '#434395'],
+    'bahnhof.webp': ['Bahnhof Bergisch Gladbach', '#9c2331'],
+    'kombibad.webp': ['Kombibad Paffrath', '#007a8a'],
   };
-  const images = Object.keys(screens), stay = 5500; // drawn by tools/ink_splash.py, except the .jpg ones
+  const images = ['sunset.jpg', ...Object.keys(places), 'rain.jpg', 'winter.jpg'], stay = 5500;
   let german = false; // as texts.js decides it, which is not loaded yet
   try { const own = JSON.parse(localStorage.getItem('gltown-settings'))?.language; german = own && own !== 'auto' ? own === 'de' : (navigator.languages ?? [navigator.language]).map((l) => l.slice(0, 2)).find((l) => l === 'de' || l === 'en') === 'de'; } catch { german = /^de/.test(navigator.language); }
   if (german) { document.documentElement.lang = 'de'; document.querySelector('#busy strong').textContent = 'TIPP'; document.getElementById('note').textContent = 'Die Stadt wird geladen'; }
@@ -53,14 +57,20 @@
     const scene = previous.scene ? pick(left) : images[0];
     const tip = pick(tips, previous.tip);
     const img = new Image();
-    img.alt = 'GL Town';
-    img.style.setProperty('--at', `${screens[scene]}%`);
+    let place = places[scene];
+    img.alt = place ? 'GL Town · ' + place[0] : 'GL Town';
     img.className = drift[shown % drift.length];
     img.fetchPriority = art.childElementCount ? 'low' : 'high';
     img.onload = () => {
       if (!load.isConnected || load.classList.contains('gone')) return;
       const old = art.lastElementChild;
-      art.append(img);
+      if (place) {
+        const panel = document.createElement('div');
+        panel.className = 'landmark ' + scene.split('.')[0];
+        panel.style.setProperty('--accent', place[1]);
+        panel.append(img);
+        art.append(panel);
+      } else art.append(img);
       if (old) setTimeout(() => old.remove(), 900);
       previous = { scene, tip, seen: [...(previous.seen ?? []), scene] }; shown++;
       try { localStorage.setItem(key, JSON.stringify(previous)); } catch {}
@@ -69,6 +79,8 @@
     };
     img.onerror = () => {
       img.onerror = null;
+      place = null;
+      img.alt = 'GL Town';
       if (scene !== images[0]) img.src = './splash/' + images[0];
     };
     if (!art.childElementCount) document.getElementById('tip').textContent = tip;
