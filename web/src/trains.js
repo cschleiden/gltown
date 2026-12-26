@@ -81,7 +81,8 @@ function pictures(anisotropy) {
   TONES.forEach((f, i) => rect(420 + i * 60, 620, 60, 60, f, i === 5 ? 110 : 190));
   const leaf = (x, y0) => { rect(x, y0, 65, ROW, PALE, 90); const y = (v) => y0 + ROW - (v - .9) / 2.12 * ROW; for (const [g, f] of [[col, '#22292e'], [rou, 'rgb(0,16,0)']]) { g.fillStyle = f; g.beginPath(); g.roundRect(x + 10, y(2.78), 45, y(1.5) - y(2.78), 9); g.fill(); } rect(x, y0, 3, ROW, '#3a3f42', 190); rect(x + 62, y0, 3, ROW, '#3a3f42', 190); rect(x, y(1.08), 65, 6, '#c9a51b', 120); }; leaf(900, 700);
   const make = (g, colour) => { const t = new THREE.CanvasTexture(fit(g.canvas)); t.anisotropy = anisotropy; if (colour) t.colorSpace = THREE.SRGBColorSpace; return press(t); };
-  return new THREE.MeshStandardMaterial({ map: make(col, true), roughnessMap: make(rou), roughness: 1, metalness: .05 });
+  const m = new THREE.MeshStandardMaterial({ map: make(col, true), roughnessMap: make(rou), roughness: 1, metalness: .05 }); m.customProgramCacheKey = () => 'train';
+  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (mood.x > 0. && roughnessFactor < .1 && vMapUv.y > .42) totalEmissiveRadiance += mood.x * vec3(.95, .93, .78) * .55; // the glass of its sides (night.js)'); }; return m;
 }
 
 const OPEN = 3, PROFILE = [[1.4, .32], [1.47, .55], [HALF, .95], [HALF, FLOOR], [HALF, 1.7], [HALF, 2.1], [1.485, 2.6], [1.441, OPEN], [1.43, 3.1], [1.36, 3.42], [1.2, 3.68], [.92, 3.88], [.5, 3.99], [0, 4.02]], EAVE = 9; // half the cross-section, from the skirt to the middle of the roof

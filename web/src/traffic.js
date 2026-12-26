@@ -44,6 +44,7 @@ export class Traffic {
       this.#draw(c, dt, far); return true;
     }); this.looks.step(view, now); this.buses.step(view, now); this.riders.step({ x: view.x, z: view.z });
   }
+  shining() { return this.list.map((c) => ({ x: c.x, y: c.y, z: c.z, heading: Math.atan2(c.dx, c.dz), long: c.shape.long, wide: c.shape.bus ? 1 : .66, bike: c.shape.bike, brake: c.brake > .4 })); } // whose lights are on in the evening (night.js)
   #leave(c) { for (const m of c.path.marks) if (m.kind === 'slim') m.way.users.delete(c); for (const k of c.path.spans) k.way.users.delete(c); c.path.tail.way.users.delete(c); this.#drawer(c.shape).free(c.i); }
   #drawer(m) { return m.bus ? this.buses : m.bike ? this.riders : this.looks; }
   #lost(c, far, view) { // whoever cannot get on is taken away where nobody sees it, or passes through what blocks it as the last resort (held: how long it has not got on, even if it creeps)

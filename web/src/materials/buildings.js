@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { rnd, between, sheet, grey, speckle, clouds, facade, maker } from './kit.js';
 import { thrift } from '../thrift.js';
+import { glazed } from '../night.js';
 import { SUN_AT } from '../pieces.js';
 import { NEAR, glazing } from '../windows.js';
 import { DEEP, FAR, NEAR as NEAR_ } from './depth.js';
@@ -85,7 +86,7 @@ const recessed = (m, { cols = 4, rows, metre = 'vec2(1024. / 10.8, 256. / 3.)', 
   m.onBeforeCompile = (s) => {
     s.uniforms.sunAt = { value: SUN }; s.uniforms.built = NEAR; s.uniforms.skin = { value: skin }; if (relief) s.uniforms.relief = { value: relief }; if (depth) s.uniforms.depth = { value: depth };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 cell; varying vec2 vCell; varying vec3 wallN, wallP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCell = cell; wallN = mat3(modelMatrix) * normal; wallP = (modelMatrix * vec4(position, 1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vCell; varying vec3 wallN, wallP; uniform vec3 sunAt; uniform float built; uniform sampler2D skin' + (relief ? ', relief' : '') + (depth ? ', depth; uniform float deepReach' : '') + '; vec2 onWall;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vCell; varying vec3 wallN, wallP; uniform vec3 sunAt; uniform float built; uniform sampler2D skin' + (relief ? ', relief' : '') + (depth ? ', depth; uniform float deepReach' : '') + '; vec2 onWall; vec3 windowAt; vec2 inWindow;')
       .replace('#include <map_fragment>', `
         vec2 spot = vMapUv; float pane = 0., reveal = 0., shadeIn = 1., wide; vec2 px, whole, gx, gy; bool beyond; {
           const vec2 sheet = vec2(${cols * 256}., ${rows * 256}.); vec2 grid = vec2(fract(vMapUv.x) * ${cols}., (1. - fract(vMapUv.y)) * ${rows}.), cellAt = floor(grid), size = vCell.x > 0. ? abs(vCell) : 256. / ${metre};
@@ -95,6 +96,8 @@ const recessed = (m, { cols = 4, rows, metre = 'vec2(1024. / 10.8, 256. / 3.)', 
           wide = ${half}; vec4 hole = vec4(128. - wide, ${top}., 128. + wide, ${bottom}.);
           vec3 N = normalize(wallN), T = normalize(vec3(N.z, 0., -N.x)), ray = wallP - cameraPosition; float away = length(ray); if (vCell.y < 0. && away < built && px.x > hole.x && px.x < hole.z && px.y > hole.y && px.y < hole.w) discard; // here stands one built from parts (windows.js)
           float deep = ${back} * smoothstep(110., 60., away);
+          windowAt = wallP - T * (px.x - 128.) / metre.x - vec3(0., (${bottom}. - px.y) / metre.y, 0.); // the middle of its sill, as litHome wants it
+          inWindow = vec2((px.x - 128.) / wide, (px.y - ${top}.) / ${bottom - top}.);
           if (px.x > hole.x && px.x < hole.z && px.y > hole.y && px.y < hole.w) {
             vec2 go = vec2(dot(ray, T), -ray.y) / max(.02 * away, -dot(ray, N)) * deep * metre, hit = px + go;
             pane = 1.; if (hit.x < hole.x || hit.x > hole.z || hit.y < hole.y || hit.y > hole.w) { reveal = 1.; pane = 0.; hit = clamp(hit, hole.xy, hole.zw); }
@@ -115,6 +118,11 @@ const recessed = (m, { cols = 4, rows, metre = 'vec2(1024. / 10.8, 256. / 3.)', 
         if (pane + reveal < .5 && ${plainOnly ?? 'true'}) diffuseColor.rgb *= texture2D(skin, onWall).rgb / ${mean};
         drips = exp(min(0., ${bottom}. - px.y) / 40.) * step(${bottom}. + 4., px.y) * smoothstep(wide + 18., wide + 2., abs(px.x - 128.)) * mix(.45, 1., smoothstep(.55, .95, abs(px.x - 128.) / wide)); // where rain runs off the sill, most at its ends`)
       .replace('#include <color_fragment>', `diffuseColor.rgb *= mix(vColor.rgb, vec3(.93), max(pane, ${plainOnly ? `1. - float(${plainOnly})` : '0.'}));${sill ? '' : ` if (pane + reveal < .5 && !(${plainOnly ?? 'true'})) diffuseColor.rgb *= dot(vColor.rgb, vec3(.3, .6, .1)) > .5 ? vec3(.64, .61, .59) : vec3(1.2, 1.28, 1.5); // stone or white (dressed in houses.js)`}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (mood.x > 0. && pane > .5 && sampledDiffuseColor.r < .97) { // light in the room; curtains and blinds in the drawing glow evenly, bare glass shows the lamp under the ceiling
+          float cloth = smoothstep(.12, .5, sampledDiffuseColor.r); vec3 lamp = lampOf(windowAt); float lit = ${rows === 1 && cols === 4 ? '1.' : 'litHome(windowAt)'};
+          totalEmissiveRadiance += mood.x * lit * lamp * mix(.42 + .5 * exp(-3. * dot(inWindow - vec2(0., .15), inWindow - vec2(0., .15))), .85 * dot(sampledDiffuseColor.rgb, vec3(.4)), cloth) * smoothstep(0., .08, shadeIn); diffuseColor.rgb *= .4;
+        }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * textureGrad(roughnessMap, spot, gx, gy).g; if (reveal > .5) roughnessFactor = .9;')
       .replace('#include <normal_fragment_maps>', '{ float h = textureGrad(bumpMap, whole, gx, gy).x; if (!beyond) normal = perturbNormalArb(-vViewPosition, normal, bumpScale / ' + FINE() + ' * vec2(textureGrad(bumpMap, whole + gx, gx, gy).x - h, textureGrad(bumpMap, whole + gy, gx, gy).x - h), faceDirection); }' + (relief ? `
         if (pane + reveal < .5 && dot(wallN, wallN) > .25 && ${plainOnly ?? 'true'}) { vec3 N = normalize(wallN), T = normalize(vec3(N.z, 0., -N.x)), r = vec3(texture2D(relief, onWall).xy * 2. - 1., 0.); r.z = sqrt(max(0., 1. - dot(r.xy, r.xy))); normal = normalize((viewMatrix * vec4(1.5 * (T * r.x + vec3(0., r.y, 0.)) + N * r.z, 0.)).xyz); }` : ''));
@@ -127,7 +135,9 @@ const giving = (m) => {
   m.customProgramCacheKey = () => 'giving';
   m.onBeforeCompile = (s) => { s.uniforms.built = NEAR;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 standsAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nstandsAt = (modelMatrix * vec4(position, 1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 standsAt; uniform float built;').replace('#include <map_fragment>', 'if (vMapUv.x > .25 && length(standsAt - cameraPosition) < built) discard;\n#include <map_fragment>').replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(vec3(1.), vColor.rgb, smoothstep(.6, .85, sampledDiffuseColor.r)); // the frame has a colour, the glass has not'); };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 standsAt; uniform float built;').replace('#include <map_fragment>', 'if (vMapUv.x > .25 && length(standsAt - cameraPosition) < built) discard;\n#include <map_fragment>').replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(vec3(1.), vColor.rgb, smoothstep(.6, .85, sampledDiffuseColor.r)); // the frame has a colour, the glass has not')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (mood.x > 0. && vMapUv.x > .25 && sampledDiffuseColor.b > sampledDiffuseColor.r * 1.08) { vec3 at_ = floor(standsAt / vec3(1.4, 2.8, 1.4) + .5) * vec3(1.4, 2.8, 1.4); totalEmissiveRadiance += mood.x * litHome(at_) * lampOf(at_) * .6; }`); };
   return m;
 };
 
@@ -163,6 +173,6 @@ export function buildings(anisotropy, scans) {
     panel: std(make(panels()), { ...tint, bumpScale: 2, roughness: .55, side: THREE.DoubleSide }),
     panel: std({}, { vertexColors: true, roughness: .2, envMapIntensity: .7 }), // solar panels
     render: std(render(2), { ...tint, side: THREE.DoubleSide }),
-    openings: std(make(openings(), [1, 1], true), { ...tint, alphaTest: .5, roughness: .45, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }),
+    openings: glazed(std(make(openings(), [1, 1], true), { ...tint, alphaTest: .5, roughness: .45, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), 'sampledDiffuseColor.r < .2 && sampledDiffuseColor.b > sampledDiffuseColor.r * 1.35 && sampledDiffuseColor.g < sampledDiffuseColor.b'),
   };
 }
