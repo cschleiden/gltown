@@ -11,7 +11,7 @@ from .garages import drives
 from .ground import houses
 from .roads import clear_of, road_shapes
 
-rnd = random.Random(3); cars, bays = [], []  # bays: how long each parking place is
+rnd = random.Random(3); corner = set(); cars, bays = [], []  # bays: how long each parking place is
 houses = shapely.union_all([houses, clear_of]); shapely.prepare(houses)
 for r in layer("infra"):
     g, c = r["g"], r["class"]
@@ -33,14 +33,16 @@ for n, (l, w, c) in enumerate(road_shapes):
         for t in np.arange(12, l.length - 12, 6.4):
             if rnd.random() < .24:
                 x, z, a = beside(t, w / 2 - 1.05)
-                if clear(x, z, 1.3, True) and not way_in(x, z, a, 4.6, 3.4): cars.append((x, z, a)); bays.append(9)
+                if not clear(x, z, 1.3, True) or way_in(x, z, a, 4.6, 3.4): continue
+                if math.cos(beside(t + 6, 0)[2] - beside(t - 6, 0)[2]) < .9: corner.add((x, z, a))  # nobody parks in a sharp bend, or no car gets past
+                cars.append((x, z, a)); bays.append(9)
 # Which car stands where: as often as its make is on the road, and no van where it would stick out or touch the next car.
 MODELS = json.loads((Path(__file__).parents[2] / "web/cars/cars.json").read_text())["models"]; pick = random.Random(11)
 room = [min([bay] + [2 * math.dist(c[:2], o[:2]) - 5.2 for j, o in enumerate(cars) if j != i and abs(math.cos(c[2] - math.atan2(o[0] - c[0], o[1] - c[1]))) > .8 and math.dist(c[:2], o[:2]) < 12]) for i, (c, bay) in enumerate(zip(cars, bays))]
 def standing(c, free):
     fit = [k for k, m in enumerate(MODELS) if m["size"][2] <= max(free, 4.5)]; k = pick.choices(fit, [MODELS[i]["share"] for i in fit])[0]; w, h, l = MODELS[k]["size"]
     return (*c, k, l, w, h)
-parked = [standing(c, r) for c, r in zip(cars, room)]
+parked = [s for s, c in [(standing(c, r), c) for c, r in zip(cars, room)] if c not in corner]
 print("cars by model", {m["id"]: sum(c[3] == i for c in parked) for i, m in enumerate(MODELS)})
-print("cars", len(cars))
+print("cars", len(parked), "left out in bends", len(corner))
 dump("props.json", {k: [round(v * 100) for p in l for v in p] for k, l in dict(cars=parked).items()})

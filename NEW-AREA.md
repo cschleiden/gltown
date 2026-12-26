@@ -44,6 +44,7 @@ The state's servers only answer from Germany. This needs the browser on Christop
 - [ ] Add a place in the area to `PLACES` in `tests/traffic.mjs` and to `tests/all.sh`: nobody collides, no bus stays at its stop, no jam.
 - [ ] Roundabouts are found by their shape: do cars go round each one the right way?
 - [ ] Bridges, underpasses, level crossings: walk and drive over and under them.
+- [ ] Call a bus (T) at two stops, ride along and get off: `tests/bus.mjs URL OUTDIR X,Z`.
 - [ ] Traffic lights, crossings, bus stops, signs: walk along the main streets.
 - [ ] Houses: large walls without windows, holes, odd roofs. Water, woods and gardens.
 - [ ] Look at the edge of the area: does the far view join up, and do cars, buses and trains leave the city out of sight?
