@@ -9,6 +9,8 @@ from .passages import bare, flat, normal, rings
 
 NARROW, LEVEL, OFF, SEEN, MOST = 4., 1.2, 1.5, 1.8, 24.  # metres: wider parts are fitted well; how level the height map must be there; how far too high the roof is; lower is nothing or a car; the map ends at 25.5
 
+LOWERED = set()  # ids of the parts laid flat that are less than 2.5 m wide: garages, balconies and covered ways, not homes
+
 
 def roof_at(faces, p):
     """How high the roof is over points, above sea level."""
@@ -35,6 +37,7 @@ def lower(buildings):
         if not np.nanmedian(roof_at(b[5], p)) - top > OFF: continue  # never raised: what is higher there can be a tree or a roof above
         low = min(min(f[1][2::3]) for f in floors) / 100
         if top < low + SEEN: continue
+        if foot.area < 2.5 * foot.length / 2: LOWERED.add(b[0])
         faces = [f for f in b[5] if f[0] == 2]; done += 1
         for q in shapely.get_parts(foot):
             if q.geom_type != "Polygon" or q.area < .3: continue

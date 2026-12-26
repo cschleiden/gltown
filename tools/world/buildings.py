@@ -54,7 +54,7 @@ def use_lod2(b, g, h):
     if 51000 < sort < 51009 or (sort, code) == (51009, 9999): return 2  # silos, chimneys, tanks
     if code in (1610, 1611): return 1
     if code == 3041 or any(c.contains(g.centroid) for c in churches): return 5
-    if code in (2460, 2461, 2463, 2465, 1310) or g.area < 30 and h < 5: return 2
+    if code in (2460, 2461, 2463, 2465, 1310) or b[0] in lowered.LOWERED or g.area < 30 and h < 5: return 2
     if 2100 <= code < 2150 or not 1000 <= code < 2000 and works.contains(g.centroid) and g.area > 250: return 4
     if code in (1100, 1120, 1123, 1130, 1131, 2010, 2020, 2050, 2051, 2052, 2053, 2054, 2055, 2071, 2310) and h > 4 or (walks.intersects(g) and h > 4): return 3
     return 0
