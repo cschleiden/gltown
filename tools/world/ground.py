@@ -16,7 +16,7 @@ from .buildings import solids
 from .garages import drives
 from .greens import grass_tone, lush, stone_tone
 from .repairs import mend, seam, worn
-from .sites import asphalt, basins, sand, slabs
+from .sites import asphalt, basins, lawn as mown, sand, slabs
 from .surfaces import cut
 from .water import PARTS
 
@@ -83,6 +83,7 @@ for r in layer("land"):
 for r in use:
     if r["class"] in GREEN: fill(kd, r["g"], 255, PX)  # a park is lawn also where the photo shows shade
     elif r["class"] in ("track", "playground"): fill(kd, r["g"], 128, PX)
+fill(kd, mown, 255, PX)  # where a site says so, whatever stood on the grass in the aerial photo
 for g in wet: fill(kd, g, 128, PX)
 banks = Image.new("L", size, 0); bd = ImageDraw.Draw(banks)
 for g in wet: fill(bd, g.buffer(1), 255, PX)  # islands too

@@ -42,7 +42,7 @@ export class World {
     this.group = new THREE.Group(); this.city = city; this.sheet = sheet; this.small = small; this.anisotropy = anisotropy; this.renderer = renderer; this.running = false; // whether pictures are being drawn all the time
     this.drawn = false; this.#bytes = bytes;
     this.mats = paint(anisotropy, scans); this.shared = new Set(Object.values(this.mats)); this.places = city.places; [this.x0, this.z0, this.x1, this.z1] = city.bounds;
-    this.tiles = new Map(); this.streets = new Hash(); this.trunks = new Hash(); this.names = new Map(); this.roads = []; this.levels = new Levels();
+    this.tiles = new Map(); this.streets = new Hash(); this.trunks = new Hash(); this.across = new Hash(); this.names = new Map(); this.roads = []; this.levels = new Levels();
     this.REACH = small ? 300 : 520; // tiles nearer than this are built, and dropped again a little further away
     for (const t of Object.values(city.tiles)) for (const r of t.roads) {
       this.roads.push(r); const [q, w, kind, name, , level] = r;
