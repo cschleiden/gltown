@@ -5,7 +5,7 @@ Each step in world/ does its work when it is imported and may use what earlier s
 Writes WEB_DATA_DIR/tiles/X_Z.json, one per tile (zipped JSON in a JSON string, since shared pages serve no other kinds), city.json (what is known of the whole city) and city.webp (the map)."""
 import base64, gzip, json, multiprocessing, multiprocessing.connection, os, subprocess, sys, time
 from pathlib import Path
-from world import base, far, heights, levels, plots, railway, water
+from world import base, far, heights, levels, plots, railway, roadbed, water
 
 pack = lambda v: json.dumps(base64.b64encode(gzip.compress(json.dumps(v, separators=(",", ":"), ensure_ascii=False).encode(), 9, mtime=0)).decode())
 KEEP = base.OUT.parent.parent / "build"  # what each tile tells the whole city, kept so that a tile can be built alone
@@ -21,7 +21,7 @@ def build(t):
 if __name__ == "__main__":
     names = sys.argv[3:]; (base.OUT / "tiles").mkdir(parents=True, exist_ok=True); KEEP.mkdir(exist_ok=True)
     wanted = [t for t in base.tiles_of() if not names or f"{t[0]}_{t[1]}" in names or t in base.tiles_of([n for n in names if n in base.AREAS] or ["-"] )]
-    base.load(); plots.prepare(); heights.learn(); levels.prepare(); water.prepare(); railway.learn(); run = multiprocessing.get_context("fork"); left, busy, failed = list(wanted), {}, []
+    base.load(); plots.prepare(); heights.learn(); levels.prepare(); water.prepare(); roadbed.lay(); railway.learn(); run = multiprocessing.get_context("fork"); left, busy, failed = list(wanted), {}, []
     for t in wanted: (KEEP / f"{t[0]}_{t[1]}.json").unlink(missing_ok=True)
     while left or busy:  # one process per tile
         while left and len(busy) < (os.cpu_count() or 2): t = left.pop(0); busy[t] = run.Process(target=build, args=(t,)); busy[t].start()

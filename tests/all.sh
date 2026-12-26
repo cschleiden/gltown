@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs every check side by side, about two minutes. usage: tests/all.sh [PORT] [OUTDIR]   Needs `npm i playwright` in tests/ and CHROME.
+# Runs every check side by side, about ten minutes. usage: tests/all.sh [PORT] [OUTDIR]   Needs `npm i playwright` in tests/ and CHROME.
 cd "$(dirname "$0")"; port=${1:-8123}; out=${2:-/tmp/views-$port}; url=http://localhost:$port/; mkdir -p "$out"
 export CHROME=${CHROME:-$(ls -d /opt/pw-browsers/chromium-*/*/chrome | head -1)}
 curl -sf -o /dev/null "$url" || { (cd ../web && exec python3 -m http.server "$port" >/dev/null 2>&1) & server=$!; sleep 1; }

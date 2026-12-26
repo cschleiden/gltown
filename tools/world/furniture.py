@@ -18,6 +18,7 @@ from .ground import houses, lots, rules, squares, town
 from .gardens import fringe
 from .props import parked
 from .repairs import covers
+from .roadbed import banks
 from .levels import DRIVE
 from .roads import clear_of, streets, ways
 from .shops import KIND_NAMES, shops
@@ -41,9 +42,10 @@ for x, z, *_ in trees: hold(x, z, .35)
 for x, z in fringe: hold(x, z, .35)  # hedges, fences and walls of the gardens
 for c in parked:
     for t in (-1.5, 0, 1.5): hold(c[0] + math.sin(c[2]) * t, c[1] + math.cos(c[2]) * t, .95)
+steep = banks(zone); shapely.prepare(steep)
 def free(x, z, r=.12, wall=.15, way=drops, off=.25):
     """Is there room for something round here: off the carriageway, clear of walls, and not in anybody's way in."""
-    p = Point(x, z); return zone.contains(p) and not busy.dwithin(p, r + off) and not houses.dwithin(p, r + wall) and not (way and way.dwithin(p, r)) and alone(x, z, r)
+    p = Point(x, z); return zone.contains(p) and not steep.dwithin(p, r) and not busy.dwithin(p, r + off) and not houses.dwithin(p, r + wall) and not (way and way.dwithin(p, r)) and alone(x, z, r)
 
 items, signs, names, titles = [], [], [], {}  # (thing, x, z, heading), (picture, x, z, heading, height), (street, x, z, heading, height)
 turned = lambda dx, dz: math.atan2(dx, dz)  # the heading of something that faces this way
