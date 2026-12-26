@@ -40,3 +40,17 @@ THREE.ShaderChunk.aomap_fragment += '\n#ifdef STANDARD\nreflectedLight.indirectD
 
 // Rough stone and plaster hide their own glare in their grain: looking low toward the sun, three's standard surface would mirror nearly all of it there and light paving would burn out to white.
 THREE.ShaderChunk.lights_physical_fragment += '\nmaterial.specularF90 *= mix(1., .12, smoothstep(.35, .75, material.roughness));';
+
+// Asphalt is stones in tar. The scan alone looks soft from eye height, so it is laid over itself once more, turned and at another size: that gives grain close by, hides the repeat
+// further off, and tells stones from tar: worn stones are lighter and shine, tar is dark and matt. No picture is added for it, and the mean brightness stays.
+THREE.ShaderChunk.map_fragment += `
+  #ifdef GRAIN
+  float grain; vec2 grainUv = mat2(.83, .56, -.56, .83) * vMapUv * 2.37 + .31;
+  { float a = dot(sampledDiffuseColor.rgb, vec3(.3, .6, .1)), b = dot(texture2D(map, grainUv).rgb, vec3(.3, .6, .1)); grain = clamp((a * .5 + b * .5) / .305, .3, 2.4);
+    diffuseColor.rgb *= clamp(b / .305, .4, 1.9) * mix(.93, 1.07, smoothstep(.7, 1.5, grain)); }
+  #endif`;
+THREE.ShaderChunk.roughnessmap_fragment += '\n#ifdef GRAIN\nroughnessFactor *= mix(1., .56, smoothstep(.95, 1.7, grain));\n#endif';
+THREE.ShaderChunk.normal_fragment_maps = THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', `mapN.xy *= normalScale;
+  #ifdef GRAIN
+  { vec2 more = texture2D(normalMap, grainUv).xy * 2. - 1.; mapN.xy += (mat2(.83, -.56, .56, .83) * more) * normalScale * .8; }
+  #endif`);

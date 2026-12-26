@@ -15,8 +15,8 @@ Object.assign(THREE.ShaderChunk, {
   fog_pars_fragment: '#ifdef USE_FOG\nuniform vec3 fogColor; varying vec3 vFar;\n#endif',
   fog_fragment: `#ifdef USE_FOG
     float farAway = length(vFar); vec3 toward = vFar / max(farAway, .001);
-    float air = 1. - exp(-max(farAway - 40., 0.) * .00042 * exp(-max(vFar.y, 0.) * .006));
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(fogColor, ${vec(GLOW)}, pow(max(dot(toward, ${vec(SUN)}), 0.), 5.)), air);
+    float air = 1. - exp(-max(farAway - 25., 0.) * .00075 * exp(-max(vFar.y, 0.) * .006));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(fogColor, ${vec(GLOW)}, pow(max(dot(toward, ${vec(SUN)}), 0.), 4.)), air);
   #endif` });
 
 // One sun with two shadow maps: a sharp one around the player, and beyond its edge a wide one that is drawn only now and then.
@@ -41,7 +41,7 @@ Object.assign(THREE.ShaderChunk, {
     RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
     #ifdef LEAFY
     { float behind = max(0., .35 - .65 * dot(geometryNormal, directLight.direction)), against = pow(max(0., dot(-geometryViewDir, directLight.direction)), 4.); // sunlight comes through a leaf and leaves it yellower, most when you look toward the sun
-      reflectedLight.directDiffuse += directLight.color * material.diffuseColor * vec3(1.02, 1.05, .4) * RECIPROCAL_PI * behind * (.4 + 1.9 * against) * smoothstep(.1, .85, vColor.g); }
+      reflectedLight.directDiffuse += directLight.color * material.diffuseColor * vec3(1.02, 1.05, .4) * RECIPROCAL_PI * behind * (.4 + 1.1 * against) * smoothstep(.1, .85, vColor.g); }
     #endif
   #endif` + all.slice(to);
 }
@@ -103,7 +103,7 @@ export function sky(renderer, scene, photo, few) { softShadows(few);
         vec3 c = texture2D(map, vec2(atan(v.z, v.x) / 6.2831853 + ${turn.toFixed(6)}, clamp((lifted + ${PHOTO.below.toFixed(1)}) / ${(90 + PHOTO.below).toFixed(1)}, .002, .998))).rgb; // the picture was turned over when it was loaded
         c = c * c * ${(PHOTO.top * BRIGHT).toFixed(3)}; float cloud = smoothstep(.55, 1.05, c.r / max(c.b, .001)); // clouds are white in the photo, the sky is not
         c *= mix(vec3(1.02, 1.06, 1.14), mix(vec3(1.06, .97, .9), vec3(1.5, 1.1, .7), s * s), cloud); // the evening sun colours them, most on its own side
-        c = mix(mix(${vec(HAZE)}, ${vec(GLOW)}, pow(s, 5.)), c, smoothstep(-1., 7., up)); // the horizon melts into the haze
+        c = mix(mix(${vec(HAZE)}, ${vec(GLOW)}, pow(s, 4.)), c, smoothstep(-1., 9., up)); // the horizon melts into the haze
         c += disc * vec3(1., .8, .5) * (pow(s, 900.) * 1.2 + 26. * smoothstep(.99988, .99996, s));
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
@@ -115,7 +115,7 @@ export function sky(renderer, scene, photo, few) { softShadows(few);
   renderer.toneMapping = THREE.NoToneMapping; dome.material.uniforms.disc.value = 0; scene.environment = pm.fromScene(lit, .01, 1, 9000).texture; dome.material.uniforms.disc.value = 1; renderer.toneMapping = was;
   scene.add(dome); scene.fog = new THREE.Fog(HAZE);
 
-  const light = (size, span, far, normalBias) => { const l = new THREE.DirectionalLight(new THREE.Color(1, .82, .6), 10.5); l.castShadow = true; l.shadow.mapSize.set(size, size); Object.assign(l.shadow.camera, { left: -span, right: span, top: span * FLAT, bottom: -span * FLAT, near: 1, far }); l.shadow.bias = -.0004; l.shadow.normalBias = normalBias; scene.add(l, l.target);
+  const light = (size, span, far, normalBias) => { const l = new THREE.DirectionalLight(new THREE.Color(1, .85, .67), 8.8); l.castShadow = true; l.shadow.mapSize.set(size, size); Object.assign(l.shadow.camera, { left: -span, right: span, top: span * FLAT, bottom: -span * FLAT, near: 1, far }); l.shadow.bias = -.0004; l.shadow.normalBias = normalBias; scene.add(l, l.target);
     const map = l.shadow.map = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat, generateMipmaps: false }), depth = map.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedIntType); // as three makes it, but the colour that nobody looks at takes one byte, not four
     Object.assign(depth, { format: THREE.DepthFormat, compareFunction: few ? THREE.LessEqualCompare : null, minFilter: few ? THREE.LinearFilter : THREE.NearestFilter, magFilter: few ? THREE.LinearFilter : THREE.NearestFilter }); l.shadow.camera.updateProjectionMatrix(); renderer.setRenderTarget(map); renderer.clear(); renderer.setRenderTarget(null); return l; }; // cleared, since the street's mirror is drawn before the first shadows
   const size = few ? 1024 : 4096, near = light(size, SPAN, 420, .06), wide = few ? null : light(4096, WIDE, 2400, .5), last = new THREE.Vector3(1e9, 0, 0);

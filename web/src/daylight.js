@@ -12,8 +12,12 @@ const mod = (a, n) => ((a % n) + n) % n;
 function put4(k, x, z, r, g, b) { const i = ((z + (k >> 1) * N) * N * 2 + x + (k & 1) * N) * 4, d = light.image.data; d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255; }
 for (let k = 0; k < 4; k++) for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) put4(k, x, z, ...PLAIN[k]);
 
+const live = new Map(); // the tiles whose light lies in the pictures
 // picture: light.webp for bounds [x0, z0, x1, z1]; height(x, z): the ground there. Without a picture the place becomes open country again. Give the renderer once the game is running. Bit by bit: all at once would be a jerk.
 export function* daylight(picture, [x0, z0, x1, z1], height, renderer) {
+  // Both pictures wrap around, so a tile that goes can share its place with one that has just come from the other side: then it must not wipe that one's light.
+  const key = `${x0},${z0}`, meets = (a, b, c, d) => mod(c - a, N * CELL) < b - a || mod(a - c, N * CELL) < d - c;
+  if (picture) live.set(key, [x0, z0, x1, z1]); else { live.delete(key); for (const [a0, b0, a1, b1] of live.values()) if (meets(x0, x1, a0, a1) && meets(z0, z1, b0, b1)) return; }
   const w = Math.round((x1 - x0) / CELL), h = Math.round((z1 - z0) / CELL), cx = Math.round(x0 / CELL), cz = Math.round(z0 / CELL); let d;
   if (picture) { const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = w; c.height = h * 4; g.drawImage(picture, 0, 0, w, h * 4); d = g.getImageData(0, 0, w, h * 4).data; yield; }
   for (let k = 0; k < 4; k++, yield) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = ((k * h + j) * w + i) * 4, x = mod(cx + i, N), z = mod(cz + j, N); if (d) put4(k, x, z, d[q], d[q + 1], d[q + 2]); else put4(k, x, z, ...PLAIN[k]); }
@@ -37,15 +41,18 @@ THREE.ShaderChunk.lights_physical_pars_fragment += `
     float sky = mix(1., mix(dot(dayAt(c, vec2(0.)), w), 1., high), known), up = max(n.y, 0.); up *= up;
     float open = mix(min(1., sky * 1.7), sky, up), under = .5 - .5 * n.y;
     vec3 ground = PI * envMapIntensity * vec3(.392, .332, .238) * under; // what the sky picture has below its horizon
-    vec3 back = PI * vec3(1., .9, .76) * (dot(below * below, w) * mix(vec3(1.), dayAt(c, vec2(1.)), .7) * under + dot(walls * walls, w) * (1. - high) * vec3(1., .94, .84) * mix(.75, .6, up));
+    vec3 back = PI * 1.45 * vec3(1., .86, .68) * (dot(below * below, w) * mix(vec3(1.), dayAt(c, vec2(1.)), .7) * under + dot(walls * walls, w) * (1. - high) * vec3(1., .94, .84) * mix(.75, .6, up));
     irradiance = max(irradiance - ground, 0.) * open * vec3(1.12, 1.17, 1.27) + mix(ground, back, known); // the open sky is bluer than its clouds in the photograph
     shine *= mix(.3, 1., open);
   }
   #endif`;
-THREE.ShaderChunk.lights_physical_fragment += '\n#ifdef LEAFY\n material.specularColor *= .6; material.specularColorBlended = material.specularColor; material.specularF90 = .15; material.diffuseColor = mix(vec3(dot(material.diffuseColor, vec3(.3, .6, .1))), material.diffuseColor, .82) * vec3(.70, .84, 1.05);\n#endif'; // leaves shade each other, so a crown or hedge never shines white against the sun
+THREE.ShaderChunk.lights_physical_fragment += '\n#ifdef LEAFY\n material.specularColor *= .6; material.specularColorBlended = material.specularColor; material.specularF90 = .15; { vec3 c = material.diffuseColor; float green = smoothstep(.0, .3, (c.g - max(c.r * .9, c.b)) / max(c.g, .001)); material.diffuseColor = mix(vec3(dot(c, vec3(.3, .6, .1))), c, mix(.82, .56, green)) * mix(vec3(.70, .84, 1.05), vec3(.72, .74, .86), green); } // blossoms keep their colour\n#endif'; // leaves shade each other, so a crown or hedge never shines white against the sun
 THREE.ShaderChunk.lights_fragment_maps += `
   #if defined(USE_FOG) && defined(USE_ENVMAP) && defined(STANDARD) && defined(RE_IndirectDiffuse) && defined(RE_IndirectSpecular)
   daylight(cameraPosition + vFar, inverseTransformDirection(geometryNormal, viewMatrix), irradiance, radiance);
+  #if defined(LEAFY) && defined(USE_COLOR) && NUM_DIR_LIGHTS > 0
+  { float inside = clamp(1. - vColor.g, 0., 1.); irradiance *= mix(vec3(1.), vec3(1.05, 1.1, .85), inside); irradiance += PI * vec3(.30, .32, .20) * (.45 + .55 * (1. - smoothstep(-.3, .5, dot(geometryNormal, directionalLights[0].direction)))) * (1. - .5 * inside); } // sunlight that leaves hand on to each other: the side away from the sun glows a little, greener further in
+  #endif
   #if defined(AGES) && WEAR != 2
   { vec3 p = cameraPosition + vFar; float lift = max(0., p.y - texture2D(dayLie, (p.xz / ${STEP}. + .5) / ${M}.).r), dim = (1. - .38 * exp(-lift * 1.5)) * (1.07 - .33 * exp(-lift * .3)) * (vOld.x > .5 ? 1. - .5 * exp(-max(vOld.y, 0.) * 1.6) : 1.); irradiance *= dim; radiance *= dim; } // the last metre above the ground and below the eaves sees less of the sky, and a wall as a whole grows lighter upwards
   #endif
