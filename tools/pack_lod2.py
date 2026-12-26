@@ -19,7 +19,7 @@ out, tiles, have = [], [], set()
 for path in map(Path, sys.argv[2:]):
     if path.name.endswith(".json.gz"):
         old = json.load(gzip.open(path)); assert old["origin"] == [E0, N0]
-        out += old["buildings"]; tiles += old["tiles"]; have |= {b[0] for b in out}; continue
+        out += old["buildings"]; tiles += old["tiles"]; have |= {i for b in out for i in (b[0], b[4])}; continue
     before = len(out)
     def add(b, parent):
         text = lambda tag: (b.findtext(B + tag) or "").strip() or None
@@ -28,7 +28,7 @@ for path in map(Path, sys.argv[2:]):
         for part in b.findall(f"{B}consistsOfBuildingPart/{B}BuildingPart"): add(part, b.get(G + "id"))
     with gzip.open(path) if path.suffix == ".gz" else open(path, "rb") as f: root = ET.parse(f).getroot()
     for b in root.iter(B + "Building"):
-        if b.get(G + "id") not in have: add(b, 0); have.add(b.get(G + "id"))  # a house on the edge can be in two tiles
+        if b.get(G + "id") not in have: add(b, 0); have.add(b.get(G + "id"))  # a house on the edge can be in two tiles; one made of parts is in an older file only as their parent
     tiles.append(f"{path.name} {len(out) - before}")
 with gzip.open(sys.argv[1], "wt") as f:
     json.dump(dict(source="Geobasis NRW LoD2, dl-de/zero-2-0", origin=[E0, N0], unit="cm, x east, z south, height above sea level", tiles=tiles, buildings=out), f, separators=(",", ":"))
