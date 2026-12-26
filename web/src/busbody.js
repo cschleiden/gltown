@@ -9,7 +9,7 @@ export const LONG = 12.2, L = LONG / 2, LOW = .28, SILL = 1.18, LINTEL = 2.5, FR
 export const sideX = (y) => 1.278 - .0125 * y, HALF = sideX(.5); // the sides lean in a little
 export const WINDOWS = { 1: [[3, 4.22], [1.56, 2.9], [.12, 1.46], [-1.32, .02], [-2.76, -1.42], [-4.2, -2.86]], '-1': [[2.62, 3.92], [1.06, 2.52], [-.42, .96], [-3.36, -2], [-4.8, -3.46]] }, CAB = [4.36, 5.48, 1.08]; // on the left (1) and right (-1), from z to z; the driver's own window with its lower edge
 export const LOOKS = 2, W = 2048, H = 2048; const ROW = 400, TALL = 3.24 - LOW, PART = H / LOOKS, WHITE = [1115 / W, 1 - 825 / H];
-const BLACK = tone('#0c0e10', .16), RUBBER = tone('#121314', .85), GREY = tone('#74797b', .55), SILVER = tone('#b9bdbf', .3, .7), ROOF = tone('#17191b', .4), PAINT = tone('#ffffff', .28), ALLOY = tone('#a8adb0', .34, .75), SLASH = tone('#b8bcbf', .4, .2);
+const BLACK = tone('#0c0e10', .16), RUBBER = tone('#121314', .85), GREY = tone('#74797b', .55), SILVER = tone('#b9bdbf', .3, .7), ROOF = tone('#c9cbc8', .5), PAINT = tone('#ffffff', .28), ALLOY = tone('#a8adb0', .34, .75), SLASH = tone('#b8bcbf', .4, .2);
 
 const RIM = [[LOW, .46], [.42, .5], [.6, .5], [.82, .49], [1.04, .47], [1.4, .445], [1.8, .417], [2.2, .389], [2.6, .361], [2.84, .335], [2.95, .3], [3.05, .22], [3.12, .12], [3.16, 0]]; // height, and how far the front bulges there
 const COVE = [[sideX(2.62), 2.62], [1.243, 2.84], [1.22, 2.95], [1.15, 3.05], [1.03, 3.12], [.92, 3.16]], N = 20, GLASS = [3, 17, 4, 9]; // the roof's edge; the front's columns, and which of its cells are the windscreen

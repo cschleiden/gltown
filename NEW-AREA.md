@@ -44,7 +44,7 @@ The state's servers only answer from Germany. This needs a browser with a German
 - [ ] Add a place in the area to `PLACES` in `tests/traffic.mjs` and to `tests/all.sh`: nobody collides, no bus stays at its stop, no jam.
 - [ ] Roundabouts are found by their shape: do cars go round each one the right way?
 - [ ] Bridges, underpasses, level crossings: walk and drive over and under them.
-- [ ] A bus station: do the lines start at the bays that the timetable gives them? `from_bay` and `to_bay` in `bus_ways.py` lead them there over a service lane with the bay on its right.
+- [ ] A bus station: do the lines start at the bays that the timetable gives them? `from_bay` and `to_bay` in `bus_ways.py` lead them there over a service lane with the bay on its right. The bays come from the map's platform edges with a number (`bays()`); where a station has them, are they as many as the timetable names, and do buses stand along their kerbs? The kerbs, roofs and signs themselves are built by hand, as in `station.js`.
 - [ ] Call a bus (T) at two stops, ride along and get off: `tests/bus.mjs URL OUTDIR X,Z`.
 - [ ] Traffic lights, crossings, bus stops, signs: walk along the main streets.
 - [ ] Houses: large walls without windows, holes, odd roofs. Water, woods and gardens.

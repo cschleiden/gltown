@@ -17,7 +17,7 @@ import { Traffic } from './traffic.js';
 import { Birds } from './birds.js';
 import { Sound } from './sound.js';
 
-const LIGHT = .66; // how much light the film (film.js) gets on a sunny street
+const LIGHT = .8; // how much light the film (film.js) gets on a sunny street
 
 // The game: loads the city, draws it, and moves the player and the camera.
 const $ = (id) => document.getElementById(id), STEP = 1 / 120, clamp = THREE.MathUtils.clamp;
