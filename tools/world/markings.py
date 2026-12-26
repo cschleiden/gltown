@@ -97,24 +97,27 @@ def thirty(p, d):
     return union([g.buffer(.085, cap_style="flat") for g in (three, zero)])
 
 
-def markings(streets, points, bays, spaces, calm=lambda x, z: False):
-    """streets: (line, width, class, one way, link, name). points: (point, class, tags). bays: (shape, tags) of parking beside the street, spaces: (shape, tags) of single places. calm(x, z): does the map have a limit of 30 there?
+def markings(streets, points, bays, spaces, calm=lambda x, z: False, kerb=None):
+    """streets: (line, width, class, one way, link, name). points: (point, class, tags). bays: (shape, tags) of parking beside the street, spaces: (shape, tags) of single places. calm(x, z): does the map have a limit of 30 there? kerb(points, directions, far): how far the edge of the carriageway is (outline.py).
     Returns the painted shapes, the lines on which people cross, and the rules behind the paint for whoever puts up signs: a list of
     dict(kind, x, z, dx, dz, w, oneway, name): a point on the middle of the street, the way one drives there, and the width of the carriageway.
     Kinds: zebra, lights, plain (crossings), stop (a signal's stop line), yield, yield_ring (into a roundabout), priority (the arm that the others yield to), oneway (where one begins)."""
     all_ = strands(streets); tree = shapely.STRtree([s.line for s in all_]); paint, across, blank, crossings, stops = [], [], [], [], []; count = {}
     rules = []; rule = lambda kind, s, t, way: rules.append(dict(kind=kind, **dict(zip(("x", "z", "dx", "dz"), (round(float(v), 2) for v in (*s.at(t)[0], *(s.at(t)[1] * way))))), w=s.w, oneway=s.oneway, name=s.name))
+    def sides(s, c, d):
+        """How far the kerbs are on the left and on the right of who drives along d, at c; a junction or a pocket does not count."""
+        half = s.w / 2; return [half if not kerb or (k := float(kerb(np.array([c]), np.array([right(d) * e]), half + 3)[0])) > half + 2.9 else k for e in (-1, 1)]
     def add(kind, *shapes): paint.extend(shapes); count[kind] = count.get(kind, 0) + 1
     def street_at(p, reach):
         near = [(all_[i].line.distance(p), i) for i in tree.query(p.buffer(reach))]; near = [n for n in near if n[0] < reach]
         return all_[min(near)[1]] if near else None
     for p, cls, tags in points:
         if cls != "crossing" or not (s := street_at(p, 1.5)): continue
-        t = s.line.project(p); c, d = s.at(t); kind = crossing_kind(tags); half = s.w / 2 + .4; across.append(LineString([c - right(d) * (half + 2), c + right(d) * (half + 2)]))
+        t = s.line.project(p); c, d = s.at(t); kind = crossing_kind(tags); l, r = (k + .4 for k in sides(s, c, d)); across.append(LineString([c - right(d) * (l + 2), c + right(d) * (r + 2)]))
         crossings.append((s, t, kind)); rule(kind, s, t, 1)
         done = union([b for b in blank if b.distance(p) < 12])  # two lanes that run together share a crossing
-        if kind == "zebra": add("zebra crossings", *[quad(c, d, 4, .5, u, -2).difference(done) for u in np.arange(-half + .15, half, 1)]); blank.append(quad(c, d, 6, 2 * half, -half, -3))
-        elif kind == "lights": add("crossings with signals", *[quad(c, d, THIN, .5, u, v).difference(done) for v in (-2, 2 - THIN) for u in np.arange(-half, half, .75)]); blank.append(quad(c, d, 5, 2 * half, -half, -2.5))
+        if kind == "zebra": add("zebra crossings", *[quad(c, d, 4, .5, u, -2).difference(done) for u in np.arange(-l + .15, r, 1)]); blank.append(quad(c, d, 6, l + r, -l, -3))
+        elif kind == "lights": add("crossings with signals", *[quad(c, d, THIN, .5, u, v).difference(done) for v in (-2, 2 - THIN) for u in np.arange(-l, r, .75)]); blank.append(quad(c, d, 5, l + r, -l, -2.5))
     knots = junctions(all_); by = {}
     for k in knots:
         for a in k["arms"]: by.setdefault(id(a["s"]), []).append((a, k))
@@ -136,7 +139,7 @@ def markings(streets, points, bays, spaces, calm=lambda x, z: False):
             if not 0 < at < s.length or any(o is s and w == way and abs(u - at) < 12 for o, u, w in stops): continue
             stops.append((s, at, way))
     for s, at, way in stops:
-        c, d = s.at(at); d = d * way; rule("stop", s, at, way); add("stop lines", quad(c, d, WIDE, s.w if s.oneway else s.w / 2 - THIN, -s.w / 2 if s.oneway else THIN, -WIDE))
+        c, d = s.at(at); d = d * way; l, r = sides(s, c, d); rule("stop", s, at, way); add("stop lines", quad(c, d, WIDE, (l if s.oneway else -THIN) + r, -l if s.oneway else THIN, -WIDE))
         if not (s.oneway and s.lanes() == 2): continue
         turns = set()  # what the junction ahead offers
         for a, k in by.get(id(s), []):
@@ -164,7 +167,7 @@ def markings(streets, points, bays, spaces, calm=lambda x, z: False):
             for o, u, kind in crossings:
                 if o is s and kind != "plain" and abs(u - at) < 3: at = u - way * 2.6
             if not 0 < at < s.length: continue
-            c, d = s.at(at); d = d * way; u0, u1 = (-s.w / 2 if s.oneway else .1), s.w / 2; add("give-way lines", *[quad(c, d, WIDE, .5, u, -WIDE) for u in np.arange(u0, u1 - .3, .75)])
+            c, d = s.at(at); d = d * way; l, r = sides(s, c, d); u0, u1 = (-l if s.oneway else .1), r; add("give-way lines", *[quad(c, d, WIDE, .5, u, -WIDE) for u in np.arange(u0, u1 - .3, .75)])
             stops.append((s, at, way)); rule("yield_ring" if top == 9 else "yield", s, at, way); giving = True
             if top < 9 and s.rank == 1 and not s.oneway and s.length > 40 and calm(*s.at(at - way * 14)[0]):  # where a zone begins, for who turns into it
                 rules[-1]["calm"] = True; q, e = s.at(at - way * 11); e = -e * way; add("painted 30", thirty(q + right(e) * min(s.w / 4, 1.7), e))

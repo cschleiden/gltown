@@ -21,7 +21,11 @@ export function plants(anisotropy, scans) {
   leaves.onBeforeCompile = (s) => {
     s.uniforms.time = time; s.uniforms.sunward = { value: SUN_AT.clone().normalize() };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float time;').replace('#include <begin_vertex>', `#include <begin_vertex>
-      { vec3 at = instanceMatrix[3].xyz + position * 1.7; float gust = .6 + .4 * sin(time * .37 + instanceMatrix[3].x * .05); transformed += gust * (.012 * position.y * vec3(sin(time * .9 + instanceMatrix[3].x), 0., cos(time * .7 + instanceMatrix[3].z)) * .35 + .035 * vec3(sin(time * 2.3 + at.x + at.y), sin(time * 2.9 + at.z), cos(time * 2.1 + at.y + at.z))); }`);
+      #ifdef USE_INSTANCING
+      { vec3 at = instanceMatrix[3].xyz + position * 1.7; float gust = .6 + .4 * sin(time * .37 + instanceMatrix[3].x * .05); transformed += gust * (.012 * position.y * vec3(sin(time * .9 + instanceMatrix[3].x), 0., cos(time * .7 + instanceMatrix[3].z)) * .35 + .035 * vec3(sin(time * 2.3 + at.x + at.y), sin(time * 2.9 + at.z), cos(time * 2.1 + at.y + at.z))); }
+      #else // cut to shape as a part of a building's garden: hardly stirs
+      { vec3 at = position * 1.7; transformed += .012 * vec3(sin(time * 2.3 + at.x + at.y), sin(time * 2.9 + at.z), cos(time * 2.1 + at.y + at.z)); }
+      #endif`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 sunward;').replace(both, oneWay + leaning).replace('#include <map_fragment>', fuller('.28') + thin + '\n  { float l = dot(diffuseColor.rgb, vec3(.25, .65, .1)); diffuseColor.rgb *= clamp(pow(l / (vMapUv.y < .3333 && vMapUv.x < .5 ? .036 : .15), .55), .45, 1.4); }') // the scans are evenly lit: let leaves behind others be darker; needles (the first two squares of the lowest row) are dark to begin with
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  { float through = pow(max(0., dot(normalize(-vViewPosition), normalize((viewMatrix * vec4(sunward, 0.)).xyz))), 3.); totalEmissiveRadiance += diffuseColor.rgb * vec3(1.1, 1.15, .45) * (through * .12 + .02); }'); // the sun behind the leaves
   };

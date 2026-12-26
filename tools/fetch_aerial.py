@@ -1,9 +1,10 @@
 """Roof and ground colours from the NRW aerial photos.
-usage: fetch_aerial.py PACK.bin DATA [X0 X1 Z0 Z1]     PACK.bin comes from tools/fetch_aerial.js; the box is the area of the ground pictures
+usage: fetch_aerial.py PACK.bin[,PACK.bin...] DATA X0 X1 Z0 Z1     PACK.bin comes from tools/fetch_state.js and unpack_state.py; the box is the area of the ground pictures, laid into those that are there
 (metres from the origin in lod2.json.gz, x east, z south) and must lie inside the photos. Reads lod2.json.gz, canopy.tif and overture/segments.parquet from DATA.
 Writes DATA/aerial/roofs.json {survey id of a building or a part of it: [colour of its slopes, of its flat roofs]}, "#rrggbb" or 0
-       DATA/aerial/ground.webp  ground colour, 1 px per m, the box: no houses, cars, shade or tree crowns, the gaps filled in
-       DATA/aerial/green.png    255 where low plants grow, 0 where it is paved or bare, 128 where a roof or a tree hides the ground
+       DATA/aerial/soil.webp  ground colour, 1 px per m, the box: no houses, cars, shade or tree crowns, the gaps filled in
+       DATA/aerial/at.json      [x, z] of the north-west corner of both pictures; what no area covers yet is black in soil.webp and 128 in plants.png
+       DATA/aerial/plants.png    255 where low plants grow, 0 where it is paved or bare, 128 where a roof or a tree hides the ground
 Photos: Geobasis NRW, dl-de/zero-2-0."""
 import gzip, io, json, sys
 from collections import defaultdict
@@ -13,12 +14,14 @@ from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 import shapely
 
-PACK, DATA = Path(sys.argv[1]), Path(sys.argv[2])
+PACKS, DATA = map(Path, sys.argv[1].split(",")), Path(sys.argv[2]); X0, X1, Z0, Z1 = map(int, sys.argv[3:7])
 (DATA / 'aerial').mkdir(exist_ok=True)
 R = .2  # m per pixel of the photo
-raw = PACK.read_bytes(); end = raw.index(b"\n"); at = end + 1; tiles = {}
-for name, size in json.loads(raw[:end]):
-    layer, e, n = name[:-4].split("_"); tiles[layer, int(e), int(n)] = raw[at:at + size]; at += size
+tiles = {}
+for pack in PACKS:
+    raw = pack.read_bytes(); end = raw.index(b"\n"); at = end + 1
+    for name, size in json.loads(raw[:end]): layer, e, n = name[:-4].split("_"); tiles[layer, int(e), int(n)] = raw[at:at + size]; at += size
+tiles = {k: v for k, v in tiles.items() if X0 - 600 < k[1] - 368785 < X1 + 100 and Z0 - 600 < 5650566 - k[2] - 500 < Z1 + 100}  # only those that show the box or touch it
 W = min(k[1] for k in tiles); S = min(k[2] for k in tiles); E = max(k[1] for k in tiles) + 500; N = max(k[2] for k in tiles) + 500
 w, h = round((E - W) / R), round((N - S) / R)
 photo = Image.new("RGB", (w, h)); heat = Image.new("L", (w, h))
@@ -109,7 +112,7 @@ if (p := DATA / "aerial/roofs.json").exists(): roofs = json.loads(p.read_text())
 (DATA / "aerial/roofs.json").write_text(json.dumps(roofs, separators=(",", ":"))); print("roof colours", len(roofs))
 
 # The ground, metre by metre: the middle of what is not green for paving, of all for the rest, without roofs, tree crowns and shade.
-X0, X1, Z0, Z1 = map(int, sys.argv[3:7]) if len(sys.argv) > 6 else (-1500, 1500, -1050, 1250); K = round(1 / R); a, b = (round(v) for v in px(X0, Z0)); cut = np.s_[b:b + (Z1 - Z0) * K, a:a + (X1 - X0) * K]
+K = round(1 / R); a, b = (round(v) for v in px(X0, Z0)); cut = np.s_[b:b + (Z1 - Z0) * K, a:a + (X1 - X0) * K]
 import rasterio
 from rasterio.warp import reproject
 tall = np.zeros((Z1 - Z0, X1 - X0), np.float32)
@@ -129,6 +132,10 @@ for r in (0, 1.5, 4, 10, 30): # look further away only where there is nothing ne
     g = nd.gaussian_filter(trust, r) if r else trust; c = np.stack([nd.gaussian_filter(colour[..., k] * trust, r) if r else colour[..., k] * trust for k in range(3)], -1); part = left * np.clip(g * 4, 0, 1) if r else left * (trust > .9)
     out += part[..., None] * c / np.maximum(g, 1e-6)[..., None]; left = left - part
 out += left[..., None] * np.median(colour[trust > .9], 0)
-Image.fromarray((np.clip(to_srgb(out), 0, 1) * 255).round().astype(np.uint8)).save(DATA / "aerial/ground.webp", quality=90)
-green = np.where(gone | tree, 128, np.clip((plants - .02) / .16, 0, 1) * 255); Image.fromarray(np.round(green).astype(np.uint8)).save(DATA / "aerial/green.png")
+def lay(name, new, empty, **how):  # into the picture of the areas that are there, made larger where needed
+    ox, oz = json.loads(p.read_text()) if (p := DATA / "aerial/at.json").exists() else (X0, Z0); old = np.asarray(Image.open(p)) if (p := DATA / "aerial" / name).exists() else np.zeros((0, 0, *new.shape[2:]), np.uint8)
+    x, z = min(X0, ox), min(Z0, oz); whole = np.full((max(Z1, oz + old.shape[0]) - z, max(X1, ox + old.shape[1]) - x, *new.shape[2:]), empty, np.uint8)
+    whole[oz - z:oz - z + old.shape[0], ox - x:ox - x + old.shape[1]] = old; whole[Z0 - z:Z1 - z, X0 - x:X1 - x] = new; Image.fromarray(whole).save(DATA / "aerial" / name, **how); return x, z
+lay("soil.webp", (np.clip(to_srgb(out), 0, 1) * 255).round().astype(np.uint8), 0, quality=90)
+green = np.where(gone | tree, 128, np.clip((plants - .02) / .16, 0, 1) * 255); corner = lay("plants.png", np.round(green).astype(np.uint8), 128); (DATA / "aerial/at.json").write_text(json.dumps(corner))
 print("open ground %.0f%%, green %.0f%% of it" % (100 * (~(gone | tree)).mean(), 100 * (green[~(gone | tree)] > 127).mean()))

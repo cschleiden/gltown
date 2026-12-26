@@ -23,6 +23,7 @@ from .greens import cell_green
 from .ground import GREEN, houses, lots, squares, town, use, wet
 from . import plots, sites
 from .relief import near as survey
+from .outline import road, walk
 from .roads import clear_of, tracks, ways
 from .surfaces import SIDEWALK
 
@@ -57,14 +58,14 @@ class Land:
     def near(self, g, reach=0.): return len(self.tree.query(g, predicate="dwithin", distance=reach + 1e-6)) > 0
 
 # What belongs to everybody
-street = shapely.union_all([l.buffer(w / 2 + SIDEWALK) for l, w, kind, side in ways if side])
+street = shapely.union_all([road.buffer(SIDEWALK, quad_segs=3), walk])
 lane = shapely.union_all([l.buffer(w / 2 + .35) for l, w, kind, side in ways if not side])
 woods = shapely.union_all([r["g"] for r in layer("land") if r["class"] in ("forest", "wood", "scrub") and "Polygon" in r["g"].geom_type])
 rail = shapely.union_all([l.buffer(2.6) for l in tracks]); used = plots.ground(wide)  # used: what the land is used for
 common = shapely.union_all([g for u, g in used if u.startswith(("Straßenverkehr", "Weg", "Platz"))])  # streets, paths and squares as they are cut in the cadastre
 public = shapely.union_all([clear_of, street, lane, town, *wet, rail])
 brooks = [r["g"].buffer(.8) for r in layer("water") if r["class"] == "stream" and not r["is_intermittent"] and (r.get("level") or 0) >= 0]  # also those too short to be drawn
-kept_free = shapely.union_all([clear_of, sites.own, *wet, *brooks, rail, drives.buffer(.35), shapely.union_all([l.buffer(w / 2 + .35) for l, w, *_ in ways])])
+kept_free = shapely.union_all([clear_of, sites.own, *wet, *brooks, rail, drives.buffer(.35), road.buffer(.35), shapely.union_all([l.buffer(w / 2 + .35) for l, w, _, side in ways if not side])])
 open_ground = shapely.union_all([street.buffer(.9), common.buffer(.9)])  # a line next to this faces the public
 street, lane, public, kept_free, built, drive, open_ground = map(Land, (street, lane, public, kept_free, houses, drives, open_ground))
 
@@ -73,7 +74,7 @@ feet = parts_of_houses; tree = shapely.STRtree([f[0] for f in feet]); root = lis
 def first(i):
     while root[i] != i: i = root[i]
     return i
-a, b = tree.query([f[0] for f in feet], predicate="dwithin", distance=.3)
+a, b = tree.query(np.array([f[0] for f in feet], dtype=object), predicate="dwithin", distance=.3)
 for i, j in zip(a, b):
     if i < j and feet[i][1] == feet[j][1]: root[max(first(i), first(j))] = min(first(i), first(j))
 groups = {}
@@ -299,7 +300,7 @@ def raster(shapes, touched=False):
     l = [(g, 1) for g in shapes if g is not None and not g.is_empty]; return rasterize(l, size, transform=Affine(1 / FINE, 0, X0, 0, 1 / FINE, Z0), all_touched=touched, dtype=np.uint8).astype(bool) if l else np.zeros(size, bool)
 gz, gx = np.mgrid[0:size[0], 0:size[1]]; lush = cell_green(X0 + (gx + .5) / FINE, Z0 + (gz + .5) / FINE) >= 128
 cover = np.where(lush, 1, 0).astype(np.uint8); cover[raster([r["g"] for r in use if r["class"] in GREEN - {"garden", "pitch"}])] = 1; cover[raster([r["g"] for r in use if r["class"] in ("meadow", "orchard")])] = 2; cover[raster([woods])] = 3
-hard = raster([*street.parts, *lane.parts, town, drives, walked, *squares, *lots, sites.slabs, sites.asphalt, sites.sand, sites.beds, sites.basins.buffer(.3), *[g.buffer(.1) for g in wet], *[l.buffer(.45, cap_style="flat") for l, _ in beds], houses.buffer(.15)], True); cover[hard] = 0
+hard = raster([*street.parts, *lane.parts, town, drives, walked, *squares, *lots, sites.slabs, sites.asphalt, sites.sand, sites.setts, sites.beds, sites.basins.buffer(.3), *[g.buffer(.1) for g in wet], *[l.buffer(.45, cap_style="flat") for l, _ in beds], houses.buffer(.15)], True); cover[hard] = 0
 cover[ndimage.distance_transform_edt(~raster(street.parts)) + ndimage.distance_transform_edt(~raster([houses])) < PAVED * FINE] = 0  # the paved strip between sidewalk and house
 cover = np.where(hard, 0, ndimage.median_filter(cover, 3))  # no single specks
 packed = np.zeros((size[0], -(-size[1] // 4)), np.uint8)

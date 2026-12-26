@@ -5,11 +5,12 @@ import math
 import random
 import shapely
 import shapely.ops
-from .roads import clear_of, streets, ways
-from .surfaces import carriageway, union
+from . import outline
+from .roads import clear_of, streets
+from .surfaces import union
 
 GUTTER = .36  # metres along the kerb that stay as they are
-road = carriageway(ways).buffer(-GUTTER).difference(clear_of.buffer(.5)); shapely.prepare(road)
+road = outline.road.buffer(-GUTTER).difference(clear_of.buffer(.5)); shapely.prepare(road)
 mend, worn, seam, covers = [], [], [], []  # darker and lighter asphalt, tar, and (x, z, heading) of manholes
 count = {}
 

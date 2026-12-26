@@ -6,7 +6,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => M
 
 export class Lanes {
   constructor(world, router) {
-    this.world = world; this.walks = new WeakMap(); const { ways, out } = router, [x0, z0, x1, z1] = world.city.bounds, edge = (x, z) => Math.min(x - x0, x1 - x, z - z0, z1 - z) < 40;
+    this.world = world; this.walks = new WeakMap(); this.rims = new WeakMap(); const { ways, out } = router, [x0, z0, x1, z1] = world.city.bounds, edge = (x, z) => Math.min(x - x0, x1 - x, z - z0, z1 - z) < 40;
     this.ways = ways.filter((w) => w.kind <= 2 && w.who & 6 && w.a !== w.b);
     for (const w of this.ways) { const m = this.#middle(w), s = world.street(m[0], m[1], 5, (t) => !t.kind && (!w.name || t.name === w.name)) ?? world.street(m[0], m[1], 5, (t) => !t.kind); w.wide = s ? s.s.w : 0; w.deep = s?.s.level === 2; w.both = (w.who & 6) === 6; w.users = new Map(); w.slim = w.both && w.wide < 4.9; }
     const good = new Set(this.ways.filter((w) => w.wide >= 2.9)); this.out = out.map((l) => l?.filter(([w]) => good.has(w)) ?? []);
@@ -31,6 +31,12 @@ export class Lanes {
       const round = -4 * Math.PI * area / long ** 2; if (round < .72) continue; for (const [w, ahead] of list) { w.ring = true; w.who = ahead ? 2 : 4; w.both = w.slim = false; }
     }
   }
+  #kerbs(x, z) { // the pieces of kerb around a place, by squares of 12 m
+    const t = this.world.tileAt(x, z); if (!t?.edge) return []; let m = this.rims.get(t);
+    if (!m) { this.rims.set(t, m = new Map()); for (const { p } of t.edge) for (let i = 1; i < p.length; i++) { const [ax, az] = p[i - 1], [bx, bz] = p[i], seg = [ax, az, bx, bz];
+      for (let c = Math.floor((Math.min(ax, bx) - 6) / 12); c <= Math.floor((Math.max(ax, bx) + 6) / 12); c++) for (let r = Math.floor((Math.min(az, bz) - 6) / 12); r <= Math.floor((Math.max(az, bz) + 6) / 12); r++) { const k = c * 65536 + r, l = m.get(k); if (l) l.push(seg); else m.set(k, [seg]); } } }
+    return m.get(Math.floor(x / 12) * 65536 + Math.floor(z / 12)) ?? [];
+  }
   *#walksNear(x, z) { // where people cross, in squares of 50 m; they come with the squares of the city (world.js)
     const c = Math.floor(x / 50), r = Math.floor(z / 50);
     for (let i = c - 1; i <= c + 1; i++) for (let j = r - 1; j <= r + 1; j++) {
@@ -48,6 +54,8 @@ export class Lanes {
     const half = w.wide / 2, plain = w.yard && run.keep !== undefined ? run.keep : wide < .5 ? half - .62 : w.both ? Math.max(Math.min(half / 2, 2), Math.min(half - wide - .15, half / 2), 0) : w.wide > 6 ? half / 2 : 0; let free = true, slim = w.slim;
     for (const o of p) { // right of the way (dx, dz) is (-dz, dx)
       let right = half, left = -half; const side = (x, z) => [(x - o.x) * -o.dz + (z - o.z) * o.dx, (x - o.x) * o.dx + (z - o.z) * o.dz];
+      if (w.kind <= 1 && !w.yard && half > 2) for (const [ax, az, bx, bz] of this.#kerbs(o.x, o.z)) { // the kerbs as they were surveyed, where they are nearer than the width of the street says
+        const [r, f] = side(ax, az), [q, g] = side(bx, bz); if (f > 0 === g > 0) continue; const u = r + (q - r) * f / (f - g); if (u > 1) right = Math.min(right, u); else if (u < -1) left = Math.max(left, u); }
       this.world.cars.solids.near(o.x, o.z, half + 3, ([ring]) => { let lo = 1e9, hi = -1e9, from = 1e9, to = -1e9; for (const [x, z] of ring) { const [r, f] = side(x, z); lo = Math.min(lo, r); hi = Math.max(hi, r); from = Math.min(from, f); to = Math.max(to, f); } if (from > 2.2 || to < -2.2) return; if (lo + hi > 0) right = Math.min(right, lo - AIR); else left = Math.max(left, hi + AIR); });
       this.world.tileAt(o.x, o.z)?.trunks.near(o.x, o.z, half + 1, (t) => { const [r, f] = side(t.x, t.z); if (Math.abs(f) > 1.5 || Math.abs(r) > half - .2) return; if (r > 0) right = Math.min(right, r - t.r); else left = Math.max(left, r + t.r); });
       if (right - left < wide * 2 - .15) free = false; if (w.both && right - left < 4.3) slim = true; o.off = Math.max(Math.min(plain, right - wide), Math.min(0, left + wide)); if (o.off < left + wide) o.off = (left + right) / 2;

@@ -136,11 +136,20 @@ const enamel = () => { // sheets of painted steel, 1.28 by .85 metres, dark in t
   for (let j = 0; j < 3; j++) { map.fillStyle = 'rgba(36,12,12,.72)'; map.fillRect(0, j * 170.7, 512, 4); rel.fillStyle = grey(40); rel.fillRect(0, j * 170.7, 512, 5); } for (const x of [0, 256]) { map.fillStyle = 'rgba(36,12,12,.6)'; map.fillRect(x, 0, 3, 512); rel.fillStyle = grey(50); rel.fillRect(x, 0, 4, 512); } return { map, bumpMap: rel };
 };
 
+const boards = () => { // concrete cast between rough boards: 10 cm wide, each with its own tone and depth, pebbles washed free, dark runs below. The sheet is two metres wide
+  const map = sheet(512, 512, '#dcdcdc'), rel = sheet(512, 512, grey(128)); for (let j = 0; j < 20; j++) { const y = j * 25.6, t = between(211, 227), h = between(108, 150); map.fillStyle = grey(t); map.fillRect(0, y, 512, 26); rel.fillStyle = grey(h); rel.fillRect(0, y, 512, 26); }
+  clouds(map, ['110,104,94', '250,248,240', '140,130,116'], 40, 14, 110, .1); clouds(rel, ['70,70,70', '190,190,190'], 90, 4, 24, .3);
+  for (let j = 0; j < 20; j++) for (let x = 0; x < 512; x += 4) { const y = j * 25.6 + between(-1.4, 1.4), a = between(0, .5); map.fillStyle = `rgba(66,60,52,${a * .8})`; map.fillRect(x, y, 4, 1.6); rel.fillStyle = `rgba(20,20,20,${a})`; rel.fillRect(x, y, 4, 2); }
+  for (let i = 0; i < 5200; i++) { const x = rnd() * 512, y = rnd() * 512, r = between(.6, 2.1), t = rnd(); map.fillStyle = t < .45 ? `rgba(62,56,48,${between(.25, .7)})` : t < .75 ? `rgba(255,252,242,${between(.2, .6)})` : `rgba(168,132,96,${between(.2, .5)})`; map.fillRect(x, y, r, r); rel.fillStyle = t < .45 ? 'rgba(30,30,30,.6)' : 'rgba(225,225,225,.5)'; rel.fillRect(x, y, r, r); }
+  return { map, bumpMap: rel };
+};
+
 export function townhall(anisotropy, scans) {
   const { scan, make, std, tint } = maker(anisotropy, scans, 9), cut = { ...tint, alphaTest: .45, side: THREE.DoubleSide };
   return {
     rubble: std(scan('rubble', 1, 1.25), { ...tint, side: THREE.DoubleSide }), // three metres of it
     roughcast: std(make(roughcast(), [2.5, 2.5]), { ...tint, bumpScale: 2.6, side: THREE.DoubleSide }), // for uv at one unit in four metres
+    boards: std(make(boards()), { ...tint, bumpScale: 2, roughness: .95, side: THREE.DoubleSide }),
     ashlar: std(make(ashlar(), [1.67, 1.67]), { ...tint, bumpScale: 2.2, side: THREE.DoubleSide }),
     blooms: std(make(blooms()), { ...cut, roughness: .8 }),
     panes: std(make(panes()), { ...tint, roughness: .07, defines: { STANDARD: '' } }),
