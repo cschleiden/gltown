@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 const [url, out, ...streets] = process.argv.slice(2), [part, parts] = (process.env.PART ?? '0/1').split('/').map(Number); // PART=0/3 looks at the first third of the spots, to run three side by side
 const b = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const p = await b.newPage({ viewport: { width: 480, height: 300 } }); p.on('pageerror', (e) => console.log('pageerror', e.stack));
-await p.addInitScript(() => { window.__still = true; }); await p.goto(url); await p.waitForFunction(() => window.game, null, { timeout: 25000 });
+await p.addInitScript(() => { window.__still = true; }); await p.goto(url); await p.waitForFunction(() => window.game, null, { timeout: 90000 });
 const found = await p.evaluate(async ([streets, part, parts]) => {
   const { world, camera: k, renderer: r, scene } = game, spots = [];
   world.group.traverse((o) => { if (o.isInstancedMesh) o.visible = false; });

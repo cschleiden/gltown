@@ -25,7 +25,7 @@ export function soil(world, bank) { // the painted ground; bank: also how it goe
   material.customProgramCacheKey = () => `soil${bank ? 1 : 0}${blur}`; return material;
 }
 
-export function ground(world, anisotropy, cut) { // cut: the triangles that surfaces.py has cut around the carriageways
+export function* ground(world, anisotropy, cut) { // one square at a time; cut: the triangles that surfaces.py has cut around the carriageways
   ['grass', 'water', 'town', 'parking', 'square', 'path', 'lane', 'walk', 'zone', 'band_', 'kerb', 'setts_', 'guide', 'mended', 'line'].forEach((n, i) => Object.assign(world.mats[n], { polygonOffset: true, polygonOffsetFactor: -.25 * i - .5, polygonOffsetUnits: -4 * i - 6 })); world.mats.street.polygonOffset = false; Object.assign(world.mats.town, { polygonOffsetFactor: -.2, polygonOffsetUnits: -3 }); // which one shows where two lie together; the paving of yards reaches below the railway's ballast and must not shine through it
   const map = press(Object.assign(new THREE.Texture(world.image), { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, needsUpdate: true }), { own: true }); if (map.isExternalTexture) { world.image.close(); world.image = {}; } // the picture itself is not needed again
   const wide = world.x1 - world.x0 + 2 * world.rim, blur = (1.5 / wide).toFixed(6), at2 = world.onPicture = (x, z) => [(x - world.x0 + world.rim) / wide, (z - world.z0 + world.rim) / wide]; // the picture shows a little more than the tile
@@ -40,7 +40,7 @@ export function ground(world, anisotropy, cut) { // cut: the triangles that surf
       if (i < I + w && j < J + d) { const k = (j - J) * (w + 1) + i - I; const t = ((j - 1) * (cols - 3) + i - 1) * 2; if (!open.has(t)) index.push(k, k + w + 1, k + 1); if (!open.has(t + 1)) index.push(k + 1, k + w + 1, k + w + 2); }
     }
     const m = mesh(pos, nor, null, material, index);
-    m.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); m.receiveShadow = true; world.group.add(m);
+    m.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); m.receiveShadow = true; world.group.add(m); yield;
   }
 }
 
@@ -63,7 +63,8 @@ export function* pieces({ n, d }) { // small polygons: corners, then triangles a
 
 export const slope = (world, x, z) => { const a = (world.lie(x - 1, z) - world.lie(x + 1, z)) / 2, b = (world.lie(x, z - 1) - world.lie(x, z + 1)) / 2, l = Math.hypot(a, 1, b); return [a / l, 1 / l, b / l]; };
 
-export function areas(world, data) { // world: a tile, or a bridge or tunnel that lies on another height (levels.js)
+export function areas(world, data) { for (const _ of areasBy(world, data)); } // all at once
+export function* areasBy(world, data) { // a little at a time; world: a tile, or a bridge or tunnel that lies on another height (levels.js)
   const edge = kerbLine(data.edge), near = edgeFinder(edge), floor = new Map(); // floor: the triangles of what lies lower, by square of 5 m
   world.dip = (x, z) => {
     for (const [a, b, c, la, lb, lc] of floor.get(Math.floor(x / 5) * 4096 + Math.floor(z / 5)) ?? []) {
@@ -84,10 +85,11 @@ export function areas(world, data) { // world: a tile, or a bridge or tunnel tha
         const q = [t[c], t[c + 1], t[c + 2]], item = [...q.map((e) => p[e]), ...q.map((e) => up[e])], X = q.map((e) => p[e][0] / 5), Z = q.map((e) => p[e][1] / 5);
         for (let a = Math.floor(Math.min(...X)); a <= Math.floor(Math.max(...X)); a++) for (let b = Math.floor(Math.min(...Z)); b <= Math.floor(Math.max(...Z)); b++) { const s = a * 4096 + b, l = floor.get(s); if (l) l.push(item); else floor.set(s, [item]); }
       }
+      yield;
     }
-    for (const o of blocks.values()) add(world, o, name === 'earth' || name === 'grass' ? world.soil : world.mats[look], 0, SHADE[name]);
+    for (const o of blocks.values()) { add(world, o, name === 'earth' || name === 'grass' ? world.soil : world.mats[look], 0, SHADE[name]); yield; }
   }
-  kerbs(world, edge, data.flank);
+  yield* kerbs(world, edge, data.flank);
 }
 
 function add(world, o, material, far, shade) {
@@ -110,7 +112,7 @@ function edgeFinder(edge) { // how far a point beside a dropped kerb is from the
   };
 }
 
-function kerbs(world, edge, flank) { // along the carriageway: a row of setts, the face of the kerb, and its top
+function* kerbs(world, edge, flank) { // along the carriageway: a row of setts, the face of the kerb, and its top
   const stones = new Map(), rows = new Map(), blank = () => ({ p: [], n: [], u: [], i: [] }), of = (m, x, z) => { const k = Math.floor(x / 160) * 4096 + Math.floor(z / 160); return m.get(k) ?? m.set(k, blank()).get(k); };
   const put = (o, x, y, z, n, u, v) => { o.p.push(x, y, z); o.n.push(...n); o.u.push(u, v); };
   for (const { p, low } of edge) {
@@ -127,12 +129,13 @@ function kerbs(world, edge, flank) { // along the carriageway: a row of setts, t
       run += side[i][2]; row(i + 1 === c ? c : i + 1, 1, low[i], o, g); last = { o, low: low[i] };
       const A = o.p.length / 3 - 8, G = g.p.length / 3 - 4; for (const k of [A, A + 2]) o.i.push(k, k + 4, k + 1, k + 4, k + 5, k + 1); g.i.push(G, G + 2, G + 1, G + 2, G + 3, G + 1);
     }
+    yield;
   }
   let x = 0, z = 0; for (let i = 0; i < flank.length; i += 4) { // the cheeks of a dropped kerb
     const ax = (x += flank[i]) / 100, az = (z += flank[i + 1]) / 100, bx = (x += flank[i + 2]) / 100, bz = (z += flank[i + 3]) / 100, l = Math.hypot(bx - ax, bz - az); if (!l) continue;
     const o = of(stones, ax, az), n = [(bz - az) / l, 0, (ax - bx) / l], k = o.p.length / 3; for (const [X, Z, u] of [[ax, az, .02], [bx, bz, .02 + l / 4]]) { put(o, X, world.lie(X, Z) - .02, Z, n, u, 0); put(o, X, world.lie(X, Z) + TOP, Z, n, u, .5); } o.i.push(k, k + 2, k + 1, k + 2, k + 3, k + 1);
   }
-  for (const o of stones.values()) add(world, o, world.mats.kerb, 170); for (const o of rows.values()) add(world, o, world.mats.gutter, 110);
+  for (const o of stones.values()) { add(world, o, world.mats.kerb, 170); yield; } for (const o of rows.values()) { add(world, o, world.mats.gutter, 110); yield; }
 }
 
 export function rails(world, lines) { // the tracks beside the S-Bahn's own: sidings and the freight line, each as x, z, x, z ... They follow the ground, and lie in the carriageway where a street crosses

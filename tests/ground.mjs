@@ -3,7 +3,7 @@
 import { chromium } from 'playwright';
 const b = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const p = await b.newPage(); p.on('pageerror', (e) => console.log('pageerror', e.stack)); await p.addInitScript(() => { window.__still = true; });
-await p.goto(process.argv[2]); await p.waitForFunction(() => window.game, null, { timeout: 25000 });
+await p.goto(process.argv[2]); await p.waitForFunction(() => window.game, null, { timeout: 90000 });
 console.log(JSON.stringify(await p.evaluate(async () => {
   const { world } = game, out = {};
   for (const [x, z] of [[0, 0], [-2140, -900], [-2900, 300]]) { await game.go(x, z, 200); // the centre, Paffrath and Hand

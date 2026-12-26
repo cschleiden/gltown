@@ -17,7 +17,7 @@ import { footprints } from './lawn.js';
 import { shops } from './shops.js';
 import { rails as railway } from './rails.js';
 import { joints } from './levels.js';
-import { ground, rails, areas } from './streets.js';
+import { ground, rails, areasBy } from './streets.js';
 import { lieOn, unstep } from './pieces.js';
 
 const CELL = 24, key = (cx, cz) => cx * 4096 + cz;
@@ -50,15 +50,16 @@ export class Tile {
     this.plots = []; this.group = new THREE.Group(); this.mats = city.mats; this.streets = city.streets; this.walls = new Hash(); this.solids = new Hash(); this.trunks = new Hash(); this.decks = new Hash();
     this.t = unstep(data.terrain); this.open = joints(data.joints);
     const own = city.city.tiles[name], put = (o) => this.group.add(o);
-    this.steps = [ // each takes some milliseconds, so that walking on is smooth while a tile is built
-      () => ground(this, city.anisotropy, data.areas.cut), () => areas(this, data.areas), () => put(water(this, data.water)), () => rails(this, own.rails.map((q) => q.map((v) => v / 10))), () => city.levels.add(this, data.levels), () => put(buildings(this, data.buildings, this.mats)),
-      ...Array.from({ length: Math.ceil(data.houses.length / 120) }, (_, k) => () => put(houses(this, data.houses, this.mats, { ...photographed(data.facades), ...LOOKS }, data.roofs, k * 120, k * 120 + 120))),
-      () => put(shops(this, data.shops, this.mats)), () => { put(landmarks(this, this.mats)); put(garages(this, data.garages)); }, () => put(railway(this, data.rail, city.trains)), () => { put(pools(this, data.sites.pools)); for (const s of data.sites.sites) put(SITES[s.look](this, s)); }, () => { const f = furniture(this, data.props, this.mats, data.furniture, city.small); put(f); this.look = f.userData.look; this.signals = f.userData.signals; this.stops = f.userData.stops; city.cars.add(this, data.props.cars); },
+    this.steps = [ // each takes a few milliseconds or gives way every now and then, so that walking on is smooth while a tile is built
+      () => ground(this, city.anisotropy, data.areas.cut), () => areasBy(this, data.areas), function* () { put(yield* water(this, data.water)); }.bind(this), () => rails(this, own.rails.map((q) => q.map((v) => v / 10))), () => city.levels.add(this, data.levels), () => put(buildings(this, data.buildings, this.mats)),
+      ...Array.from({ length: Math.ceil(data.houses.length / 120) }, (_, k) => function* () { put(yield* houses(this, data.houses, this.mats, { ...photographed(data.facades), ...LOOKS }, data.roofs, k * 120, k * 120 + 120)); }.bind(this)),
+      function* () { put(yield* shops(this, data.shops, this.mats)); }.bind(this), () => { put(landmarks(this, this.mats)); put(garages(this, data.garages)); }, () => put(railway(this, data.rail, city.trains)), () => { put(pools(this, data.sites.pools)); for (const s of data.sites.sites) put(SITES[s.look](this, s)); }, () => { const f = furniture(this, data.props, this.mats, data.furniture, city.small); put(f); this.look = f.userData.look; this.signals = f.userData.signals; this.stops = f.userData.stops; city.cars.add(this, data.props.cars); },
       ...gardens(this, data.gardens, this.mats, city.greenery),
-      () => { this.footprints = footprints(this); gather(this.group); this.fading = []; this.group.traverse((o) => { if (o.userData.far < 9000) this.fading.push(o); }); },
+      function* () { this.footprints = yield* footprints(this); yield* gather(this.group); this.fading = []; this.group.traverse((o) => { if (o.userData.far < 9000) this.fading.push(o); }); }.bind(this),
     ];
   }
-  step() { this.steps.shift()?.(); return !this.steps.length; } // true when it is done
+  #now = null; get busy() { return !!this.#now; } // in the middle of a step
+  step() { this.#now ??= this.steps.shift()?.(); if (!this.#now?.next || this.#now.next().done) this.#now = null; return !this.#now && !this.steps.length; } // a step may hand back a generator, which is then taken a bit at a time; true when all is done
 
   wall(a, b, top) { this.walls.add(a[0], a[1], b[0], b[1], { ax: a[0], az: a[1], bx: b[0], bz: b[1], top }); }
   block(a, b, foot, stop, top) { this.walls.add(a[0], a[1], b[0], b[1], { ax: a[0], az: a[1], bx: b[0], bz: b[1], top, foot, stop }); } // stops only what is between these two heights, and blocks the view up to `top`

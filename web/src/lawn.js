@@ -114,7 +114,7 @@ export function meadow(world, small) {
   } };
 }
 
-export function footprints(tile) { // the floors of houses and all else that nothing grows in; only the plan shows them
-  const p = [], index = []; for (const rings of tile.plots) { const [ring, ...holes] = rings.map((r) => r.map(([x, z]) => new THREE.Vector2(x, z))), k = p.length / 3; for (const v of [ring, ...holes].flat()) p.push(v.x, tile.lie(v.x, v.y) + .6, v.y); for (const t of THREE.ShapeUtils.triangulateShape(ring, holes)) index.push(...t.map((i) => k + i)); }
+export function* footprints(tile) { // the floors of houses and all else that nothing grows in; only the plan shows them
+  const p = [], index = []; for (const rings of tile.plots) { const [ring, ...holes] = rings.map((r) => r.map(([x, z]) => new THREE.Vector2(x, z))), k = p.length / 3; for (const v of [ring, ...holes].flat()) p.push(v.x, tile.lie(v.x, v.y) + .6, v.y); for (const t of THREE.ShapeUtils.triangulateShape(ring, holes)) index.push(...t.map((i) => k + i)); yield; }
   tile.plots.length = 0; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(index); const m = new THREE.Mesh(g); m.frustumCulled = false; return m;
 }

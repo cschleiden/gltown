@@ -6,7 +6,7 @@ const p = await b.newPage({ viewport: { width: 900, height: 540 } });
 p.on('console', (m) => m.type() === 'error' && !/ERR_/.test(m.text()) && console.log(m.text().slice(0, 700)));
 p.on('pageerror', (e) => console.log('pageerror', e.stack));
 await p.route(/googleapis/, (r) => r.abort()); await p.addInitScript(() => { window.__still = true; });
-await p.goto(url); await p.waitForFunction(() => window.game, null, { timeout: 25000 });
+await p.goto(url); await p.waitForFunction(() => window.game, null, { timeout: 90000 });
 await p.evaluate(() => Promise.all(game.world.group.children.map((o) => o.userData.ready))); // the cars come a moment later
 for (const [n, c] of Object.entries(JSON.parse(views))) {
   await p.evaluate(async (c) => {

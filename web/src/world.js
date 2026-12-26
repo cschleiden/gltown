@@ -99,7 +99,7 @@ export class World {
     const end = performance.now() + ms;
     while (this.#steps.length && performance.now() < end) { const s = this.#steps[0]; if (s.next().done) { this.#steps.shift(); this.#far.delete(s.key); } } // small steps, so they go first
     while (this.#work.length && performance.now() < end) {
-      const [d, t] = this.#work.map((t) => [this.#distance(t.key, this.#at.x, this.#at.z), t]).reduce((a, b) => (b[0] < a[0] ? b : a)); // the nearest first
+      const [d, t] = this.#work.map((t) => [this.#distance(t.key, this.#at.x, this.#at.z), t]).reduce((a, b) => (!a[1].busy && (b[1].busy || b[0] < a[0]) ? b : a)); // the nearest first, but no step is left half done
       if (d > this.REACH + 150) { this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); t.dispose(); continue; } // you have moved on
       if (!t.step()) continue;
       this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); this.tiles.set(t.key, t); this.group.add(t.group); release(t.group);
