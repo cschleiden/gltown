@@ -9,7 +9,7 @@ const WHITE = '#f1efe8';
 
 // One stretch of building: a kit with its own frame, into which walls, windows and flowers are set.
 export function builder(world, origin, front, height, cut) { const base = kit(world, origin, front, height); return tools(base, base.add, cut); }
-const AGED = new Set(['rubble', 'roughcast', 'render', 'tiles', 'slates', 'ashlar', 'brickwall', 'enamel', 'ceramic']); // surfaces that know how the weather treated them (materials/weather.js)
+const AGED = new Set(['rubble', 'roughcast', 'render', 'tiles', 'slates', 'ashlar', 'brickwall', 'enamel', 'ceramic', 'steelwork', 'cladding']); // surfaces that know how the weather treated them (materials/weather.js)
 export function tools(base, put, cut = new Set()) { // cut: colours of 'render' that are cut stone
   const wear = base.wear ??= { age: .75, under: 99 }, add = (mat, g, hex, scale = 4) => { if (mat === 'render' && cut.has(hex)) mat = 'ashlar'; // under: the height of the ledge above, from which rain runs down
     g = g.index ? g.toNonIndexed() : g; if (AGED.has(mat)) { const p = g.attributes.position, l = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { l[i * 2] = 1 + wear.age; l[i * 2 + 1] = wear.under < 99 ? Math.max(0, wear.under - p.getY(i)) : 99; } g.setAttribute('old', new THREE.BufferAttribute(l, 2)); } put(mat, g, hex, scale);

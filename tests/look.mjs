@@ -1,5 +1,5 @@
 // Saves pictures of a building seen from its own frame, to hold beside photographs. usage: CHROME=... node look.mjs URL OUTDIR '{"at":[x,z],"front":[nx,nz],"base":metres above sea level}' '{"name":[x,y,z, tx,ty,tz, fov]}'
-// CLEAN=1 leaves out everything drawn over the picture.
+// CLOCK=540 starts at that second of the train's ten minutes (it stands at the end of the line from 498 to 600). CLEAN=1 leaves out everything drawn over the picture.
 // x to the right along the front, y up from base, z out of the front (as in landmarks.js); fov: height of the picture in degrees, as the lens of the photograph had it.
 import { chromium } from 'playwright';
 const [url, out, frame, views] = process.argv.slice(2), { at, front, base } = JSON.parse(frame);
@@ -8,6 +8,7 @@ const p = await b.newPage({ viewport: { width: 1200, height: 800 } });
 p.on('console', (m) => m.type() === 'error' && !/ERR_/.test(m.text()) && console.log(m.text().slice(0, 900)));
 p.on('pageerror', (e) => console.log('pageerror', e.stack));
 await p.route(/googleapis/, (r) => r.abort()); await p.addInitScript(() => { window.__still = true; });
+if (process.env.CLOCK) await p.addInitScript((s) => { const now = Date.now, d = s * 1000 - now() % 6e5; Date.now = () => now() + d; }, +process.env.CLOCK);
 await p.goto(url); await p.waitForFunction(() => window.game, null, { timeout: 40000 });
 await p.evaluate(() => Promise.all(game.world.group.children.map((o) => o.userData.ready)));
 if (process.env.CLEAN) await p.evaluate(() => { for (let e = game.renderer.domElement; e !== document.body; e = e.parentElement) for (const o of e.parentElement.children) if (o !== e && !/SCRIPT|STYLE/.test(o.tagName)) o.style.setProperty('display', 'none', 'important'); });
