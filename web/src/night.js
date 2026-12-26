@@ -12,7 +12,7 @@ export const TIMES = {
 };
 export const ORDER = Object.keys(TIMES);
 
-const NEAR = 16, BEAMS = 4, WARM = 'vec3(1., .66, .36)', REACH = 19;
+const NEAR = 10, BEAMS = 4, WARM = 'vec3(1., .66, .36)', REACH = 19;
 export const mood = new Float32Array([0, 0, 1, 0]), air = new Float32Array(TIMES.day.glow); // mood: lamps, share of lit windows, bounce, 1 when it is night
 const lampAt = new Float32Array(NEAR * 4), lampNear = new Float32Array([0, 0, 0, 0]), beamAt = new Float32Array(BEAMS * 4), beamTo = new Float32Array(BEAMS * 4); // numbers in Float32Arrays are shared by all materials, others three.js would copy
 for (const s of Object.values(THREE.ShaderLib)) if (s.uniforms?.fogColor) Object.assign(s.uniforms, { fogGlow: { value: air }, mood: { value: mood } });
@@ -33,14 +33,14 @@ THREE.ShaderChunk.lights_physical_pars_fragment += `
   vec3 lampLight(vec3 p, vec3 n, vec3 toEye, float soft, float sharp, float far, inout vec3 shine) {
     vec3 sum = vec3(0.); float away = length(p - cameraPosition), close = 1. - smoothstep(lampNear.x * .75, lampNear.x, away);
     if (close > 0.) for (int i = 0; i < ${NEAR}; i++) {
-      vec3 d = lampAt[i].xyz - p; float l2 = dot(d, d), w = lampAt[i].w; if (w == 0. || l2 > ${(REACH * REACH).toFixed(1)}) continue;
+      vec3 d = lampAt[i].xyz - p; float l2 = dot(d, d), w = lampAt[i].w; if (w == 0.) break; if (l2 > ${(REACH * REACH).toFixed(1)}) continue;
       vec3 to = d * inversesqrt(l2); float fade = 1. - l2 / ${(REACH * REACH).toFixed(1)}, down = w > 0. ? smoothstep(.02, .42, to.y) : .55 + .45 * smoothstep(-.4, .5, to.y), e = abs(w) * fade * fade / (l2 + 15.) * down;
       sum += e * mix(max(dot(n, to), 0.), .5 + .3 * dot(n, to), soft);
       if (sharp > 1.) shine += e * pow(max(dot(n, normalize(to + toEye)), 0.), sharp) * sharp * .0022;
     }
     sum = mix(vec3(far * mix(.35, 1., max(n.y, 0.))), sum, close); vec3 white = vec3(0.);
     for (int i = 0; i < ${BEAMS}; i++) { // headlights: wide to the sides, cut off above
-      vec3 d = p - beamAt[i].xyz; float ahead = dot(d, beamTo[i].xyz); if (beamAt[i].w == 0. || ahead < .15 || ahead > 60.) continue;
+      vec3 d = p - beamAt[i].xyz; float ahead = dot(d, beamTo[i].xyz); if (beamAt[i].w == 0.) break; if (ahead < .15 || ahead > 60.) continue;
       vec3 side = d - beamTo[i].xyz * ahead; float up = side.y / ahead, wide = length(side.xz) / ahead, l2 = dot(d, d);
       float e = beamAt[i].w * exp(-wide * wide * 3.5) * (1. - smoothstep(-.02, .03, up)) * smoothstep(-.75, -.05, up) / (l2 * .1 + 30.) * (1. - ahead / 60.);
       white += e * (.45 + .55 * max(dot(n, normalize(-d)), 0.)); }
@@ -70,7 +70,7 @@ export const LAMPS = `
       #else
       float soft_ = 0.;
       #endif
-      vec3 e_ = lampLight(at_, n_, normalize(-vFar), soft_, 2. / max(material.roughness * material.roughness, .006), far_.x, shine_) + far_.y * vec3(1., .74, .46) * mix(.7, 1., max(n_.y, 0.)) * (1. - max(-n_.y, 0.));
+      vec3 e_ = lampLight(at_, n_, normalize(-vFar), soft_, material.roughness < .6 ? 2. / max(material.roughness * material.roughness, .006) * smoothstep(.6, .5, material.roughness) : 0., far_.x, shine_) + far_.y * vec3(1., .74, .46) * mix(.7, 1., max(n_.y, 0.)) * (1. - max(-n_.y, 0.));
       reflectedLight.directDiffuse += e_ * mood.x * BRDF_Lambert(material.diffuseColor); reflectedLight.directSpecular += shine_ * mood.x;
     }
     #endif`;
@@ -82,6 +82,7 @@ export function lampsOf(items) { return items.flatMap(([n, x, y, z, a]) => (KIND
 export function shine(key, lamps) { if (lamps) tiles.set(key, lamps); else tiles.delete(key); all = [...tiles.values()].flat(); points?.fill(all); }
 
 // The light of a tile's lamps and shops on its ground, a point every `cell` metres, for daylight.js: two layers, each a byte per point
+export const GLOWS = 1; // the layer of the points of light: the camera sees it, the pictures for windows and paint (reflections.js) do not
 export const FARMOST = 9, SPILL = 2.2; // how much light 255 stands for
 export function cast(x0, z0, w, h, cell, lamps, shops, lie) {
   const a = new Float32Array(w * h), b = new Float32Array(w * h), each = (x, z, r, f) => { for (let j = Math.max(0, Math.floor((z - r - z0) / cell)); j < Math.min(h, (z + r - z0) / cell); j++) for (let i = Math.max(0, Math.floor((x - r - x0) / cell)); i < Math.min(w, (x + r - x0) / cell); i++) f(j * w + i, x0 + (i + .5) * cell - x, z0 + (j + .5) * cell - z); };
@@ -92,24 +93,24 @@ export function cast(x0, z0, w, h, cell, lamps, shops, lie) {
 
 // Every lamp in sight as a point of light with a halo, down to the last one at the end of the street; and the lights of moving cars.
 class Glows {
-  constructor(most) {
+  constructor(most) { // lamps and cars each have their own: a part of one would be sent in place of the whole, and old lights would stay
     const g = this.g = new THREE.BufferGeometry(); this.most = most; for (const [k, n] of [['position', 3], ['hue', 3], ['wide', 1]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(most * n), n).setUsage(THREE.DynamicDrawUsage)); g.setDrawRange(0, 0);
-    this.high = { value: 500 }; this.much = { value: 1 }; this.fixed = 0; this.o = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { high: this.high, much: this.much },
+    this.high = { value: 500 }; this.much = { value: 1 }; this.o = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { high: this.high, much: this.much },
       vertexShader: 'attribute vec3 hue; attribute float wide; uniform float high; varying vec3 c; varying float small; void main() { vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; float s = wide * projectionMatrix[1][1] * high / -p.z; gl_PointSize = clamp(s, 4., 220.); small = clamp(s / 4., 0., 1.); c = hue * exp(-.0009 * -p.z) * smoothstep(.0, .02, small) * mix(.45, 1., small) * smoothstep(1., 4., -p.z); gl_Position.z -= .0004 * gl_Position.w / max(1., -p.z * .05); }',
       fragmentShader: 'uniform float much; varying vec3 c; varying float small; void main() { float r = length(gl_PointCoord - .5) * 2., k = max(0., 1. - r); k *= k; float halo = k * k * .22, core = exp(-r * r * 90.); gl_FragColor = vec4(c * much * mix(exp(-r * r * 5.), halo + core * 1.5, small), 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
     this.o.frustumCulled = false; this.o.renderOrder = 5; this.o.visible = false;
   }
   put(i, x, y, z, r, g, b, wide) { const { position: p, hue: h, wide: w } = this.g.attributes; p.setXYZ(i, x, y, z); h.setXYZ(i, r, g, b); w.setX(i, wide); }
-  fill(l) { this.fixed = Math.min(l.length, this.most - 300); for (let i = 0; i < this.fixed; i++) { const { x, y, z, e } = l[i]; this.put(i, x, y - .06, z, 4.4, 2.75, 1.35, e < 0 ? 1.5 : 2.4); } this.sent(true); }
-  sent(whole) { for (const a of Object.values(this.g.attributes)) { a.clearUpdateRanges(); if (!whole) a.addUpdateRange(this.fixed * a.itemSize, 300 * a.itemSize); a.needsUpdate = true; } }
+  fill(l) { const n = Math.min(l.length, this.most); for (let i = 0; i < n; i++) { const { x, y, z, e } = l[i]; this.put(i, x, y - .06, z, 4.4, 2.75, 1.35, e < 0 ? 1.5 : 2.4); } this.sent(n); }
+  sent(n) { this.g.setDrawRange(0, n); for (const a of Object.values(this.g.attributes)) a.needsUpdate = true; }
 }
 
 export class Night {
   constructor(renderer, scene, heaven, picture, small) {
-    Object.assign(this, { renderer, scene, heaven, picture, small, now: 'day', next: null, dim: 0, X: 1e9, Z: 1e9 }); points = this.glows = new Glows(small ? 1500 : 4000); points.fill(all); scene.add(points.o); this.veil = document.getElementById('veil');
+    Object.assign(this, { renderer, scene, heaven, picture, small, now: 'day', next: null, dim: 0, X: 1e9, Z: 1e9 }); points = this.glows = new Glows(small ? 1500 : 4000); points.fill(all); this.moving = new Glows(300); this.moving.high = points.high; this.moving.o.material.uniforms.high = points.high; for (const g of [points, this.moving]) { g.o.layers.set(GLOWS); scene.add(g.o); } this.veil = document.getElementById('veil');
   }
   set(name) { // all at once; the player sees it behind a short blink (turn)
-    const t = TIMES[name]; if (!t) return; this.now = name; mood.set([t.lamps, t.lit, t.bounce, name === 'night' ? 1 : 0]); air.set(t.glow); this.heaven.dress(t); this.picture?.mood(t); this.scene.environmentIntensity = t.env; points.o.visible = t.lamps > 0; this.X = 1e9; this.fresh = true;
+    const t = TIMES[name]; if (!t) return; this.now = name; mood.set([t.lamps, t.lit, t.bounce, name === 'night' ? 1 : 0]); air.set(t.glow); this.heaven.dress(t); this.picture?.mood(t); this.scene.environmentIntensity = t.env; points.o.visible = this.moving.o.visible = t.lamps > 0; this.X = 1e9; this.fresh = true;
   }
   turn(name = ORDER[(ORDER.indexOf(this.next ?? this.now) + 1) % ORDER.length]) { this.next = name; return TIMES[name].name; }
   step(dt, eye, high, cars, own) { // eye: the camera; high: pixels of the picture from top to bottom; cars: [x, y, z, heading, long, brakes] of those that drive; own: the player's
@@ -119,10 +120,10 @@ export class Night {
       this.X = eye.x; this.Z = eye.z; this.count = all.length; const most = this.small ? 8 : NEAR, l = all.map((o) => [Math.hypot(o.x - eye.x, o.z - eye.z), o]).filter(([d]) => d < 110).sort((a, b) => a[0] - b[0]), edge = l[most]?.[0] ?? 110; lampAt.fill(0);
       l.slice(0, most).forEach(([, o], i) => lampAt.set([o.x, o.y, o.z, o.e], i * 4)); lampNear[0] = Math.max(8, Math.min(80, edge - REACH * .75)); // a surface nearer than this has all its lamps in the list
     }
-    const near = cars.map((c) => [Math.hypot(c.x - eye.x, c.z - eye.z), c]).filter(([d]) => d < 420).sort((a, b) => a[0] - b[0]); if (own) near.unshift([0, own]); beamAt.fill(0); let n = points.fixed;
+    const near = cars.map((c) => [Math.hypot(c.x - eye.x, c.z - eye.z), c]).filter(([d]) => d < 420).sort((a, b) => a[0] - b[0]); if (own) near.unshift([0, own]); beamAt.fill(0); let n = 0; const { moving } = this;
     near.slice(0, this.small ? 2 : BEAMS).forEach(([d, c], i) => { const s = Math.sin(c.heading), k = Math.cos(c.heading); beamAt.set([c.x + s * c.long * .48, c.y + .68, c.z + k * c.long * .48, 950 * (1 - THREE.MathUtils.smoothstep(d, 60, 90))], i * 4); beamTo.set([s, -.015, k, 0], i * 4); });
-    for (const [, c] of near.slice(0, 70)) { const s = Math.sin(c.heading), k = Math.cos(c.heading), to = ((eye.x - c.x) * s + (eye.z - c.z) * k) / (Math.hypot(eye.x - c.x, eye.z - c.z) || 1), front = to > 0, much = Math.min(1, Math.abs(to) * 1.6), wide = c.wide ?? .66; if (much < .15) continue;
-      for (const q of c.bike ? [0] : [-1, 1]) { const e = (front ? .5 : -.5) * c.long, x = c.x + s * e + k * q * wide, z = c.z + k * e - s * q * wide; if (front) points.put(n++, x, c.y + .66, z, 4 * much, 3.8 * much, 3.3 * much, .9 + 1.4 * to ** 6); else { const b = (c.brake ? 3.4 : 1.1) * much; points.put(n++, x, c.y + .92, z, b, .05 * b, .03 * b, c.brake ? 1.1 : .7); } } }
-    points.g.setDrawRange(0, n); points.sent(false);
+    for (const [, c] of near.slice(0, 70)) { const s = Math.sin(c.heading), k = Math.cos(c.heading), to = ((eye.x - c.x) * s + (eye.z - c.z) * k) / (Math.hypot(eye.x - c.x, eye.z - c.z) || 1), front = to > 0, much = Math.min(1, Math.abs(to) * 1.6), { lamps } = c, at_ = lamps ? front ? lamps.head : lamps.tail : [.66, front ? .66 : .92, (front ? .5 : -.5) * c.long]; if (much < .15) continue;
+      for (const q of c.bike ? [0] : [-1, 1]) { const [wide, y, e] = at_, x = c.x + s * e + k * q * wide, z = c.z + k * e - s * q * wide; if (front) moving.put(n++, x, c.y + y, z, 4 * much, 3.8 * much, 3.3 * much, .9 + 1.4 * to ** 6); else { const b = (c.brake ? 3.4 : 1.1) * much; moving.put(n++, x, c.y + y, z, b, .05 * b, .03 * b, c.brake ? .85 : .6); } } }
+    moving.sent(n);
   }
 }

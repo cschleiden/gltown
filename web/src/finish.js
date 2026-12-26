@@ -88,7 +88,7 @@ export function finish(renderer, scene, camera, signs) { let share = 1, drawn = 
       vec3 c = texture2D(picture, vUv).rgb, n = texture2D(picture, vUv + vec2(dot_.x, 0.)).rgb, s = texture2D(picture, vUv - vec2(dot_.x, 0.)).rgb, o = texture2D(picture, vUv + vec2(0., dot_.y)).rgb, w = texture2D(picture, vUv - vec2(0., dot_.y)).rgb;
       c = clamp(c + (c - (n + s + o + w) / 4.) * .75, min(c, min(min(n, s), min(o, w))), max(c, max(max(n, s), max(o, w)))); // gives back the edge that blending takes
       vec4 g = vec4(0.); for (int i = 0; i < 8; i++) g += texture2D(glow, vUv + vec2(cos(float(i) * 2.4), sin(float(i) * 2.4)) * sqrt(float(i) / 8.) * 36. * dot_); // how bright it is around here
-      c += texture2D(glow, vUv).rgb * bloom; { vec3 b = vec3(0.); for (int i = 0; i < 4; i++) b += texture2D(beams, vUv + (vec2(i & 1, i >> 1) - .5) * 5. * dot_).rgb; c += b * .25 * .42 * used * (.3 + .7 * smoothstep(4., 90., texture2D(picture, vUv).a)); }
+      c += texture2D(glow, vUv).rgb * bloom; { vec3 b = vec3(0.); for (int i = 0; i < 4; i++) b += texture2D(beams, vUv + (vec2(i & 1, i >> 1) - .5) * 5. * dot_).rgb; c += b * .25 * .42 * used * step(.5, used) * (.3 + .7 * smoothstep(4., 90., texture2D(picture, vUv).a)); }
       vec2 e = vUv - .5; c *= 1. - dot(e, e) * .32;
       #ifdef TONE_MAPPING
       c = CustomToneMapping(c * exp2(texture2D(eye, vec2(.5)).r + clamp((${EYE.rests.toFixed(2)} - g.a / 8.) * .3, -.62, .3) * used)); // as the eye does: a wall in the sun is held back a little, a street in the shade lifted a little
@@ -113,7 +113,7 @@ export function finish(renderer, scene, camera, signs) { let share = 1, drawn = 
       before.was.value = past[count % 2].texture; before.seen.value = fresh ? 0 : 1; renderer.setRenderTarget(target); renderer.render(scene, camera); before.seen.value = 0; const shadows = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; const { calls, triangles } = renderer.info.render;
       pass(shading, shade); pass(mix, mixed);
       for (const i of [0, 1]) { from.value = i ? glow[0].texture : target.texture; first.value = 1 - i; step.value.set(i ? 0 : 1.6 / glow[0].width, i ? 1.6 / glow[0].height : 0); pass(blur, glow[i]); }
-      aim.copy(sunDir).transformDirection(camera.matrixWorldInverse); const front = -aim.z; if (front > .05) { sunAt.value.set(-aim.x / aim.z * real.elements[0] * .5 + .5, -aim.y / aim.z * real.elements[5] * .5 + .5, THREE.MathUtils.smoothstep(front, .15, .6)); } else sunAt.value.set(.5, .5, 0); pass(rays, beams);
+      aim.copy(sunDir).transformDirection(camera.matrixWorldInverse); const front = -aim.z; if (front > .05) { sunAt.value.set(-aim.x / aim.z * real.elements[0] * .5 + .5, -aim.y / aim.z * real.elements[5] * .5 + .5, THREE.MathUtils.smoothstep(front, .15, .6)); } else sunAt.value.set(.5, .5, 0); if (seen.used.value > .5) pass(rays, beams); // no rays after sunset
       const t = performance.now(), dt = Math.min((t - looked) / 1000, .5); looked = t; seen.last_.value = eyes[count % 2].texture; seen.much.value = fresh ? 1 : 1 - Math.exp(-dt / 1.1); pass(adapt, eyes[1 - count % 2]); last.uniforms.eye.value = eyes[1 - count % 2].texture;
       then.was.value = past[count % 2].texture; then.toWorld.value.copy(camera.matrixWorld); then.keep.value = fresh ? 0 : .9; pass(blend, past[1 - count % 2]);
       last.uniforms.picture.value = past[1 - count % 2].texture; pass(last, null);
