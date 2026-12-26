@@ -82,7 +82,7 @@ export function gardens(world, data, mats, greenery) {
   const runs = [], colour = new THREE.Color(), other = new THREE.Color();
 
   function hedge(pts, look, high) {
-    const kind = GREENS[Math.floor(look / 100)], half = kind.wide / 2 * .92, o = patch(kind.conifer ? 'conifer' : 'hedge', ...pts[0]), t = .88 + look % 100 / 100 * .22; colour.copy(toneOf(kind.tone)).multiplyScalar(t * .95); let run = look % 7;
+    const kind = GREENS[Math.floor(look / 100)], half = kind.wide / 2 * .92, o = patch(kind.conifer ? 'conifer' : 'hedge', ...pts[0]), t = .88 + look % 100 / 100 * .22; colour.copy(toneOf(kind.tone)).multiplyScalar(t * (kind.conifer ? 2 : .95)); let run = look % 7;
     const row = []; pts.forEach((a, i) => { const b = pts[i + 1]; if (!b) { row.push([...a, 1]); return; } const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / 2.6)); for (let k = 0; k < n; k++) row.push([lerp(a[0], b[0], k / n), lerp(a[1], b[1], k / n), k ? 0 : 1]); });
     const base = o.p.length / 3, last = row.length - 1;
     row.forEach(([x, z], i) => {
@@ -133,7 +133,7 @@ export function gardens(world, data, mats, greenery) {
   const lengthOf = (l) => l.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - l[i][0], p[1] - l[i][1]), 0), edge = ([what, look, cm, d]) => opened(steps(d)).forEach((pts, k, all) => {
     const l = lengthOf(pts); if (all.length > 1 && l < 1.6) return; // no stumps beside a gate
     const low = what === HEDGE && (all.length > 1 || l < 4.5 && world.doorsteps?.some(([x, z]) => pts.some((p) => Math.hypot(p[0] - x, p[1] - z) < 6)));
-    const high = low ? Math.min(cm / 100, 1.05) : cm / 100; // a hedge that a way leads through, or a short one by a front door, is one to look over
+    const high = low ? Math.min(cm / 100, 1.05) : what === HEDGE && l < 4 ? Math.min(cm / 100, 1.2) : cm / 100; // a hedge that a way leads through, or a short one by a front door, is one to look over
     if (what === HEDGE) hedge(pts, look, high); else if (what === WALL) wall(pts, look, high); else fence(pts, what, look, high);
     for (let i = 0; i + 1 < pts.length; i++) {
       const [a, b] = [pts[i], pts[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < .05) continue;
@@ -190,11 +190,11 @@ export function greenery(mats, small) {
         const dx = (bx - ax) / n, dz = (bz - az) / n, l = Math.hypot(dx, dz), g0 = y(ax + dx * k, az + dz * k), g1 = y(ax + dx * (k + 1), az + dz * (k + 1)), kind = Math.floor(look / 100), w = hedge ? GREENS[kind].wide : 1, h = high * (hedge ? 1 + .045 * wave(x, z) : 1);
         const rows = hedge ? Math.max(1, Math.round(h / 1.15)) : 1; for (let row = 0; row < rows; row++) { const low = h * row / rows, tall = h / rows; // a high hedge is several rows of twigs, or they would be drawn out into stripes
         if (end >= 0) { const [X, Z, g] = end ? [bx, bz, g1] : [ax, az, g0], e = w * .74; m.set(-dx / l * .16, 0, dz / l * e, X, 0, tall, 0, g + low, -dz / l * .16, 0, -dx / l * e, Z, 0, 0, 0, 1); } else m.set(dz / l * w, 0, dx, x, 0, tall, g1 - g0, (g0 + g1) / 2 + low + (hedge ? 0 : .03), -dx / l * w, 0, dz, z, 0, 0, 0, 1);
-        if (hedge) put((d < REACH.full ? full : less)[kind], c.copy(toneOf(GREENS[kind].tone)).multiplyScalar(.82 + look % 100 / 100 * .28)); else put(panels[what], toneOf(what === BARS ? STEEL[look % 100 % 4] : WOOD[look % 100 % 8])); }
+        if (hedge) put((d < REACH.full ? full : less)[kind], c.copy(toneOf(GREENS[kind].tone)).multiplyScalar((.82 + look % 100 / 100 * .28) * (GREENS[kind].conifer ? 1.6 : 1))); else put(panels[what], toneOf(what === BARS ? STEEL[look % 100 % 4] : WOOD[look % 100 % 8])); }
       }
       if (reach < REACH.lump) for (const i of shrubs) {
         const x = q[i] / 10, z = q[i + 1] / 10, size = q[i + 2] / 10, k = SHRUBS[q[i + 3]], tone = q[i + 4], d = Math.hypot(x - p.x, z - p.z), v = .85 + tone / 100 * .25; if (d > REACH.lump) continue;
-        spin(x, y(x, z) - .04, z, tone, size, size * k.tall); c.setRGB(v * .74, v * .86, v); const bare = d > REACH.shrub ? 1 : lerp(.55, 1, clamp(d / REACH.shrub * 2 - 1, 0, 1)); put(lumps[k.conifer ? 1 : 0], dim.copy(c).multiplyScalar(bare)); if (d < REACH.shrub) { put(leafy[q[i + 3]], c); if (k.bloom) put(blooms[q[i + 3]], toneOf(k.colours[tone % k.colours.length])); }
+        spin(x, y(x, z) - .04, z, tone, size, size * k.tall); c.setRGB(v * .74, v * .86, v); const bare = d > REACH.shrub ? 1 : lerp(.55, 1, clamp(d / REACH.shrub * 2 - 1, 0, 1)); put(lumps[k.conifer ? 1 : 0], dim.copy(c).multiplyScalar(bare * (k.conifer ? 2 : 1))); if (d < REACH.shrub) { put(leafy[q[i + 3]], c); if (k.bloom) put(blooms[q[i + 3]], toneOf(k.colours[tone % k.colours.length])); }
       }
       if (reach < REACH.plant) for (const f of grown) { if (Math.hypot(f.x - p.x, f.z - p.z) > REACH.plant) continue; f.y ??= y(f.x, f.z); spin(f.x, f.y + .04, f.z, f.turn, f.size * .8, f.size); put(plants[BEDS[f.kind][0] - 4], f.tone); }
     }

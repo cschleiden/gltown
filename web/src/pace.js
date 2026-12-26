@@ -2,8 +2,9 @@
 // 60 frames a second count for more than the last bit of sharpness: the picture gets fewer pixels while the car moves, and all of them back once it stands.
 const EVEN = 1 / 60, LATE = EVEN * 1.2;
 
-export function pace(most, least) {
-  const p = { ratio: most, usual: 0, late: 0, driving: false }, times = [], floor = least * .68; // usual: seconds a frame takes; late: share of the last frames that missed the even rate
+// most, least: how sharp the picture may be on foot, in pixels a point of the screen; floor: the least while driving.
+export function pace(most, least, floor = least * .68) {
+  const p = { ratio: most, usual: 0, late: 0, driving: false }, times = []; // usual: seconds a frame takes; late: share of the last frames that missed the even rate
   let walk = most, drive = 0, moved = 99, settle = 0, calm = 0, pause = 12, raised = false; // walk, drive: how sharp for each; moved: seconds since the car last moved
   let wait = 0, rest = 15, age = 0, tried = -99, strong = false;
   const usual = () => { p.usual = times.sort((a, b) => a - b)[times.length >> 1]; p.late = times.filter((t) => t > LATE).length / times.length; times.length = 0; };
