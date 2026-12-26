@@ -1,4 +1,6 @@
 // What lies over the picture: the speedometer, the keys that fade once you have seen them, and the numbers for those who want them (I).
+import { chosen } from './settings.js';
+
 const SHOWN = 10, KEY = 'gltown-info'; // seconds that the keys stay, once for walking, driving and riding each
 const NS = 'http://www.w3.org/2000/svg', FROM = 135, SPAN = 270; // the dial opens downward
 
@@ -30,6 +32,6 @@ export class Hud {
   help(v = this.$('help').hidden) { this.$('help').hidden = !v; }
   glance() { const { classList: l } = this.$('corner'); l.add('glance'); clearTimeout(this.late); this.late = setTimeout(() => l.remove('glance'), 2000); } // the sound button, when it was switched with the key
   step(dt, mode, open) { // mode: foot, car or train
-    if (open) return; if (mode !== this.#mode) { this.#mode = mode; this.#left[mode] ??= SHOWN; } const left = this.#left[mode] = Math.max(0, this.#left[mode] - dt); this.$('keys').classList.toggle('done', !left);
+    if (open) return; if (mode !== this.#mode) { this.#mode = mode; this.#left[mode] ??= SHOWN; } const left = this.#left[mode] = Math.max(0, this.#left[mode] - dt); this.$('keys').classList.toggle('done', !left || !chosen.keys);
   }
 }

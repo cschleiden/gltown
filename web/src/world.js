@@ -20,6 +20,8 @@ import { spent } from './press.js';
 import { half, release } from './thrift.js';
 import { mesh, SEA } from './pieces.js';
 export { SEA };
+import { NEAR } from './windows.js';
+import { fine } from './settings.js';
 
 async function load(url, onBytes = () => {}) {
   const r = await fetch(url);
@@ -43,13 +45,13 @@ export async function loadCity(progress) {
 
 export class World {
   #fetching = new Map(); #work = []; #steps = []; #far = new Map(); #at = { x: 0, z: 0 }; #bytes;
-  constructor({ city, sheet, scans, bytes }, { small, anisotropy, renderer }) {
+  constructor({ city, sheet, scans, bytes }, { small, anisotropy, renderer, view }) {
     this.group = new THREE.Group(); this.city = city; this.sheet = sheet; this.small = small; this.anisotropy = anisotropy; this.renderer = renderer; this.running = false; // whether pictures are being drawn all the time
     this.drawn = false; this.#bytes = bytes; this.open = Promise.resolve();
     this.mats = paint(anisotropy, scans); this.shared = new Set(Object.values(this.mats)); this.places = city.places; [this.x0, this.z0, this.x1, this.z1] = city.bounds;
     this.tiles = new Map(); this.streets = new Hash(); this.trunks = new Hash(); this.across = new Hash(); this.names = new Map(); this.roads = []; this.levels = new Levels();
     this.REACH = small ? 300 : 360; // tiles nearer than this are built, and dropped again a little further away. Beyond it the blocks of the squares look nearly the same, and roam() looks ahead while you drive
-    this.FAR = small ? 1300 : 2000; this.squares = new Map(); for (const k of Object.keys(city.tiles)) { const s = this.squareOf(k); (this.squares.get(s) ?? this.squares.set(s, { tiles: [], there: false }).get(s)).tiles.push(k); }
+    this.FAR = view; /* metres, from the settings */ this.squares = new Map(); for (const k of Object.keys(city.tiles)) { const s = this.squareOf(k); (this.squares.get(s) ?? this.squares.set(s, { tiles: [], there: false }).get(s)).tiles.push(k); }
     for (const t of Object.values(city.tiles)) for (const r of t.roads) {
       this.roads.push(r); const [q, w, kind, name, , level] = r;
       for (let i = 0; i + 3 < q.length; i += 2) { const s = { ax: q[i] / 10, az: q[i + 1] / 10, bx: q[i + 2] / 10, bz: q[i + 3] / 10, w, kind, name, level }; this.streets.add(s.ax, s.az, s.bx, s.bz, s); if (name) (this.names.get(name) ?? this.names.set(name, []).get(name)).push(s); }
@@ -119,7 +121,7 @@ export class World {
   #changed() { this.version = (this.version ?? 0) + 1; this.fading = [...this.tiles.values()].flatMap((t) => t.fading); this.thinAt = null; }
 
   // Small things far away are not drawn. A group with userData.look(p), or a tile with look(p), picks for itself what to draw from here.
-  thin(p) { const now = Date.now() / 1000; for (const o of this.group.children) o.userData.look?.(p); for (const t of this.tiles.values()) { t.look?.(p); t.signals?.step(now); } for (const o of this.fading ?? []) o.visible = o.boundingSphere.center.distanceTo(p) - o.boundingSphere.radius < o.userData.far; }
+  thin(p) { const now = Date.now() / 1000; for (const o of this.group.children) o.userData.look?.(p); for (const t of this.tiles.values()) { t.look?.(p); t.signals?.step(now); } for (const o of this.fading ?? []) o.visible = o.boundingSphere.center.distanceTo(p) - o.boundingSphere.radius < (o.userData.panes ? NEAR.value + 1 : o.userData.far * fine.k); }
 
   // Where things stand: the ground, or the carriageway, which lies lower (streets.js sets dip). Without its tile, a place only has a rough height.
   // y: how high up something is, to tell whether it is on a bridge or below it; Infinity for the topmost. Without y it is the ground, or the platform of a station.

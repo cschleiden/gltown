@@ -3,11 +3,12 @@ import { Paper, PALE, NIGHT } from './paper.js';
 import { KINDS, badge, symbol } from './symbols.js';
 import { Router } from './route.js';
 import { fetchPacked } from './world.js';
+import { t as say, number } from './texts.js';
 
 const FONT = 'Barlow, "DIN Alternate", sans-serif', INK = '#272320', RED = '#c8322b', WAY = '#2166e0', MOST = 8, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const fold = (s) => s.toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/([aou])e/g, '$1').replace(/str\.|strasse/g, 'str').replace(/[^a-z0-9]+/g, ' ').trim(); // Hauptstr. is Hauptstraße, Loewe is Löwe
-const far = (m) => (m < 995 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1)} km`), WINDS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
-const lasts = (s) => (s < 45 ? 'less than a minute' : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min`), MAIN = ['landmark', 'church', 'pool', 'train'];
+const far = (m) => (m < 995 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${number(m / 1000)} km`), WINDS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+const lasts = (s) => (s < 45 ? say('less than a minute') : s < 3600 ? say('{0} min', Math.round(s / 60)) : say('{0} h {1} min', Math.floor(s / 3600), Math.round(s % 3600 / 60))), MAIN = ['landmark', 'church', 'pool', 'train'];
 const short = (s) => (s.length > 34 ? `${s.slice(0, 32).trimEnd()}…` : s);
 
 export class CityMap {
@@ -28,7 +29,7 @@ export class CityMap {
   }
 
   // The outlines come after the city has appeared; where that failed, opening the map tries again.
-  load() { return this.loading ??= fetchPacked('./data/map.json').then((d) => { this.paper = new Paper(d, this.world.city, this.world.small, (k) => fetchPacked(`./data/map/${k}.json`), () => { this.#stale = true; }); this.router = new Router(d.ways); this.#prepare(d); this.#stale = true; this.$('wait').hidden = true; }).catch((e) => { this.loading = null; this.$('wait').textContent = 'The map could not be loaded. Close it and open it again to retry.'; console.error(e); }); }
+  load() { return this.loading ??= fetchPacked('./data/map.json').then((d) => { this.paper = new Paper(d, this.world.city, this.world.small, (k) => fetchPacked(`./data/map/${k}.json`), () => { this.#stale = true; }); this.router = new Router(d.ways); this.#prepare(d); this.#stale = true; this.$('wait').hidden = true; }).catch((e) => { this.loading = null; this.$('wait').textContent = say('The map could not be loaded. Close it and open it again to retry.'); console.error(e); }); }
   #prepare(d) {
     this.spots = d.spots.map(([kind, x, z, name]) => ({ kind, x, z, name })); this.districts = d.districts.map(([large, x, z, name]) => ({ kind: 'district', large, x, z, name })); const order = Object.keys(KINDS); this.spots.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
     this.index = [...this.streets.map((name) => ({ kind: 'street', name })), ...this.districts, ...this.spots].map((p) => ({ p, key: fold(p.name) }));
@@ -88,13 +89,13 @@ export class CityMap {
   #choose(p) {
     this.$('where').value = ''; this.$('empty').hidden = true;
     const hit = this.#hit(p); if (hit) { this.aim(hit); this.pick(hit); return; } if (!this.paper) return;
-    const { x, z } = this.from(...p), s = this.world.street(x, z, 60, (q) => q.name), ours = this.paper.built(x, z); const at = { kind: s?.on ? 'street' : 'point', x, z, name: !ours ? 'Not built yet' : s ? (s.on ? s.s.name : `Near ${s.s.name}`) : 'This spot', closed: !ours }; this.aim(at); this.pick(at);
+    const { x, z } = this.from(...p), s = this.world.street(x, z, 60, (q) => q.name), ours = this.paper.built(x, z); const at = { kind: s?.on ? 'street' : 'point', x, z, name: !ours ? say('Not built yet') : s ? (s.on ? s.s.name : say('Near {0}', s.s.name)) : say('This spot'), closed: !ours }; this.aim(at); this.pick(at);
   }
   pick(p) { // shows its card
     const { $ } = this; this.picked = p; this.#stale = true; $('card').hidden = !p; if (!p) return;
-    const dx = p.x - this.me.x, dz = p.z - this.me.z, d = Math.hypot(dx, dz), wind = WINDS[Math.round(Math.atan2(dx, -dz) / Math.PI * 4 + 8) % 8], out = this.#closed(p), kind = { street: 'Street', district: 'District', point: '' }[p.kind] ?? KINDS[p.kind][1], r = p === this.goal && this.route;
+    const dx = p.x - this.me.x, dz = p.z - this.me.z, d = Math.hypot(dx, dz), wind = WINDS[Math.round(Math.atan2(dx, -dz) / Math.PI * 4 + 8) % 8], out = this.#closed(p), kind = say({ street: 'Street', district: 'District', point: '' }[p.kind] ?? KINDS[p.kind][1]), r = p === this.goal && this.route;
     $('sign').replaceChildren(badge(p.kind, 38)); $('what').textContent = p.name; $('start').hidden = !r; $('jump').hidden = out;
-    $('how').textContent = (out ? [p.closed ? '' : kind, 'Outside the part of the city you can walk in'] : r ? [kind, far(r.long - r.at), `${lasts(r.seconds * (1 - r.at / (r.long || 1)))} ${this.car ? 'by car' : 'on foot'}`] : [kind, d < 15 ? 'you are here' : `${far(d)} ${wind} of you`]).filter(Boolean).join(' · ');
+    $('how').textContent = (out ? [p.closed ? '' : kind, say('Outside the part of the city you can walk in')] : r ? [kind, far(r.long - r.at), say(this.car ? '{0} by car' : '{0} on foot', lasts(r.seconds * (1 - r.at / (r.long || 1))))] : [kind, d < 15 ? say('you are here') : say(`{0} ${wind} of you`, far(d))]).filter(Boolean).join(' · ');
   }
   #closed(p) { return p.closed || !!this.paper && !this.paper.built(p.x, p.z); }
   #jump() { const p = this.picked; if (p) this.jump({ x: p.x, z: p.z, face: p.kind in KINDS }); }
@@ -107,12 +108,12 @@ export class CityMap {
     if (car !== this.car || !this.route) { this.car = car; this.#find(); if (!this.route) return; }
     let at = this.route.follow(me); if (at.off > (car ? 28 : 22)) { if ((this.#lost += dt) > 1 && Math.hypot(me.x - this.#asked.x, me.z - this.#asked.z) > 15) { this.#find(); if (!this.route) return; at = this.route.follow(me); } } else this.#lost = 0;
     const there = Math.hypot(me.x - this.goal.x, me.z - this.goal.z) < (car ? 18 : 10) || at.left < (car ? 20 : 8) && at.off < 25; nav.hidden = false; nav.classList.toggle('there', there);
-    if (there) { $('turn').textContent = 'You have arrived'; $('onto').textContent = this.goal.name; $('left').textContent = ''; this.goal = this.route = null; this.#said = 6; this.#stale = true; return; }
+    if (there) { $('turn').textContent = say('You have arrived'); $('onto').textContent = this.goal.name; $('left').textContent = ''; this.goal = this.route = null; this.#said = 6; this.#stale = true; return; }
     const on = this.route.point(this.route.at + 12), here = this.route.point(this.route.at), way = Math.atan2(on.x - here.x, on.z - here.z) - me.heading, round = at.left > 15 && Math.cos(way) < -.6 && (!car || !(me.speed > 1)), turn = round ? { bend: 3, name: '', kind: 0 } : at.turn; if (round) at.ahead = 0; // the way begins behind you
     const soon = turn && at.ahead < (car ? 400 : 200), right = turn?.bend < 0, side = right ? 'right' : 'left', sharp = Math.abs(turn?.bend ?? 0); this.#said = 0;
     $('arrow').style.transform = soon ? `scaleX(${right ? 1 : -1})` : ''; $('arrow').firstElementChild.setAttribute('d', !soon ? 'M12 21V4M5.5 10.5L12 4l6.5 6.5' : sharp > 2.6 ? 'M7 21V9a4.5 4.5 0 0 1 9 0v9M11 13.5l5 5 5-5' : sharp < .8 ? 'M8 21v-7l8-8M8.5 5.5H16.500v8' : 'M6 21v-8a4 4 0 0 1 4-4h9M14 3.500L19.5 9 14 14.5');
-    $('turn').textContent = !soon ? (turn ? `Straight on for ${far(at.ahead)}` : 'Straight on') : round ? 'Turn round' : at.ahead < 12 ? `Now ${sharp > 2.6 ? 'turn round' : side}` : `${sharp > 2.6 ? 'Turn round' : side[0].toUpperCase() + side.slice(1)} in ${far(at.ahead)}`;
-    $('onto').textContent = soon && !round ? turn.name || (turn.kind > 4 ? 'onto the path' : turn.kind === 3 ? 'into the pedestrian street' : 'onto the side road') : `to ${this.goal.name}`; $('left').textContent = `${far(at.left)} · ${lasts(at.seconds)}`;
+    $('turn').textContent = !soon ? (turn ? say('Straight on for {0}', far(at.ahead)) : say('Straight on')) : round ? say('Turn round') : at.ahead < 12 ? say(`Now ${sharp > 2.6 ? 'turn round' : side}`) : say(`${sharp > 2.6 ? 'Turn round' : side[0].toUpperCase() + side.slice(1)} in {0}`, far(at.ahead));
+    $('onto').textContent = soon && !round ? turn.name || say(turn.kind > 4 ? 'onto the path' : turn.kind === 3 ? 'into the pedestrian street' : 'onto the side road') : say('to {0}', this.goal.name); $('left').textContent = `${far(at.left)} · ${lasts(at.seconds)}`;
   }
   #trail(g, to, w, end) { // the way still ahead, dots from its ends to you and to the place itself, and the pin
     if (!this.goal) return; const l = this.route?.rest() ?? [], pts = l.map(([x, z]) => to(x, z)), a = to(this.me.x, this.me.z), b = to(this.goal.x, this.goal.z); g.save(); g.lineJoin = g.lineCap = 'round';
@@ -141,8 +142,8 @@ export class CityMap {
   #around() { const d = (p) => Math.hypot(p.x - this.me.x, p.z - this.me.z); return (this.spots ?? []).filter((p) => MAIN.includes(p.kind)).sort((a, b) => d(a) - d(b)).slice(0, 6); }
   #list(found, t) {
     const { $ } = this, list = $('found'); this.#found = found; list.hidden = !found.length && !t; $('where').setAttribute('aria-expanded', !list.hidden);
-    list.replaceChildren(...found.map((p, i) => { const l = document.createElement('li'), n = document.createElement('b'), d = document.createElement('span'); l.dataset.i = i; l.id = `found-${i}`; l.role = 'option'; n.textContent = p.name; d.textContent = `${{ street: 'Street', district: 'District' }[p.kind] ?? KINDS[p.kind][1]} · ${far(Math.hypot(p.x - this.me.x, p.z - this.me.z))}`; l.append(badge(p.kind), n, d); return l; }));
-    if (!found.length && t) { const l = document.createElement('li'); l.className = 'none'; l.textContent = 'Nothing with that name in this part of the city.'; list.append(l); } this.#mark(found.length && t ? 0 : -1);
+    list.replaceChildren(...found.map((p, i) => { const l = document.createElement('li'), n = document.createElement('b'), d = document.createElement('span'); l.dataset.i = i; l.id = `found-${i}`; l.role = 'option'; n.textContent = p.name; d.textContent = `${say({ street: 'Street', district: 'District' }[p.kind] ?? KINDS[p.kind][1])} · ${far(Math.hypot(p.x - this.me.x, p.z - this.me.z))}`; l.append(badge(p.kind), n, d); return l; }));
+    if (!found.length && t) { const l = document.createElement('li'); l.className = 'none'; l.textContent = say('Nothing with that name in this part of the city.'); list.append(l); } this.#mark(found.length && t ? 0 : -1);
   }
   #mark(i) { this.#choice = i; [...this.$('found').children].forEach((l, k) => { l.setAttribute('aria-selected', k === i); }); if (i < 0) this.$('where').removeAttribute('aria-activedescendant'); else this.$('where').setAttribute('aria-activedescendant', `found-${i}`); }
   #take(p) { // the card comes up, and the map shows the whole way

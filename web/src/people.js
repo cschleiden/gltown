@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { half } from './thrift.js';
 import { mayWalk } from './signals.js';
+import { chosen } from './settings.js';
 
 const NAMES = ['Male_Adult_20', 'Male_Adult_04', 'Female_Adult_01', 'Female_Adult_09', 'Male_Adult_08', 'Female_Adult_06', 'Male_Adult_11', 'Female_Adult_12', 'Business_Male_03', 'Female_Adult_03', 'Male_Adult_15', 'Male_Adult_01'];
 const KINDS = { Int8Array, Uint8Array, Int16Array, Uint16Array, Float32Array };
@@ -63,7 +64,7 @@ export class Person {
 const STREET = 1, CROSSING = 2;
 export class Crowd {
   constructor(world, small) {
-    this.world = world; this.group = new THREE.Group(); this.list = []; this.most = small ? 7 : 22; this.near = small ? 45 : 75; this.looks = NAMES.slice(1, small ? 5 : NAMES.length); this.busy = false; this.lines = new WeakMap();
+    this.world = world; this.group = new THREE.Group(); this.list = []; this.usual = this.most = small ? 7 : 22; this.near = small ? 45 : 75; this.looks = NAMES.slice(1, small ? 5 : NAMES.length); this.busy = false; this.lines = new WeakMap();
   }
   #lines(walks) { // of a tile
     const have = this.lines.get(walks); if (have) return have; const out = []; this.lines.set(walks, out); for (const [q, kind] of walks) { const p = q.map((v) => v / 10); let l = 0; for (let i = 2; i < p.length; i += 2) l += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); out.push({ p, l, kind, ring: l > 8 && Math.hypot(p[0] - p.at(-2), p[1] - p.at(-1)) < .2 }); } return out;
@@ -74,7 +75,7 @@ export class Crowd {
     const { world, near } = this, tiles = new Set([[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => world.city.tiles[world.keyAt(eye.x + a * near, eye.z + b * near)]?.walks).filter(Boolean)); // they come with the squares (world.js)
     if (this.from && Math.hypot(this.from.x - eye.x, this.from.z - eye.z) < 15 && (this.from.n >= tiles.size)) return this.close; this.from = { x: eye.x, z: eye.z, n: tiles.size };
     this.close = [...tiles].flatMap((t) => this.#lines(t)).filter(({ p }) => { for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], t = Math.min(1, Math.max(0, ((eye.x - p[i]) * dx + (eye.z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(p[i] + dx * t - eye.x, p[i + 1] + dz * t - eye.z) < this.near) return true; } return false; });
-    this.wanted = Math.round(Math.min(1, .2 + this.close.filter((l) => l.kind === STREET).reduce((s, l) => s + Math.min(150, l.l), 0) / 400) * this.most); return this.close;
+    this.wanted = Math.round(Math.min(1, .2 + this.close.filter((l) => l.kind === STREET).reduce((s, l) => s + Math.min(150, l.l), 0) / 400) * this.most * chosen.people / 100); return this.close;
   }
 
   #spot(eye, far) { const near = this.#around(eye).filter((l) => l.kind !== CROSSING && l.l > 12); for (let k = 0; near.length && k < 12; k++) { const line = near[Math.floor(Math.random() * near.length)], i = Math.floor(Math.random() * (line.p.length / 2 - 1)) * 2, t = Math.random(), x = line.p[i] + (line.p[i + 2] - line.p[i]) * t, z = line.p[i + 1] + (line.p[i + 3] - line.p[i + 1]) * t, d = Math.hypot(x - eye.x, z - eye.z); if (d < this.near && d > far) return { line, i, x, z }; } return null; }
@@ -103,7 +104,7 @@ export class Crowd {
 
   step(dt, eye) {
     this.halts = this.world.traffic?.halts ?? []; for (const h of this.halts) if (!h.bus.at.met) { h.bus.at.met = true; if (Math.hypot(h.x - eye.x, h.z - eye.z) < this.near && Math.random() < .7) this.#alight(h); }
-    if ((this.looked = (this.looked ?? 0) + dt) > .4 && !this.busy) { this.looked = 0; if (this.list.filter((o) => o.stop).length < (this.most > 10 ? 5 : 2)) this.#wait(eye, (this.age ?? 0) < 6); }
+    if ((this.looked = (this.looked ?? 0) + dt) > .4 && !this.busy) { this.looked = 0; if (this.list.filter((o) => o.stop).length < (this.most > 10 ? 5 : 2) * chosen.people / 100) this.#wait(eye, (this.age ?? 0) < 6); }
     this.#around(eye); if (this.close.length && this.list.filter((o) => !o.stop).length < this.wanted && !this.busy) this.#join(eye, (this.age = (this.age ?? 0) + dt) < 6);
     this.list = this.list.filter((o) => { const d = Math.hypot(o.x - eye.x, o.z - eye.z); if (d > this.near * 1.35) { this.group.remove(o.object); o.skeleton.dispose(); return false; }
       if (o.stop) { if (!this.#stands(o, dt, d)) return true; this.group.remove(o.object); o.skeleton.dispose(); return false; }

@@ -1,5 +1,8 @@
 // What the city sounds like, all of it made here from noise and tones, no recordings: the hum of the city, birds, fountains, cars, buses and trains that pass, your own steps and engine, and the bells.
 // Browsers only allow sound after a click or a key, so it begins with the first one. N turns it off and on.
+import { t as say } from './texts.js';
+import { chosen } from './settings.js';
+
 const VOICES = 6, LOUD = 2.4, KEY = 'gladbach-sound', clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export class Sound {
@@ -7,13 +10,15 @@ export class Sound {
     this.world = world; this.button = $('sound'); this.on = true; try { this.on = localStorage.getItem(KEY) !== 'off'; } catch { /* no storage here */ } this.late = 0; this.next = { bird: 1, coo: 4 }; this.steps = 0; this.show();
     this.button.onclick = () => { this.toggle(); this.button.blur(); }; const go = () => { if (this.on) this.#begin(); }; for (const e of ['pointerdown', 'keydown']) addEventListener(e, go); document.addEventListener('visibilitychange', () => { if (this.ctx) document.hidden ? this.ctx.suspend() : this.on && this.ctx.resume(); });
   }
-  show() { this.button.setAttribute('aria-pressed', this.on); this.button.title = this.button.ariaLabel = this.on ? 'Sound is on (N)' : 'Sound is off (N)'; }
+  show() { this.button.setAttribute('aria-pressed', this.on); this.button.title = this.button.ariaLabel = say(this.on ? 'Sound is on (N)' : 'Sound is off (N)'); }
   toggle() { this.on = !this.on; try { localStorage.setItem(KEY, this.on ? 'on' : 'off'); } catch { /* no storage here */ } this.show(); if (this.on) this.#begin(); else if (this.ctx) this.all.gain.setTargetAtTime(0, this.ctx.currentTime, .1); }
 
+  louder() { if (this.ctx && this.on) this.all.gain.setTargetAtTime(LOUD * chosen.volume / 100, this.ctx.currentTime, .05); } // after a change in the settings
+
   #begin() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); this.all.gain.setTargetAtTime(LOUD, this.ctx.currentTime, .3); return; } const Ctx = window.AudioContext ?? window.webkitAudioContext; if (!Ctx) return;
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); this.all.gain.setTargetAtTime(LOUD * chosen.volume / 100, this.ctx.currentTime, .3); return; } const Ctx = window.AudioContext ?? window.webkitAudioContext; if (!Ctx) return;
     const c = this.ctx = new Ctx(), n = c.sampleRate * 3, white = this.white = c.createBuffer(1, n, c.sampleRate), brown = c.createBuffer(1, n, c.sampleRate), w = white.getChannelData(0), b = brown.getChannelData(0); let last = 0; for (let i = 0; i < n; i++) { w[i] = Math.random() * 2 - 1; last = (last + .03 * w[i]) / 1.03; b[i] = last * 3; } for (let i = 0; i < 4000; i++) { const t = i / 4000; b[n - 4000 + i] = b[n - 4000 + i] * (1 - t) + b[i] * t; } // so that the loop has no click
-    this.all = c.createGain(); this.all.gain.value = 0; this.all.gain.setTargetAtTime(LOUD, c.currentTime, .8); const squeeze = c.createDynamicsCompressor(); this.all.connect(squeeze).connect(c.destination); this.brown = brown;
+    this.all = c.createGain(); this.all.gain.value = 0; this.all.gain.setTargetAtTime(LOUD * chosen.volume / 100, c.currentTime, .8); const squeeze = c.createDynamicsCompressor(); this.all.connect(squeeze).connect(c.destination); this.brown = brown;
     const loop = this.loop = (buffer, rate = 1) => { const s = c.createBufferSource(); s.buffer = buffer; s.loop = true; s.playbackRate.value = rate; s.start(0, Math.random() * 2); return s; }, filter = this.filter = (type, f, q = .7) => { const o = c.createBiquadFilter(); o.type = type; o.frequency.value = f; o.Q.value = q; return o; }, gain = this.gain = (v) => { const g = c.createGain(); g.gain.value = v; return g; };
     this.hum = gain(0); loop(brown, .8).connect(filter('lowpass', 260)).connect(this.hum).connect(this.all); this.wind = gain(0); loop(white, .6).connect(filter('bandpass', 900, .4)).connect(this.wind).connect(this.all);
     this.voices = Array.from({ length: VOICES }, () => { const tyres = gain(0), motor = gain(0), pan = c.createStereoPanner(), band = filter('bandpass', 700, .5), o = c.createOscillator(), low = filter('lowpass', 240); o.type = 'sawtooth'; o.frequency.value = 50; o.start(); loop(white, .9 + Math.random() * .2).connect(band).connect(tyres).connect(pan); o.connect(low).connect(motor).connect(pan); pan.connect(this.all); return { tyres, motor, pan, band, o, low, of: null }; });
