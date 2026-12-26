@@ -25,7 +25,7 @@ async function load(url, onBytes = () => {}) {
   for (let c; !(c = await reader.read()).done;) { parts.push(c.value); onBytes(c.value.length); }
   return new Blob(parts);
 }
-const bytesOf = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+const bytesOf = (text) => { if (Uint8Array.fromBase64) return Uint8Array.fromBase64(text); const s = atob(text), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i); return b; }; // a loop, since Uint8Array.from with a function takes ten times as long: 30 ms for a tile, in one go
 const unzip = (text) => new Response(new Blob([bytesOf(text)]).stream().pipeThrough(new DecompressionStream('gzip'))), unpack = async (blob) => unzip(JSON.parse(await blob.text())).json(); // zipped inside a json file, since shared pages do not serve .bin files
 export const fetchPacked = async (url) => unpack(await load(url));
 const picture = (blob, how) => createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...how }), UP = { imageOrientation: 'flipY' };
@@ -42,7 +42,7 @@ export class World {
   #fetching = new Map(); #work = []; #steps = []; #far = new Map(); #at = { x: 0, z: 0 }; #bytes;
   constructor({ city, sheet, scans, bytes }, { small, anisotropy, renderer }) {
     this.group = new THREE.Group(); this.city = city; this.sheet = sheet; this.small = small; this.anisotropy = anisotropy; this.renderer = renderer; this.running = false; // whether pictures are being drawn all the time
-    this.drawn = false; this.#bytes = bytes;
+    this.drawn = false; this.#bytes = bytes; this.open = Promise.resolve();
     this.mats = paint(anisotropy, scans); this.shared = new Set(Object.values(this.mats)); this.places = city.places; [this.x0, this.z0, this.x1, this.z1] = city.bounds;
     this.tiles = new Map(); this.streets = new Hash(); this.trunks = new Hash(); this.across = new Hash(); this.names = new Map(); this.roads = []; this.levels = new Levels();
     this.REACH = small ? 300 : 520; // tiles nearer than this are built, and dropped again a little further away
@@ -76,12 +76,15 @@ export class World {
   }
   #gather(key) {
     const s = this.squares.get(key), gone = () => this.#distance(key, this.#at.x, this.#at.z, this.city.square) > this.FAR + 400;
-    this.#far.set(key, load(`./data/far/${key}.json`, this.drawn ? undefined : this.#bytes).then(unpack).then(async (d) => {
+    this.#far.set(key, load(`./data/far/${key}.json`, this.drawn ? undefined : this.#bytes).then((b) => this.#calm((pause) => this.#unpack(b, pause))).then(async (d) => {
       const blob = new Blob([bytesOf(d.webp)]), image = await picture(blob, await half(blob)); this.failed = null; this.tries = 0;
       this.#steps.push((function* () { if (gone()) { image.close(); return; } yield* this.backdrop.add(key, d.tiles, image); yield* this.trees.userData.add(key, d.tiles); for (const t of s.tiles) this.city.tiles[t].walks = d.tiles[t].walks; s.there = true; }).call(this));
       this.#steps.at(-1).key = key;
     }).catch((e) => this.#missed(this.#far, key, e)));
   }
+  // Unpacks files one after the other while the game runs, with a pause before each part of the work: it does not count in build(), so it must not pile up in one frame.
+  #calm(work) { if (!this.drawn) return work(() => {}); const pause = () => new Promise((r) => setTimeout(r, 12)), mine = this.open.then(() => work(pause)); this.open = mine.catch(() => {}); return mine; }
+  async #unpack(blob, pause) { const text = JSON.parse(await blob.text()); await pause(); const plain = await unzip(text).text(); await pause(); return JSON.parse(plain); }
   #missed(list, key, e) { list.delete(key); if ((this.tries = (this.tries ?? 0) + 1) > 6) this.failed = e; } // the next roam() tries again
   // Resolves when everything within reach is built. Without a drawing loop it does the building itself.
   async arrive(x, z, reach = 60) {
@@ -89,9 +92,9 @@ export class World {
     while (keys.some((k) => !this.tiles.has(k)) || around.some((k) => !this.squares.get(k).there)) { if (this.failed) throw this.failed; if (!this.running) while (this.#work.length || this.#steps.length) this.build(1e3); await new Promise((r) => setTimeout(r, 4)); }
   }
   #fetch(key) {
-    const job = load(`./data/tiles/${key}.json`, this.drawn ? undefined : this.#bytes).then(unpack).then(async (d) => {
-      const { cover } = d.gardens, [ground, day, bits] = await Promise.all([picture(new Blob([bytesOf(d.ground.webp)])), picture(new Blob([bytesOf(d.light)])), unzip(cover.bits).arrayBuffer()]); cover.bits = new Uint8Array(bits); this.#work.push(new Tile(this, key, d, ground, day)); this.failed = null; this.tries = 0;
-    }).catch((e) => this.#missed(this.#fetching, key, e));
+    const job = load(`./data/tiles/${key}.json`, this.drawn ? undefined : this.#bytes).then((b) => this.#calm(async (pause) => {
+      const d = await this.#unpack(b, pause), { cover } = d.gardens; await pause(); const [ground, day, bits] = await Promise.all([picture(new Blob([bytesOf(d.ground.webp)])), picture(new Blob([bytesOf(d.light)])), unzip(cover.bits).arrayBuffer()]); cover.bits = new Uint8Array(bits); this.#work.push(new Tile(this, key, d, ground, day)); this.failed = null; this.tries = 0;
+    })).catch((e) => this.#missed(this.#fetching, key, e));
     this.#fetching.set(key, job);
   }
   // Builds what has arrived, one step after the other, for about so many milliseconds.
@@ -101,13 +104,14 @@ export class World {
     while (this.#work.length && performance.now() < end) {
       const [d, t] = this.#work.map((t) => [this.#distance(t.key, this.#at.x, this.#at.z), t]).reduce((a, b) => (!a[1].busy && (b[1].busy || b[0] < a[0]) ? b : a)); // the nearest first, but no step is left half done
       if (d > this.REACH + 150) { this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); t.dispose(); continue; } // you have moved on
-      if (!t.step()) continue;
-      this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); this.tiles.set(t.key, t); this.group.add(t.group); release(t.group);
-      daylight(t.day, [t.x0, t.z0, t.x1, t.z1], (x, z) => t.lie(x, z), this.drawn ? this.renderer : null);
+      if (!t.step()) { if (t.waits) break; continue; }
+      if (!t.lit) { t.lit = true; t.steps.push(() => daylight(t.day, [t.x0, t.z0, t.x1, t.z1], (x, z) => t.lie(x, z), this.drawn ? this.renderer : null)); continue; }
+      if (this.running && !t.warmed) { t.warmed = true; release(t.group); t.steps.push(() => this.warm(t.group)); continue; } // what the graphics card needs for it goes there first, a bit at a time
+      this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); this.tiles.set(t.key, t); this.group.add(t.group); if (!t.warmed) release(t.group);
       this.backdrop.show(t.key, false); this.trees.userData.settle(t.key); this.#changed();
     }
   }
-  #drop(key, t) { this.tiles.delete(key); this.group.remove(t.group); t.dispose(); this.backdrop.show(key, true); this.trees.userData.settle(key); daylight(null, [t.x0, t.z0, t.x1, t.z1], null, this.renderer); this.#changed(); }
+  #drop(key, t) { this.tiles.delete(key); this.group.remove(t.group); t.dispose(); this.backdrop.show(key, true); this.trees.userData.settle(key); this.#steps.push(daylight(null, [t.x0, t.z0, t.x1, t.z1], null, this.renderer)); this.#changed(); }
   #changed() { this.version = (this.version ?? 0) + 1; this.fading = [...this.tiles.values()].flatMap((t) => t.fading); this.thinAt = null; }
 
   // Small things far away are not drawn. A group with userData.look(p), or a tile with look(p), picks for itself what to draw from here.
@@ -130,7 +134,7 @@ export class World {
       const x = x0 + i * step, z = z0 + j * step, h = m[j * cols + i], e = step * .9;
       const inside = ours(x, z) || ours(x - e, z) || ours(x + e, z) || ours(x, z - e) || ours(x, z + e), deep = ours(x, z) && ours(x - e, z) && ours(x + e, z) && ours(x, z - e) && ours(x, z + e);
       pos.push(x, h - SEA - (deep ? 40 : inside ? 6 : 3), z);
-      c.set(h > 130 ? (i * 7 + j * 13) % 3 ? '#5f7c43' : '#6d8a4c' : (i * 5 + j * 3) % 4 ? '#93a36c' : '#a59f80'); col.push(c.r, c.g, c.b);
+      c.set(h > 130 ? (i * 7 + j * 13) % 3 ? '#5f7c43' : '#6d8a4c' : (i * 5 + j * 3) % 4 ? '#93a36c' : '#a59f80'); if (deep) c.set('#0b0b0a'); /* under the city: nothing may shine through the hair-thin seams of a road */ col.push(c.r, c.g, c.b);
       if (i < cols - 1 && j < rows - 1) { const k = j * cols + i; index.push(k, k + cols, k + 1, k + 1, k + cols, k + cols + 1); }
     }
     this.group.add(mesh(pos, null, col, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), index));

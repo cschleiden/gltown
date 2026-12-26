@@ -15,7 +15,7 @@ const noise = (() => { // three layers of soft noise, the same on both sides of 
     }
     for (const v of sum) { low = Math.min(low, v); high = Math.max(high, v); } sum.forEach((v, i) => { d[i * 4 + k] = (v - low) / (high - low) * 255; d[i * 4 + 3] = 255; });
   });
-  const t = new THREE.DataTexture(d, N, N); Object.assign(t, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true }); return t;
+  const t = new THREE.DataTexture(d, N, N); Object.assign(t, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true }); t.clone = () => t; return t; // one for all materials, see daylight.js
 })();
 
 THREE.ShaderLib.physical.uniforms.wearNoise = { value: noise };

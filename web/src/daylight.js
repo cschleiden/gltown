@@ -4,22 +4,23 @@ import * as THREE from 'three';
 
 const CELL = 2.5, N = 1280, STEP = 5, M = 640, REACH = (N * CELL) / 2; // both pictures cover 3.2 km
 const light = new THREE.DataTexture(new Uint8Array(N * N * 16), N * 2, N * 2), lie = new THREE.DataTexture(new Uint16Array(M * M), M, M, THREE.RedFormat, THREE.HalfFloatType);
-for (const t of [light, lie]) { t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; } lie.wrapS = lie.wrapT = THREE.RepeatWrapping;
+for (const t of [light, lie]) { t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; t.clone = () => t; } lie.wrapS = lie.wrapT = THREE.RepeatWrapping;
+// clone: three.js would copy them for every new material, and send all 26 MB to the graphics card again for each copy
 const from = new Map([light, lie].map((t) => [t, new THREE.DataTexture(t.image.data, t.image.width, t.image.height, t.format, t.type)])); // the same numbers, never sent to the graphics card: three.js copies a texture it already sent within the card, not from here
 const PLAIN = [[255, 255, 255], [150, 150, 150], [0, 0, 0], [245, 255, 180]]; // open country: all sky, sunlit ground, no walls
 const mod = (a, n) => ((a % n) + n) % n;
 function put4(k, x, z, r, g, b) { const i = ((z + (k >> 1) * N) * N * 2 + x + (k & 1) * N) * 4, d = light.image.data; d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255; }
 for (let k = 0; k < 4; k++) for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) put4(k, x, z, ...PLAIN[k]);
 
-// picture: light.webp for bounds [x0, z0, x1, z1]; height(x, z): the ground there. Without a picture the place becomes open country again. Give the renderer once the game is running.
-export function daylight(picture, [x0, z0, x1, z1], height, renderer) {
+// picture: light.webp for bounds [x0, z0, x1, z1]; height(x, z): the ground there. Without a picture the place becomes open country again. Give the renderer once the game is running. Bit by bit: all at once would be a jerk.
+export function* daylight(picture, [x0, z0, x1, z1], height, renderer) {
   const w = Math.round((x1 - x0) / CELL), h = Math.round((z1 - z0) / CELL), cx = Math.round(x0 / CELL), cz = Math.round(z0 / CELL); let d;
-  if (picture) { const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = w; c.height = h * 4; g.drawImage(picture, 0, 0, w, h * 4); d = g.getImageData(0, 0, w, h * 4).data; }
-  for (let k = 0; k < 4; k++) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = ((k * h + j) * w + i) * 4, x = mod(cx + i, N), z = mod(cz + j, N); if (d) put4(k, x, z, d[q], d[q + 1], d[q + 2]); else put4(k, x, z, ...PLAIN[k]); }
+  if (picture) { const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = w; c.height = h * 4; g.drawImage(picture, 0, 0, w, h * 4); d = g.getImageData(0, 0, w, h * 4).data; yield; }
+  for (let k = 0; k < 4; k++, yield) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = ((k * h + j) * w + i) * 4, x = mod(cx + i, N), z = mod(cz + j, N); if (d) put4(k, x, z, d[q], d[q + 1], d[q + 2]); else put4(k, x, z, ...PLAIN[k]); }
   if (height) for (let z = Math.ceil(z0 / STEP); z * STEP <= z1; z++) for (let x = Math.ceil(x0 / STEP); x * STEP <= x1; x++) lie.image.data[mod(z, M) * M + mod(x, M)] = THREE.DataUtils.toHalfFloat(height(x * STEP, z * STEP));
-  if (!renderer) return;
+  yield; if (!renderer) return;
   for (const [t, n, a, b, e, f, sides] of [[light, N, cx, cz, w, h, [[0, 0], [N, 0], [0, N], [N, N]]], [lie, M, Math.ceil(x0 / STEP), Math.ceil(z0 / STEP), Math.floor((x1 - x0) / STEP) + 1, Math.floor((z1 - z0) / STEP) + 1, [[0, 0]]]])
-    for (let i = a; i < a + e;) { const u = mod(i, n), du = Math.min(n - u, a + e - i); for (let j = b; j < b + f;) { const v = mod(j, n), dv = Math.min(n - v, b + f - j); for (const [p, q] of sides) renderer.copyTextureToTexture(from.get(t), t, new THREE.Box2(new THREE.Vector2(u + p, v + q), new THREE.Vector2(u + p + du, v + q + dv)), new THREE.Vector2(u + p, v + q)); j += dv; } i += du; }
+    for (let i = a; i < a + e;) { const u = mod(i, n), du = Math.min(n - u, a + e - i); for (let j = b; j < b + f;) { const v = mod(j, n), dv = Math.min(n - v, b + f - j); for (const [p, q] of sides) { renderer.copyTextureToTexture(from.get(t), t, new THREE.Box2(new THREE.Vector2(u + p, v + q), new THREE.Vector2(u + p + du, v + q + dv)), new THREE.Vector2(u + p, v + q)); yield; } j += dv; } i += du; }
 }
 
 Object.assign(THREE.ShaderLib.physical.uniforms, { dayLight: { value: light }, dayLie: { value: lie } });
@@ -37,7 +38,7 @@ THREE.ShaderChunk.lights_physical_pars_fragment += `
     float open = mix(min(1., sky * 1.7), sky, up), under = .5 - .5 * n.y;
     vec3 ground = PI * envMapIntensity * vec3(.392, .332, .238) * under; // what the sky picture has below its horizon
     vec3 back = PI * vec3(1., .9, .76) * (dot(below * below, w) * mix(vec3(1.), dayAt(c, vec2(1.)), .7) * under + dot(walls * walls, w) * (1. - high) * vec3(1., .94, .84) * mix(.75, .6, up));
-    irradiance = max(irradiance - ground, 0.) * open * vec3(.93, .985, 1.09) + mix(ground, back, known); // the open sky is bluer than its clouds in the photograph
+    irradiance = max(irradiance - ground, 0.) * open * vec3(1.12, 1.17, 1.27) + mix(ground, back, known); // the open sky is bluer than its clouds in the photograph
     shine *= mix(.3, 1., open);
   }
   #endif`;

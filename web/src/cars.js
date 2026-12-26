@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { triples } from './pieces.js';
 import { Hash } from './tile.js';
+import { frame, patch, patches, single } from './undercar.js';
 
 // Paint by how often new cars in Germany have it (KBA 2024: grey and silver 33 %, black 27 %, white 20 %, blue 9 %, green 3 %).
 const PAINT = [[9, '#8b9095'], [10, '#5b6064'], [6, '#3d4246'], [8, '#b4b8bb'], [27, '#0d0f11'], [20, '#e9ebea'], [5, '#1d3a63'], [4, '#3f6289'], [5, '#8c1a1c'], [3, '#38503f'], [3, '#a08f76']];
@@ -10,13 +11,47 @@ const paintOf = (i) => { let r = chance(i, 1) * PAINT.reduce((s, [n]) => s + n, 
 const FAR = [16, 55, 420]; // metres up to which each level of detail is used
 
 // What the finish number of a corner means: dull, paint, glass, metal, lamp. x is roughness, y is metalness. 8 is added where the corner rolls with its wheel, 16 where it only steers with it.
-const FINISH = 'const vec2 FINISH[5] = vec2[5](vec2(.72, 0.), vec2(.24, .12), vec2(.05, .25), vec2(.32, .75), vec2(.12, .1));';
+const FINISH = 'const vec2 FINISH[5] = vec2[5](vec2(.72, 0.), vec2(.36, .3), vec2(.05, .0), vec2(.32, .75), vec2(.12, .1));';
+// Paint has a clear coat that mirrors sky and street sharply, over a duller coloured layer. Glass shows a cabin that isn't there: where the look goes in, it is followed
+// through a box as large as the windows say (cabin, see shape below) to a seat, a pillar or the window on the other side.
+const COAT = `
+  #if defined(USE_FOG) && defined(USE_ENVMAP)
+  if (vFinish == 1 || vFinish == 2) {
+    vec3 toEye = normalize(-vFar), out_ = inverseTransformDirection(normal, viewMatrix); float facing = clamp(dot(out_, toEye), 0., 1.), f = .04 + .96 * pow(1. - facing, 5.);
+    if (vFinish == 1) {
+      vec3 r = reflect(-toEye, out_), c = min(inStreet(cameraPosition + vFar, r, .8, getIBLRadiance(geometryViewDir, normal, .06)), 5.); f *= .9;
+      reflectedLight.directDiffuse *= 1. - f; reflectedLight.indirectDiffuse *= 1. - f; reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * (1. - f) + c * f * 1.15;
+      #if NUM_DIR_LIGHTS > 0
+      vec3 h = normalize(directLight.direction + geometryViewDir); reflectedLight.directSpecular += min(directLight.color * f * 60. * pow(max(dot(normal, h), 0.), 1400.), 14.);
+      #endif
+    } else {
+      vec3 d = normalize(vRay), o = vAt; float belt = vCabin.x, top = vCabin.y - .04, wide = .7, front = floor(vCabin.z / 16.) * .2, back = -mod(vCabin.z, 16.) * .25;
+      vec3 to = vec3(d.x > 0. ? wide : -wide, d.y > 0. ? top : belt - .55, d.z > 0. ? front : back), t3 = max((to - o) / (d + sign(d) * 1e-4), 0.); float t = min(t3.x, min(t3.y, t3.z));
+      vec3 e = o + d * t; bool pane_ = t < t3.y && e.y > belt + .03; if (t == t3.x) pane_ = pane_ && abs(e.z + .25) > .07 && e.z < front - .25 && e.z > back + .3; else pane_ = pane_ && abs(e.x) < wide - .1;
+      vec3 seen = vec3(.018); float light_ = .5;
+      for (int i = 0; i < 2; i++) { // the front seats, then the bench behind them
+        float z = i == 0 ? -.12 : max(-1.05, back + .55), k = (z - o.z) / d.z; if (k <= 0. || k > t) continue; vec3 s = o + d * k; float x = i == 0 ? abs(abs(s.x) - .36) : min(abs(abs(s.x) - .38), abs(s.x));
+        float seat = 1. - smoothstep(.0, .02, max(x - (i == 0 ? .235 : .3), s.y - belt - .06)), head = 1. - smoothstep(0., .02, length(max(vec2(x - .07, abs(s.y - belt - .16) - .05), 0.)) - .05);
+        float hit = max(seat, head); if (hit > .5) { t = k; pane_ = false; seen = vec3(.05, .049, .047); light_ = .55 + .45 * smoothstep(belt - .3, belt + .2, s.y); }
+      }
+      vec3 world_ = normalize(vFar), ahead = normalize((viewMatrix * vec4(world_, 0.)).xyz);
+      vec3 through = pane_ ? inStreet(cameraPosition + vFar, world_, 2., getIBLRadiance(ahead, ahead, .2)) * .5 : seen * light_ * (reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(.01)) + .15);
+      reflectedLight.directDiffuse = vec3(0.); reflectedLight.indirectDiffuse = through * (1. - f) * vec3(.86, .93, .9);
+    }
+  }
+  #endif`;
 export function skin(stop, state) { // stop: { value }, how bright the brake lights are, for a car of its own; state: a picture of numbers for cars that move (see movers)
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: !!stop }); m.customProgramCacheKey = () => `car${!!stop}${!!state}`;
   m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 look; flat varying int vFinish;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nvFinish = int(look.a + .5) & 7; vec3 own = pow(look.rgb / 255., vec3(2.2)); vColor.rgb = vFinish == 1 ? vColor.rgb * own : own;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nflat varying int vFinish; ${FINISH}`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 look; flat varying int vFinish; flat varying vec3 vCabin; varying vec3 vAt, vRay;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        mat4 stands = modelMatrix;
+        #ifdef USE_BATCHING
+        stands = stands * batchingMatrix;
+        #endif
+        vAt = position; vRay = position - transpose(mat3(stands)) * (cameraPosition - stands[3].xyz); vCabin = vec3(look.rg / 100., look.b);`)
+      .replace('#include <color_vertex>', '#include <color_vertex>\nvFinish = int(look.a + .5) & 7; vec3 own = vFinish == 2 ? vec3(.02) : pow(look.rgb / 255., vec3(2.2)); vColor.rgb = vFinish == 1 ? vColor.rgb * own : own;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nflat varying int vFinish; flat varying vec3 vCabin; varying vec3 vAt, vRay; ${FINISH}`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${COAT}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = FINISH[vFinish].x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = FINISH[vFinish].y;');
     if (stop) { s.uniforms.stop = stop; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBack;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBack = step(position.z, -1.);'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float stop; varying float vBack;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vFinish == 4 && vColor.r > vColor.g * 2.2) totalEmissiveRadiance += vec3(3.2, .12, .06) * stop * vBack;'); }
     if (state) { // wheels that roll and steer, brake lights and blinkers
@@ -62,19 +97,27 @@ function plates() {
   return m;
 }
 
+// Glass has no colour of its own; its corners say instead how large the cabin behind it is: lower and upper edge of the windows in cm, then its front and back end.
+function cabin(at, look, n) {
+  const ys = []; let front = -9, back = 9; for (let i = 0; i < n; i++) if ((look[i * 4 + 3] & 7) === 2) { ys.push(at[i * 3 + 1]); front = Math.max(front, at[i * 3 + 2]); back = Math.min(back, at[i * 3 + 2]); } if (!ys.length) return look; ys.sort((a, b) => a - b);
+  const low = ys[Math.floor(ys.length * .12)], top = ys[Math.floor(ys.length * .98)], ends = Math.max(0, Math.min(15, Math.round(front / .2))) * 16 + Math.max(0, Math.min(15, Math.round(-back / .25)));
+  const own = look.slice(); for (let i = 0; i < n; i++) if ((look[i * 4 + 3] & 7) === 2) { own[i * 4] = Math.min(255, low * 100); own[i * 4 + 1] = Math.min(255, top * 100); own[i * 4 + 2] = ends; } return own;
+}
+
 async function build(few) {
   const get = async (f) => { const r = await fetch(`./cars/${f}`); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r; };
   const [{ models }, data] = await Promise.all([get('cars.json').then((r) => r.json()), get('shapes.json').then((r) => r.json()).then((s) => new Response(new Blob([Uint8Array.from(atob(s), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())]);
   const all = models.flatMap((m) => m.levels), fleet = new Fleet(MOST, [], all.reduce((s, l) => s + l[0], 0), all.reduce((s, l) => s + l[1], 0), few ? .5 : 1);
   const shape = ([n, count, p, q, l, ix]) => {
     const g = new THREE.BufferGeometry(), at = new Float32Array(n * 3), mm = new Int16Array(data, p, n * 3), nor = new Int8Array(n * 3), turn = new Int8Array(data, q, n * 4); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { at[i * 3 + k] = mm[i * 3 + k] / 1000; nor[i * 3 + k] = turn[i * 4 + k]; }
-    g.setAttribute('position', new THREE.BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true)); g.setAttribute('look', new THREE.BufferAttribute(new Uint8Array(data, l, n * 4), 4)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(data, ix, count), 1));
+    g.setAttribute('position', new THREE.BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true)); g.setAttribute('look', new THREE.BufferAttribute(cabin(at, new Uint8Array(data, l, n * 4), n), 4)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(data, ix, count), 1));
     return g;
   };
   for (const m of models) fleet.levels.push(m.levels.map((l) => fleet.addGeometry(shape(l))));
   const plate = new THREE.PlaneGeometry(.52, .112), signs = new THREE.InstancedMesh(plate, plates(), MOST * 2), cell = new Float32Array(MOST * 4); signs.count = 0;
   plate.setAttribute('cell', new THREE.InstancedBufferAttribute(cell, 2)); signs.receiveShadow = true; signs.frustumCulled = false;
-  return { models, fleet, signs, cell, shape };
+  const dark = patch(), under = patches(MOST, dark); under.count = 0;
+  return { models, fleet, signs, cell, shape, dark, under };
 }
 
 // All cars that stand in the tiles around the player. The models are loaded once; tiles add their cars and take them away again.
@@ -89,13 +132,13 @@ export function fleet(few) {
   const looks = (c) => { const m = made.models[c.model]; return tone.set(m.colours ? m.colours[Math.floor(chance(c.own, 1) * m.colours.length)] : paintOf(c.own)); };
   const plate = ([h, z, lean], e, to) => to.makeRotationY(e ? Math.PI : 0).multiply(turn.makeRotationX(-lean)).setPosition(0, h, z), number = (c) => { const k = Math.floor(chance(c.own, 9) * ROWS * COLS); return [k % COLS, ROWS - 1 - Math.floor(k / COLS)]; };
   const park = (c, ground) => { // draws one parked car
-    const { models, fleet, signs, cell } = made; if (fleet.places.size >= MOST) return; if (c.pose) o.matrix.copy(c.pose); else stand(ground, c); const i = c.i = fleet.addInstance(fleet.levels[c.model][2]), { plates } = models[c.model];
-    fleet.places.set(i, [c.x, c.z, c.model]); fleet.setMatrixAt(i, o.matrix); fleet.setColorAt(i, looks(c)); signs.count = Math.max(signs.count, i * 2 + 2);
+    const { models, fleet, signs, cell, under } = made; if (fleet.places.size >= MOST) return; if (c.pose) o.matrix.copy(c.pose); else stand(ground, c); const i = c.i = fleet.addInstance(fleet.levels[c.model][2]), { plates } = models[c.model];
+    fleet.places.set(i, [c.x, c.z, c.model]); fleet.setMatrixAt(i, o.matrix); fleet.setColorAt(i, looks(c)); signs.count = Math.max(signs.count, i * 2 + 2); under.count = Math.max(under.count, i + 1); under.setMatrixAt(i, o.matrix); under.geometry.attributes.frame.set(frame(models[c.model]), i * 4);
     for (const e of [0, 1]) { signs.setMatrixAt(i * 2 + e, plates[e] ? plate(plates[e], e, local).premultiply(o.matrix) : nowhere); cell.set(number(c), (i * 2 + e) * 2); }
   };
-  const drawn = () => { made.fleet.changed(); made.signs.instanceMatrix.needsUpdate = made.signs.geometry.attributes.cell.needsUpdate = true; };
-  const clear = (c) => { if (c.i === undefined) return; const { fleet, signs } = made; fleet.deleteInstance(c.i); fleet.places.delete(c.i); signs.setMatrixAt(c.i * 2, nowhere); signs.setMatrixAt(c.i * 2 + 1, nowhere); c.i = undefined; };
-  group.userData.ready = build(few).then((m) => { made = m; group.add(m.fleet, m.signs); for (const [t, l] of standing) for (const c of l) park(c, t); drawn(); }).catch((e) => console.error('cars', e));
+  const drawn = () => { made.fleet.changed(); made.under.instanceMatrix.needsUpdate = made.under.geometry.attributes.frame.needsUpdate = true; made.signs.instanceMatrix.needsUpdate = made.signs.geometry.attributes.cell.needsUpdate = true; };
+  const clear = (c) => { if (c.i === undefined) return; const { fleet, signs } = made; fleet.deleteInstance(c.i); fleet.places.delete(c.i); signs.setMatrixAt(c.i * 2, nowhere); signs.setMatrixAt(c.i * 2 + 1, nowhere); made.under.setMatrixAt(c.i, nowhere); c.i = undefined; };
+  group.userData.ready = build(few).then((m) => { made = m; group.add(m.fleet, m.signs, m.under); for (const [t, l] of standing) for (const c of l) park(c, t); drawn(); }).catch((e) => console.error('cars', e));
   return {
     group, walls, solids,
     add(tile, list) { // list: x, z, heading, model, length, width, height of each car, from tools/world/props.py
@@ -115,20 +158,20 @@ export function fleet(few) {
     async movers(most) {
       await group.userData.ready; if (!made) return null; const { fleet, models, signs } = made, state = new THREE.DataTexture(new Float32Array(8 * most), 2, most, THREE.RGBAFormat, THREE.FloatType), num = state.image.data;
       const moving = new THREE.BatchedMesh(most, 1, 1, skin(null, state)); Object.assign(moving, { geometry: fleet.geometry, _geometryInfo: fleet._geometryInfo, _geometryCount: fleet._geometryCount, _geometryInitialized: true, sortObjects: false, frustumCulled: false, perObjectFrustumCulled: false, castShadow: true, receiveShadow: true }); // the corners are there already
-      const sign = signs.geometry.clone(), cells = new Float32Array(most * 4), tags = new THREE.InstancedMesh(sign, signs.material, most * 2), own = new THREE.Group(), used = new Map(); sign.setAttribute('cell', new THREE.InstancedBufferAttribute(cells, 2)); tags.frustumCulled = false; tags.receiveShadow = true; for (let i = 0; i < most * 2; i++) tags.setMatrixAt(i, nowhere); own.add(moving, tags); own.visible = false; // without a first car the drawing program would lack the colours
+      const sign = signs.geometry.clone(), cells = new Float32Array(most * 4), tags = new THREE.InstancedMesh(sign, signs.material, most * 2), own = new THREE.Group(), used = new Map(); sign.setAttribute('cell', new THREE.InstancedBufferAttribute(cells, 2)); tags.frustumCulled = false; tags.receiveShadow = true; for (let i = 0; i < most * 2; i++) tags.setMatrixAt(i, nowhere); const under = patches(most, made.dark), frames = under.geometry.attributes.frame; for (let i = 0; i < most; i++) under.setMatrixAt(i, nowhere); own.add(moving, tags, under); own.visible = false; // without a first car the drawing program would lack the colours
       const shapes = models.map((m, k) => ({ k, share: m.share, long: m.size[2], wide: m.size[0] * .46, high: m.size[1], front: m.wheels.front, rear: m.wheels.rear, radius: m.wheels.radius, track: m.wheels.track, inside: m.wheels.inside })), sum = shapes.reduce((s, m) => s + m.share, 0);
       return {
         group: own, shapes, pick() { let r = Math.random() * sum; return shapes.find((m) => (r -= m.share) < 0) ?? shapes[0]; },
-        take(m) { const i = moving.addInstance(fleet.levels[m.k][2]), c = { own: Math.floor(Math.random() * 9999), model: m.k }; moving.setColorAt(i, looks(c)); used.set(i, m); num.set([m.front, m.rear, m.radius, m.inside], i * 8); for (const e of [0, 1]) cells.set(number(c), (i * 2 + e) * 2); sign.attributes.cell.needsUpdate = true; return i; },
-        free(i) { moving.deleteInstance(i); used.delete(i); for (const e of [0, 1]) tags.setMatrixAt(i * 2 + e, nowhere); },
-        put({ i, spin, steer, brake, blink }, x, y, z, heading, pitch, roll) { o.position.set(x, y, z); o.rotation.set(pitch, heading, roll, 'YXZ'); o.updateMatrix(); moving.setMatrixAt(i, o.matrix); num.set([spin % (Math.PI * 2), steer, brake, blink], i * 8 + 4); const { plates } = models[used.get(i).k]; for (const e of [0, 1]) if (plates[e]) tags.setMatrixAt(i * 2 + e, plate(plates[e], e, local).premultiply(o.matrix)); },
-        step(eye, now) { const lit = now * 1.4 % 1 < .5, near = few ? .5 : 1; for (const [i, m] of used) { if (!lit) num[i * 8 + 7] = 0; moving.getMatrixAt(i, local); const d = Math.hypot(local.elements[12] - eye.x, local.elements[14] - eye.z) / near; moving.setGeometryIdAt(i, fleet.levels[m.k][d < FAR[0] ? 0 : d < FAR[1] ? 1 : 2]); } state.needsUpdate = tags.instanceMatrix.needsUpdate = true; own.visible = used.size > 0; },
+        take(m) { const i = moving.addInstance(fleet.levels[m.k][2]), c = { own: Math.floor(Math.random() * 9999), model: m.k }; moving.setColorAt(i, looks(c)); used.set(i, m); num.set([m.front, m.rear, m.radius, m.inside], i * 8); for (const e of [0, 1]) cells.set(number(c), (i * 2 + e) * 2); sign.attributes.cell.needsUpdate = true; frames.set(frame(models[m.k]), i * 4); frames.needsUpdate = true; return i; },
+        free(i) { under.setMatrixAt(i, nowhere); moving.deleteInstance(i); used.delete(i); for (const e of [0, 1]) tags.setMatrixAt(i * 2 + e, nowhere); },
+        put({ i, spin, steer, brake, blink }, x, y, z, heading, pitch, roll) { o.position.set(x, y, z); o.rotation.set(pitch, heading, roll, 'YXZ'); o.updateMatrix(); moving.setMatrixAt(i, o.matrix); under.setMatrixAt(i, o.matrix); num.set([spin % (Math.PI * 2), steer, brake, blink], i * 8 + 4); const { plates } = models[used.get(i).k]; for (const e of [0, 1]) if (plates[e]) tags.setMatrixAt(i * 2 + e, plate(plates[e], e, local).premultiply(o.matrix)); },
+        step(eye, now) { const lit = now * 1.4 % 1 < .5, near = few ? .5 : 1; for (const [i, m] of used) { if (!lit) num[i * 8 + 7] = 0; moving.getMatrixAt(i, local); const d = Math.hypot(local.elements[12] - eye.x, local.elements[14] - eye.z) / near; moving.setGeometryIdAt(i, fleet.levels[m.k][d < FAR[0] ? 0 : d < FAR[1] ? 1 : 2]); } state.needsUpdate = under.instanceMatrix.needsUpdate = tags.instanceMatrix.needsUpdate = true; own.visible = used.size > 0; },
       };
     },
     take(c) { // out of the parked ones; returns what is needed to draw it by itself
       edit(c, 'drop'); clear(c); drawn(); standing.get(c.tile).delete(c); taken.add(c.name);
       const m = made.models[c.model], sign = new THREE.PlaneGeometry(.52, .112), cells = new Float32Array(8); for (let i = 0; i < 4; i++) cells.set(number(c), i * 2); sign.setAttribute('cell', new THREE.BufferAttribute(cells, 2));
-      return { shape: made.shape(m.levels[0]), colour: looks(c).clone(), signs: m.plates.map((p, e) => { const s = new THREE.Mesh(sign, made.signs.material); plate(p, e, s.matrix); s.matrixAutoUpdate = false; s.receiveShadow = true; return s; }) };
+      return { shape: made.shape(m.levels[0]), colour: looks(c).clone(), signs: [single(m, made.dark), ...m.plates.map((p, e) => { const s = new THREE.Mesh(sign, made.signs.material); plate(p, e, s.matrix); s.matrixAutoUpdate = false; s.receiveShadow = true; return s; })] };
     },
     put(c, { x, z, y, heading, pose }) { // back among the parked ones, where it was left; it belongs to no tile any more
       Object.assign(c, { x, z, heading, pose, tile: 'left' }); (standing.get('left') ?? standing.set('left', new Set()).get('left')).add(c); outline(c, y); park(c); drawn();

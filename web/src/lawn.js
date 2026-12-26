@@ -31,20 +31,22 @@ function plan(world, renderer) {
     const data = new Uint8Array(few * few * 4), mine = ++turn, put = () => { if (mine === turn) Object.assign(seen, { i, j, data }); }; corner.value.set(i * PATCH, j * PATCH); renderer.setRenderTarget(squares); renderer.render(sieve, eye);
     if (wait) { renderer.readRenderTargetPixels(squares, 0, 0, few, few, data); put(); } else renderer.readRenderTargetPixelsAsync(squares, 0, 0, few, few, data).then(put, () => sift(i, j, true));
   };
-  let version = -1; const at = new THREE.Vector3(1e9, 0, 0);
+  const over = (t, x, z) => { const far = WIDE / 2 + 60; return x + far >= t.x0 && x - far <= t.x1 && z + far >= t.z0 && z - far <= t.z1; }, under = (x, z) => [...world.tiles.values()].filter((t) => over(t, x, z)); // the tiles that the plan shows
+  let version = -1, had = []; const at = new THREE.Vector3(1e9, 0, 0);
   return Object.assign((x, y, z) => { // where the player will be for the next metres
-    if (Math.hypot(x - at.x, z - at.z) < AGAIN && version === world.version) return; version = world.version; const jump = !seen.data || Math.hypot(x - at.x, z - at.z) > 2 * AGAIN;
+    if (Math.hypot(x - at.x, z - at.z) < AGAIN && (version === world.version || under(at.x, at.z).every((t) => had.includes(t)))) { version = world.version; return false; } version = world.version; // a tile that comes or goes further off changes nothing here
+    const jump = !seen.data || Math.hypot(x - at.x, z - at.z) > 2 * AGAIN;
     const g = WIDE / SIDE, X = Math.round(x / g) * g, Z = Math.round(z / g) * g; at.set(X, y, Z); base.value = Math.round(y); eye.position.set(X, y + 300, Z); eye.lookAt(X, y, Z); eye.updateMatrixWorld();
-    const kinds = new Map(Object.entries(world.mats).filter(([k, m]) => k in CREEPS || m?.polygonOffset).map(([k, m]) => [m, hard[k] ?? hard.bare])), shown = [], put = [], far = WIDE / 2; world.group.updateMatrixWorld(); // blades and all else is left out: only what is flat is drawn, in the materials of the plan
+    const kinds = new Map(Object.entries(world.mats).filter(([k, m]) => k in CREEPS || m?.polygonOffset).map(([k, m]) => [m, hard[k] ?? hard.bare])), shown = had = [], put = []; world.group.updateMatrixWorld(); // blades and all else is left out: only what is flat is drawn, in the materials of the plan
     for (const t of world.tiles.values()) {
-      if (x + far < t.x0 - 60 || x - far > t.x1 + 60 || z + far < t.z0 - 60 || z - far > t.z1 + 60) continue; shown.push(t);
+      if (!over(t, x, z)) continue; shown.push(t);
       t.group.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material)) return; const m = o.material.userData.painted ? soil(o.material) : kinds.get(o.material); if (m) { put.push([o, o.material]); o.material = m; o.layers.enable(3); } }); if (t.footprints) { t.group.add(t.footprints); t.footprints.layers.set(3); t.footprints.material = hard.bare; }
     }
     const target = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate, clear = renderer.getClearAlpha(); renderer.shadowMap.autoUpdate = false; renderer.setClearAlpha(0); eye.layers.set(3); renderer.setRenderTarget(raw); renderer.clear(); renderer.autoClear = false; for (const t of shown) renderer.render(t.group, eye); renderer.autoClear = true;
     for (const [o, m] of put) { o.material = m; o.layers.disable(3); } for (const t of shown) t.footprints?.removeFromParent();
     for (const [from, to, sx, sy] of [[raw, half, 1, 0], [half, raw, 0, 1]]) { a.value = from.textures[0]; b.value = from.textures[1]; step.value.set(sx / SIDE, sy / SIDE); renderer.setRenderTarget(to); renderer.render(stage, eye); }
     lawn.planGrown.value = raw.textures[0]; lawn.planTone.value = raw.textures[1]; lawn.planAt.value.set(X - WIDE / 2, Z + WIDE / 2, 1 / WIDE, base.value);
-    sift(Math.floor((X - WIDE / 2) / PATCH), Math.floor((Z - WIDE / 2) / PATCH), jump); renderer.setClearAlpha(clear); renderer.setRenderTarget(target); renderer.shadowMap.autoUpdate = shadows;
+    sift(Math.floor((X - WIDE / 2) / PATCH), Math.floor((Z - WIDE / 2) / PATCH), jump); renderer.setClearAlpha(clear); renderer.setRenderTarget(target); renderer.shadowMap.autoUpdate = shadows; return true;
   }, { share: seen.share });
 }
 
@@ -102,8 +104,8 @@ export function meadow(world, small) {
   });
   const view = new THREE.Frustum(), m = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), PATCH * .71 + .5), dice = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
   const tall = (t, i, j) => { let n = 0; for (const x of [.3, 1, 1.7]) for (const z of [.3, 1, 1.7]) n += t.covers(i * PATCH + x, j * PATCH + z) === 2; return n > 4; }; // a meadow, which nobody mows
-  return { group, move(camera, x, z) { // once a frame, before it is drawn
-    camera.layers.enable(LAYER); const p = camera.position; take(x, world.lie(x, z), z); now.value = performance.now() / 1000 % 3600; eye.value.copy(p); camera.updateMatrixWorld(); view.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const k of kinds) k.n = 0;
+  return { group, move(camera, x, z) { // once a frame, before it is drawn; true when the plan was taken again
+    camera.layers.enable(LAYER); const p = camera.position, taken = take(x, world.lie(x, z), z); now.value = performance.now() / 1000 % 3600; eye.value.copy(p); camera.updateMatrixWorld(); view.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const k of kinds) k.n = 0;
     const I = Math.floor(p.x / PATCH), J = Math.floor(p.z / PATCH), N = Math.ceil(REACH / PATCH);
     for (let j = J - N; j <= J + N; j++) for (let i = I - N; i <= I + N; i++) {
       const X = i * PATCH, Z = j * PATCH, dx = Math.max(X - p.x, 0, p.x - X - PATCH), dz = Math.max(Z - p.z, 0, p.z - Z - PATCH), d2 = dx * dx + dz * dz; if (d2 > REACH * REACH) continue;
@@ -111,6 +113,7 @@ export function meadow(world, small) {
       const d = Math.hypot(Math.sqrt(d2), Math.max(0, Math.abs(p.y - y) - 1.5)), k = kinds[d < NEAR ? 0 : d < MIDDLE ? 1 : 2]; if (d > REACH || k.n >= k.room) continue; k.spots.setXYZ(k.n++, X, Z, Math.floor(dice(i, j) * 4) + (tall(t, i, j) ? 4 : 0) + .5);
     }
     for (const k of kinds) { k.g.instanceCount = k.n; k.o.visible = k.n > 0; k.spots.clearUpdateRanges(); k.spots.addUpdateRange(0, k.n * 3); k.spots.needsUpdate = true; }
+    return taken;
   } };
 }
 

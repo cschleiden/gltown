@@ -4,7 +4,7 @@ import { character, trimmings, porch } from './facades.js';
 import { roofscape } from './roofs.js';
 import { gone } from './station.js';
 import * as THREE from 'three';
-import { signboard } from './photographed.js';
+import { sendNames, signboard } from './photographed.js';
 import { extras, balconies } from './extras.js';
 import { layout, pierce } from './layout.js';
 import { DOOR, HAS, NEAR, collector } from './windows.js';
@@ -166,7 +166,7 @@ export function* houses(world, list, mats, looks, seen = {}, from = 0, to = Infi
     if (lived && fh >= 2.2) for (const f of faces) if (use === 0 && f.boxy && f.cover < f.y0 + 1 && f.w >= 1.9) sides.push({ s0: f.s0, s1: f.s1, y0: f.y0, at: f.at, n: f.n, w: f.w, bays: Math.max(1, Math.round(f.w / bay)), storeys: Math.max(1, Math.floor((f.eave - ground + .4) / fh)), fh, wall: f });
     const hung = sides.length && top - ground > 4.5 ? balconies(sides, front?.s, period, rnd) : null, patios = [];
     const shop = (p, half) => world.fronts?.some(([x, z, nx, nz, w]) => { const dx = p[0] - x / 10, dz = p[2] - z / 10; nx /= 1000; nz /= 1000; return Math.abs(dx * nx + dz * nz) < .8 && Math.abs(dx * nz - dz * nx) < w / 20 + half + .1 && p[1] < ground + 2.6; }); // a shop front (shops.js) covers this place
-    const deco = (at, n, half, high, gap) => { if (char && !world.city?.small && (char.border || char.shutters || char.panels) && !shop(at, half + .7)) trimmings({ look: char, at, n, half, high, gap, put: (P, N, c) => { const o = fine.at(hx, hz, 'render'); for (const i of [0, 1, 2, 0, 2, 3]) fine.put(o, P[i], N, (P[i][0] + P[i][2]) / 2, P[i][1] / 2, c); } }); }; let hue = A;
+    const deco = (at, n, half, high, gap, room) => { if (char && !world.city?.small && (char.border || char.shutters || char.panels) && !shop(at, half + .7)) trimmings({ look: char, at, n, half, high, gap, room, put: (P, N, c) => { const o = fine.at(hx, hz, 'render'); for (const i of [0, 1, 2, 0, 2, 3]) fine.put(o, P[i], N, (P[i][0] + P[i][2]) / 2, P[i][1] / 2, c); } }); }; let hue = A;
     for (const [face_, f] of faces.entries()) { hue = A;
       const { q, n, s0, s1, y0, y1, eave, at, w, foot, cover, boxy, poly } = f;
       const sheet = (name, shape, uv, cell) => { if (shape.length < 3) return; const o = bin.at(hx, hz, name); for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(shape.map((p) => new THREE.Vector2(p[0], p[1])), [])) { const t = [shape[i], shape[j], shape[k]], cr = (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]); if (Math.abs(cr) < 1e-5) continue; for (const p of cr > 0 ? t : [t[0], t[2], t[1]]) { bin.put(o, at(p[0], p[1]), n, ...uv(p[0], p[1]), hue !== A ? hue : p[1] < ground + .5 ? B : A, under < 1e4 ? under - p[1] : 99); if (cell) o.s.push(...cell); } } };
@@ -207,7 +207,7 @@ export function* houses(world, list, mats, looks, seen = {}, from = 0, to = Infi
           i = e;
         }
         if (built) for (let i = 0; i < count; i++) if (g.on[i]) for (let r = k, floor = g.from; floor < g.to - .1; r++, floor += tall) {
-          const [half, t, b, deep] = DRAWN[g.name], { small, lift } = opening(g.name, cw, tall, floor), px = half((i + shift * 4) % 4, r % 2 ? 0 : 1), s = (edges[i] + edges[i + 1]) / 2, y = floor + lift + (256 - b) / PY * small, h = Math.sin((s + s0) * 12.9 + r * 78.2 + tone) * 43758.5; taken.push({ c: s, h: px / PX * small, a: y, b: y + (b - t) / PY * small }); window3(at(s, y), n, px / PX * small, (b - t) / PY * small, deep, px > 70 && g.name !== 'oldhome', r, h - Math.floor(h), y - floor); deco(at(s, y), n, px / PX * small, (b - t) / PY * small, r > k || groups[j - 1]?.on[i] && groups[j - 1].name === g.name ? tall - (b - t) / PY * small : 0);
+          const [half, t, b, deep] = DRAWN[g.name], { small, lift } = opening(g.name, cw, tall, floor), px = half((i + shift * 4) % 4, r % 2 ? 0 : 1), s = (edges[i] + edges[i + 1]) / 2, y = floor + lift + (256 - b) / PY * small, h = Math.sin((s + s0) * 12.9 + r * 78.2 + tone) * 43758.5; taken.push({ c: s, h: px / PX * small, a: y, b: y + (b - t) / PY * small }); window3(at(s, y), n, px / PX * small, (b - t) / PY * small, deep, px > 70 && g.name !== 'oldhome', r, h - Math.floor(h), y - floor); deco(at(s, y), n, px / PX * small, (b - t) / PY * small, r > k || groups[j - 1]?.on[i] && groups[j - 1].name === g.name ? tall - (b - t) / PY * small : 0, Math.min(s - s0, s1 - s));
         }
       }
       for (const o of holes) { // the unusual ones: a hole with a drawing in it, which gives way to the window from parts near the player
@@ -216,7 +216,7 @@ export function* houses(world, list, mats, looks, seen = {}, from = 0, to = Infi
         for (const [x, y] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) bin.put(b, at(o.c + (x * 2 - 1) * o.h, y ? o.b : o.a), n, u / 4 + .004 + x * .242, .004 + y * .992, frame);
         const chance = Math.sin(o.c * 12.9 + o.a * 78.2 + tone) * 43758.5, luck = chance - Math.floor(chance), blind = !small && !o.stairs && blinds && luck > 1 - blinds ? .12 + ((luck * 97) % 1) ** 2 * .7 : 0;
         glass.add('window', at(o.c, o.a), n, o.h - .005, o.b - o.a - .005, back - .01, (u === 1 ? 0 : o.h > 1.05 ? HAS.three : HAS.two) + (o.patio ? 0 : old_ && !small ? HAS.surround : HAS.sill) + (style === 2 && !o.patio ? HAS.trim : 0) + (blind ? HAS.blind : 0), luck, blind, o.patio ? 0 : small ? 1.4 : .9, rim_, frame);
-        taken.push(o); if (!o.patio && !small) { hood(at(o.c, o.a), n, o.h, o.b - o.a); if (char?.border) deco(at(o.c, o.a), n, o.h, o.b - o.a, 0); }
+        taken.push(o); if (!o.patio && !small) { hood(at(o.c, o.a), n, o.h, o.b - o.a); if (char?.border) deco(at(o.c, o.a), n, o.h, o.b - o.a, 0, Math.min(o.c - s0, s1 - o.c)); }
         if (o.patio && !o.high) { const y = outside(f, o.c); if (o.a - y > .06) patios.push({ s: f, m: at(o.c, 0), y: o.a, below: y, half: o.h + .25 }); }
       }
       if (stately && foot && cover < y0 + 1 && w > 2.5) { // ledges between the storeys and under the eaves, and strips at the corners
@@ -273,7 +273,7 @@ export function* houses(world, list, mats, looks, seen = {}, from = 0, to = Infi
   };
   for (const [n, h] of list.slice(from, to).entries()) { build(h, n); yield; }
   if (looks) mats.boards ??= new THREE.MeshStandardMaterial({ map: Object.assign(new THREE.CanvasTexture(signboard().canvas), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }), roughness: .7, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, userData: { shared: true } });
-  if (looks && list.some((h) => h[9])) mats.boards.map.needsUpdate = true; // new names may have been painted on the sheet
-  const group = bin.meshes(mats), trim = [...fine.meshes(mats).children.map((m) => [m, 140, false]), ...stones.meshes(mats).children.map((m) => [m, 160, true])]; for (const [m, far, shadow] of trim) { m.castShadow = shadow; m.userData.far = far; m.geometry.computeBoundingSphere(); m.boundingSphere = m.geometry.boundingSphere; group.add(m); } for (const m of glass.meshes(mats.glazing, world)) group.add(m); // edges, gutters, pipes and dressed stone: too thin to see from afar
+  if (looks) sendNames(mats.boards.map, world.city?.drawn && world.city.renderer); yield;
+  const group = bin.meshes(mats); yield; const thin = fine.meshes(mats); yield; const trim = [...thin.children.map((m) => [m, 140, false]), ...stones.meshes(mats).children.map((m) => [m, 160, true])]; yield; for (const [m, far, shadow] of trim) { m.castShadow = shadow; m.userData.far = far; m.geometry.computeBoundingSphere(); m.boundingSphere = m.geometry.boundingSphere; group.add(m); } yield; for (const m of glass.meshes(mats.glazing, world)) group.add(m); // edges, gutters, pipes and dressed stone: too thin to see from afar
   return group;
 }
