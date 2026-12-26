@@ -120,8 +120,20 @@ export function gardens(world, data, mats, greenery) {
     }
   }
 
-  const edge = ([what, look, cm, d]) => {
-    const pts = steps(d), high = cm / 100;
+  // Hedges, fences and walls leave a way open from each front door to the street (gates, from homely.js).
+  const GAP = .7, opened = (pts) => {
+    let parts = [pts];
+    for (const [g, h] of world.gates ?? []) parts = parts.flatMap((l) => {
+      for (let i = 0; i + 1 < l.length; i++) { const [a, b] = [l[i], l[i + 1]], ux = b[0] - a[0], uz = b[1] - a[1], vx = h[0] - g[0], vz = h[1] - g[1], D = ux * vz - uz * vx; if (Math.abs(D) < 1e-6) continue; const t = ((g[0] - a[0]) * vz - (g[1] - a[1]) * vx) / D, k = ((g[0] - a[0]) * uz - (g[1] - a[1]) * ux) / D; if (t < 0 || t > 1 || k < 0 || k > 1) continue;
+        const at = [a[0] + ux * t, a[1] + uz * t], cut = (line) => { const out = [line[0]]; let run = 0; const all = line.slice(1).reduce((s, p, j) => s + Math.hypot(p[0] - line[j][0], p[1] - line[j][1]), 0), keep = all - GAP; if (keep < .5) return null; for (let j = 1; j < line.length; j++) { const p = line[j - 1], q = line[j], w = Math.hypot(q[0] - p[0], q[1] - p[1]); if (run + w >= keep) { const f = (keep - run) / (w || 1); out.push([p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f]); break; } out.push(q); run += w; } return out; };
+        const first = cut([...l.slice(0, i + 1), at]), last = cut([at, ...l.slice(i + 1)].reverse()); return [first, last?.reverse()].filter(Boolean); }
+      return [l]; });
+    return parts;
+  };
+  const lengthOf = (l) => l.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - l[i][0], p[1] - l[i][1]), 0), edge = ([what, look, cm, d]) => opened(steps(d)).forEach((pts, k, all) => {
+    const l = lengthOf(pts); if (all.length > 1 && l < 1.6) return; // no stumps beside a gate
+    const low = what === HEDGE && (all.length > 1 || l < 4.5 && world.doorsteps?.some(([x, z]) => pts.some((p) => Math.hypot(p[0] - x, p[1] - z) < 6)));
+    const high = low ? Math.min(cm / 100, 1.05) : cm / 100; // a hedge that a way leads through, or a short one by a front door, is one to look over
     if (what === HEDGE) hedge(pts, look, high); else if (what === WALL) wall(pts, look, high); else fence(pts, what, look, high);
     for (let i = 0; i + 1 < pts.length; i++) {
       const [a, b] = [pts[i], pts[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < .05) continue;
@@ -131,7 +143,7 @@ export function gardens(world, data, mats, greenery) {
       if (what === HEDGE) { if (!i) cell(...a).units.push(runs.length * 256 + 254); if (i + 2 === pts.length) cell(...b).units.push(runs.length * 256 + 255); } // leaves on its two ends
       runs.push([what, look, high, n, ...a, ...b]);
     }
-  };
+  });
 
   // Paths and beds lie just over the ground
   const strip = (name, pts, wide, lift, scale, round) => {
@@ -142,7 +154,7 @@ export function gardens(world, data, mats, greenery) {
       run += l; }
   };
   const grow = () => {
-    for (const d of data.paths) strip('walk', steps(d), 1.15, .06, 3.2);
+    for (const d of data.paths) strip('walk', steps(d), 1.15, .06, 3.2); for (const [a, b, wide] of world.terraces ?? []) strip('walk', [a, b].map((p) => [p[0], p[1]]), wide, .07, 3.2); // terraces, from homely.js
     const r = chance(77);
     for (const [k, d] of data.beds) { const pts = steps(d); strip('earth', pts, .85, 0, 1.4, true);
       for (let i = 0; i + 1 < pts.length; i++) { const [a, b] = [pts[i], pts[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), hues = BEDS[k][1]; for (let s = .15; s < l; s += .24) { const e = (r() - .5) * .55, x = lerp(a[0], b[0], s / l) + (b[1] - a[1]) / l * e, z = lerp(a[1], b[1], s / l) - (b[0] - a[0]) / l * e; cell(x, z).plants.push({ x, z, kind: k, size: lerp(.28, .6, r()), turn: r() * TAU, tone: toneOf(hues[Math.floor(r() * hues.length)]) }); } } }

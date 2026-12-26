@@ -6,18 +6,18 @@ import { cell, sheet, SIGNS, NAME, nameCell, nameSheets } from './signs.js';
 
 const FIN = { dull: [.85, 0], paint: [.5, .05], shine: [.28, .1], metal: [.42, .75], cloth: [.95, 0], sign: [.42, 0] };
 const C = new THREE.Color();
-function part(g, hex, fin = 'paint', at) { // at(u, v): where in the sheet of pictures; plain parts use its white field
+export function part(g, hex, fin = 'paint', at) { // at(u, v): where in the sheet of pictures; plain parts use its white field
   if (g.index) g = g.toNonIndexed(); C.set(hex); const n = g.attributes.position.count, col = new Float32Array(n * 3), f = new Float32Array(n * 2), uv = g.attributes.uv;
   for (let i = 0; i < n; i++) { col.set([C.r, C.g, C.b], i * 3); f.set(FIN[fin], i * 2); uv.setXY(i, ...(at ? at(uv.getX(i), uv.getY(i)) : cell('white', .5, .5))); }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('finish', new THREE.BufferAttribute(f, 2)); return g;
 }
-const box = (w, h, d, x, y, z, hex, fin) => part(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), hex, fin); // y is the underside
-const rod = (r0, r1, h, x, y, z, hex, fin, n = 10) => part(new THREE.CylinderGeometry(r1, r0, h, n).translate(x, y + h / 2, z), hex, fin);
-const bar = (a, b, r, hex, fin, n = 6) => { const A = new THREE.Vector3(...a), D = new THREE.Vector3(...b).sub(A); return part(new THREE.CylinderGeometry(r, r, D.length(), n, 1, true).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), D.clone().normalize())).translate(A.x + D.x / 2, A.y + D.y / 2, A.z + D.z / 2), hex, fin); };
-const bars = (l, r, hex, fin, n) => l.slice(1).map((p, i) => bar(l[i], p, r, hex, fin, n));
-const pic = (name, w, h, x, y, z, turn = 0, lean = 0) => part(new THREE.PlaneGeometry(w, h).rotateX(-lean).rotateY(turn).translate(x, y, z), '#fff', 'sign', (u, v) => cell(name, u, v));
-const ball = (r, x, y, z, hex, fin, sy = 1, a = 12, b = 8) => part(new THREE.SphereGeometry(r, a, b).scale(1, sy, 1).translate(x, y, z), hex, fin);
-const hoop = (r, t, x, y, z, hex, fin, n = 18) => part(new THREE.TorusGeometry(r, t, 4, n).rotateY(Math.PI / 2).translate(x, y, z), hex, fin);
+export const box = (w, h, d, x, y, z, hex, fin) => part(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), hex, fin); // y is the underside
+export const rod = (r0, r1, h, x, y, z, hex, fin, n = 10) => part(new THREE.CylinderGeometry(r1, r0, h, n).translate(x, y + h / 2, z), hex, fin);
+export const bar = (a, b, r, hex, fin, n = 6) => { const A = new THREE.Vector3(...a), D = new THREE.Vector3(...b).sub(A); return part(new THREE.CylinderGeometry(r, r, D.length(), n, 1, true).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), D.clone().normalize())).translate(A.x + D.x / 2, A.y + D.y / 2, A.z + D.z / 2), hex, fin); };
+export const bars = (l, r, hex, fin, n) => l.slice(1).map((p, i) => bar(l[i], p, r, hex, fin, n));
+export const pic = (name, w, h, x, y, z, turn = 0, lean = 0) => part(new THREE.PlaneGeometry(w, h).rotateX(-lean).rotateY(turn).translate(x, y, z), '#fff', 'sign', (u, v) => cell(name, u, v));
+export const ball = (r, x, y, z, hex, fin, sy = 1, a = 12, b = 8) => part(new THREE.SphereGeometry(r, a, b).scale(1, sy, 1).translate(x, y, z), hex, fin);
+export const hoop = (r, t, x, y, z, hex, fin, n = 18) => part(new THREE.TorusGeometry(r, t, 4, n).rotateY(Math.PI / 2).translate(x, y, z), hex, fin);
 const slab = (outline, w, h, z, hex, fin, at, back) => { // a flat sheet with any outline
   const g = new THREE.BufferGeometry(), p = [], u = [], n = []; for (let i = 1; i < outline.length - 1; i++) for (const k of back ? [0, i + 1, i] : [0, i, i + 1]) { p.push(outline[k][0] * w, outline[k][1] * h, z); u.push(outline[k][0] + .5, outline[k][1] + .5); n.push(0, 0, back ? -1 : 1); }
   for (const [k, v, s] of [['position', p, 3], ['normal', n, 3], ['uv', u, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, s)); return part(g, hex, fin, at);
@@ -28,9 +28,9 @@ const head = (x, y, z, n) => { // the box of a signal and the shades of its lamp
   const h = n * .3 + .04; return [box(.3, h, .16, x, y, z, '#191c1d'), ...Array.from({ length: n }, (_, i) => part(new THREE.CylinderGeometry(.115, .115, .13, 12, 1, true, Math.PI * 1.5, Math.PI).rotateX(-Math.PI / 2).translate(x, y + h - .17 - i * .3, z + .14), '#191c1d'))];
 };
 const post = (h) => () => [rod(.03, .03, h + .3, 0, -.3, 0, ZINC, 'metal', 8), rod(.034, .034, .03, 0, h, 0, DARK, 'dull', 8)];
-const table = (cloth) => () => [part(new THREE.CylinderGeometry(.36, .36, .03, 18).translate(0, .73, 0), cloth, 'paint'), rod(.025, .025, .72, 0, 0, 0, DARK, 'metal', 6), rod(.21, .19, .03, 0, 0, 0, DARK, 'metal', 12), rod(.04, .03, .09, .1, .745, .05, '#f4f1ea', 'shine', 8), rod(.035, .035, .07, -.12, .745, -.04, '#c56a3a', 'shine', 8)];
-const chair = (hex) => () => [box(.42, .03, .42, 0, .44, 0, hex), box(.42, .2, .025, 0, .68, -.21, hex), ...[-.19, .19].flatMap((x) => [bar([x, 0, .19], [x, .45, .19], .012, STEEL, 'metal', 5), bar([x, 0, -.23], [x, .88, -.21], .012, STEEL, 'metal', 5), bar([x, .64, -.21], [x, .64, .16], .012, STEEL, 'metal', 5)])];
-const parasol = (a, b) => () => { // eight fields
+export const table = (cloth) => () => [part(new THREE.CylinderGeometry(.36, .36, .03, 18).translate(0, .73, 0), cloth, 'paint'), rod(.025, .025, .72, 0, 0, 0, DARK, 'metal', 6), rod(.21, .19, .03, 0, 0, 0, DARK, 'metal', 12), rod(.04, .03, .09, .1, .745, .05, '#f4f1ea', 'shine', 8), rod(.035, .035, .07, -.12, .745, -.04, '#c56a3a', 'shine', 8)];
+export const chair = (hex) => () => [box(.42, .03, .42, 0, .44, 0, hex), box(.42, .2, .025, 0, .68, -.21, hex), ...[-.19, .19].flatMap((x) => [bar([x, 0, .19], [x, .45, .19], .012, STEEL, 'metal', 5), bar([x, 0, -.23], [x, .88, -.21], .012, STEEL, 'metal', 5), bar([x, .64, -.21], [x, .64, .16], .012, STEEL, 'metal', 5)])];
+export const parasol = (a, b) => () => { // eight fields
   const out = [rod(.022, .022, 2.5, 0, 0, 0, '#d8d4c8', 'paint', 6), box(.5, .08, .5, 0, 0, 0, '#8d8b86', 'dull')], R = 1.45;
   for (let i = 0; i < 8; i++) { const [s, t] = [i, i + 1].map((k) => k * Math.PI / 4), g = new THREE.BufferGeometry(), P = (r, q, y) => [Math.sin(q) * r, y, Math.cos(q) * r], v = [...P(0, 0, 2.62), ...P(R, s, 2.18), ...P(R, t, 2.18), ...P(R, s, 2.18), ...P(R, s, 2.02), ...P(R, t, 2.02), ...P(R, s, 2.18), ...P(R, t, 2.02), ...P(R, t, 2.18)]; g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(18), 2)); g.computeVertexNormals(); out.push(part(g, i % 2 ? a : b, 'cloth')); }
   return out;
@@ -118,8 +118,8 @@ class Batch extends THREE.BatchedMesh {
 }
 
 // Shapes and the sheet of pictures are made once and serve every part of the city.
-const kept = new Map(), built = (name, parts) => kept.get(name) ?? kept.set(name, mergeGeometries(parts())).get(name);
-let common, clear; const paint = () => (common ??= Object.assign(skinOf(sheet()), { userData: { shared: true } })), pane = () => (clear ??= Object.assign(new THREE.MeshStandardMaterial({ color: '#cfe0dd', roughness: .05, transparent: true, opacity: .2, depthWrite: false, side: THREE.DoubleSide }), { userData: { shared: true } }));
+const kept = new Map(); export const built = (name, parts) => kept.get(name) ?? kept.set(name, mergeGeometries(parts())).get(name);
+let common, clear; export const paint = () => (common ??= Object.assign(skinOf(sheet()), { userData: { shared: true } })); const pane = () => (clear ??= Object.assign(new THREE.MeshStandardMaterial({ color: '#cfe0dd', roughness: .05, transparent: true, opacity: .2, depthWrite: false, side: THREE.DoubleSide }), { userData: { shared: true } }));
 
 // items: [name, x, y, z, heading, tilt]; signs: [picture, ...]; names: [number, ...]. few: a phone, which sees half as far
 export function clutter(items, signs, names, list, few) {

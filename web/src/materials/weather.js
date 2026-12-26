@@ -48,11 +48,25 @@ THREE.ShaderChunk.lights_physical_pars_fragment += `
       c = mix(c, c * vec3(.58, .57, .50), (1. - smoothstep(0., .35 + 1.3 * f.g, h)) * (.35 + .6 * old));
       c = rained(mix(c, c * vec3(.80, .86, .74), smoothstep(.3, 1., -n.z) * smoothstep(.45, .8, f.r) * (.15 + .65 * old)), q, old * .8);
     #elif WEAR == 6
-      vec2 q = vec2(dot(p, normalize(vec3(n.z, 0., -n.x) + 1e-5)), p.y); float h = p.y - texture2D(dayLie, (p.xz / 5. + .5) / 640.).r;
-      vec3 a = texture2D(wearNoise, q / 37.).rgb, b = texture2D(wearNoise, vec2(q.x / 9., q.y / 90.) + .37).rgb, f = texture2D(wearNoise, q / 4.).rgb;
-      vec3 g = texture2D(wearNoise, q / 1.7 + .13).rgb; c *= .90 + .15 * mix(a.r, f.r, .45) + .05 * (g.g - .5); c *= 1. - .10 * smoothstep(.72, .95, b.b) * smoothstep(.45, .8, a.g);
-      float old = aged(.1); c *= 1. - vec3(.30, .31, .36) * min(1., old * 1.3) * smoothstep(.40, .72, a.g * .6 + f.g * .4);
-      c = rained(mix(c, c * mix(vec3(.50, .47, .40), vec3(.42, .45, .34), old * smoothstep(-.2, .8, -n.z)), (1. - smoothstep(0., .3 + (.9 + 1.4 * old) * f.g, h)) * (.55 + .35 * old) * (.6 + .5 * g.r)), q, old);
+      // Everything here has a cause: rain splashes up from the ground, algae grow where little sky and no sun gets to, rain runs off sills and eaves, sun bleaches, and somebody mended a spot.
+      vec3 T = normalize(vec3(n.z, 0., -n.x) + 1e-5); vec2 q = vec2(dot(p, T), p.y); float h = p.y - texture2D(dayLie, (p.xz / 5. + .5) / 640.).r, old = aged(.1), far = length(vFar), upright = 1. - smoothstep(.3, .6, abs(n.y));
+      vec3 a = texture2D(wearNoise, q / 37.).rgb, f = texture2D(wearNoise, q / 4.).rgb, g = texture2D(wearNoise, q / 1.7 + .13).rgb, d = texture2D(wearNoise, q / .42).rgb;
+      c *= .955 + (.05 + .05 * old) * mix(a.r, f.r, .45) + .03 * (g.g - .5);
+      #ifdef USE_ENVMAP
+      float sky = dayAt(mod((p.xz + n.xz * 3.) / 2.5, 1280.), vec2(0.)).r;
+      #else
+      float sky = .5;
+      #endif
+      float sunny = clamp(dot(n.xz, vec2(-.94, .34)), 0., 1.), damp = clamp((1. - sky * 1.25) * .7 + .45 * smoothstep(-.1, .8, -n.z) - .5 * sunny, 0., 1.);
+      c = mix(c, mix(c, vec3(dot(c, vec3(.3, .6, .1))), .5) * 1.04, sunny * old * .55 * (.6 + .4 * a.g)); // bleached
+      vec2 cellOf = q / vec2(4.7, 3.1), at = floor(cellOf); float luck = fract(sin(dot(at, vec2(12.99, 78.23))) * 43758.55); // mended, and the paint never quite matched
+      if (old > .5 && luck < .3) { vec2 e = abs(fract(cellOf) - vec2(.35 + luck, .5)) * vec2(4.7, 3.1) - vec2(.35 + luck * 2.4, .3 + fract(luck * 71.) * .6) + (d.g - .5) * .07; float in_ = smoothstep(.03, -.03, max(e.x, e.y)); c = mix(c, c * (fract(luck * 37.) < .6 ? vec3(1.13, 1.12, 1.1) : vec3(.86, .86, .87)), in_ * upright * .8); }
+      if (old > .55 && far < 45.) { float line = abs(texture2D(wearNoise, q / 7.3 + .21).g + (d.r - .5) * .035 - .5), much = smoothstep(.62, .8, texture2D(wearNoise, q / 13. + .7).r); c *= 1. - .34 * much * upright * smoothstep(.0045, .001, line) * smoothstep(45., 20., far); } // hairline cracks
+      float splash = exp(-max(h - .06, 0.) * mix(5.5, 2.6, old) / (.55 + .9 * f.g)); splash *= .55 + .75 * smoothstep(.35, .7, d.g * .6 + g.r * .4);
+      c = mix(c, c * vec3(.55, .50, .43), upright * min(1., splash) * (.28 + .5 * old)); // earth that the rain threw up
+      float low = exp(-max(h, 0.) / (.5 + 2.8 * old * damp)), green = damp * (.15 + 1.1 * old) * smoothstep(.36, .72, f.g * .5 + g.g * .3 + low * .4) * (.35 + .65 * low);
+      c = mix(c, c * vec3(.55, .62, .44), clamp(green * upright, 0., .85));
+      c = rained(c, q, old);
     #elif WEAR == 2
       vec3 a = texture2D(wearNoise, p.xz / 19.).rgb, f = texture2D(wearNoise, p.xz / 3.1).rgb;
       c *= .90 + .34 * mix(a.r, f.b, .45);
