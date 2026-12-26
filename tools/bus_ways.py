@@ -73,15 +73,42 @@ def match(points):  # the likeliest runs under a row of points (Newson and Krumm
         if prev is None: trail = []
     close(); return done
 
-found = defaultdict(int); stops = {}; names = {}
+def between(a, b, most=600):  # the runs from the end of a to the beginning of b, or None
+    far, came = onward(a, most); r = b; out = []
+    if b == a or b not in far: return None
+    while (r := came[r]) != a: out.append(r)
+    return out[::-1]
+
+def bay(runs, at):  # the lane in a bus station that has this stop on its right, where the line does not pass the stop itself; the timetable draws such lines over the street outside
+    if min(shape[i].distance(shapely.Point(at)) for i, _ in runs) < 12 and not any(ways[i][2] == 4 for i in {i for i, _ in runs}): return []
+    out = []; p = shapely.Point(at)
+    for i in tree.query(p.buffer(12)):
+        i = use[i]; s = shape[i].project(p); a, b = (shape[i].interpolate(min(max(0, s + e), long[i])) for e in (-1, 1)); side = (at[0] - a.x) * -(b.y - a.y) + (at[1] - a.y) * (b.x - a.x); r = i, bool(side > 0)
+        if ways[i][2] == 4 and (s if r[1] else long[i] - s) > 8 and shape[i].distance(p) < 12: out.append((shape[i].distance(p), r))
+    return [r for _, r in sorted(out)]
+def from_bay(runs, at, ends):  # it sets off there, and gets there the way the buses come in
+    for r in bay(runs[:3], at):
+        for j in range(min(6, len(runs))):
+            if runs[j][0] != r[0] and (out := between(r, runs[j], 320)) is not None: return [*min((c for e in ends if (c := between(e, r, 400)) is not None), key=len, default=[]), r, *out, *runs[j:]]
+    return runs
+def to_bay(runs, at):  # and here it arrives
+    for r in bay(runs[-3:], at):
+        for j in range(len(runs) - 1, max(-1, len(runs) - 7), -1):
+            if runs[j][0] != r[0] and (out := between(runs[j], r, 200)) is not None: return [*runs[:j + 1], *out, r]
+    return runs
+
+found = defaultdict(int); stops = {}; names = {}; drawn = []
 for b in json.loads((src / "buses.json").read_text()):
     if b["line"].startswith("N"): continue  # at night there is no night here
     p = local(b["way"]); at = local([s[:2] for s in b["stops"]]); called = {(round(float(x)), round(float(z))): s[2] for (x, z), s in zip(at, b["stops"])}; cut = [0, *(np.flatnonzero(np.hypot(*np.diff(p, axis=0).T) > 750) + 1), len(p)]  # a long straight stretch is a way that nobody drew
     for part in [p[i:j] for i, j in zip(cut, cut[1:]) if j - i > 1]:
         l = shapely.LineString(part); pts = np.array([l.interpolate(s).coords[0] for s in np.arange(0, l.length, STEP)])
         for runs in match(pts):
-            if sum(long[r[0]] for r in runs) < 150: continue
-            key = b["line"], b["to"], tuple(i if a else -i - 1 for i, a in runs); found[key] += b["trips"]; g = shapely.union_all([shape[i] for i, _ in runs]); here = {(round(float(x)), round(float(z))) for x, z in at if g.distance(shapely.Point(x, z)) < 25}; stops.setdefault(key, set()).update(here); names.update({q: called[q] for q in here})
+            if sum(long[r[0]] for r in runs) >= 150: drawn.append((b, runs, at, called, *(bool(np.hypot(*(p[k] - part[k])) < 1 and np.hypot(*(at[k] - p[k])) < 90) for k in (0, -1))))
+drawn = [(b, to_bay(runs, at[-1]) if last else runs, at, called, first, last) for b, runs, at, called, first, last in drawn]; ends = {d[1][-1] for d in drawn if d[5]}
+for b, runs, at, called, first, _ in drawn:
+    if first: runs = from_bay(runs, at[0], ends)
+    key = b["line"], b["to"], tuple(i if a else -i - 1 for i, a in runs); found[key] += b["trips"]; g = shapely.union_all([shape[i] for i, _ in runs]); here = {(round(float(x)), round(float(z))) for x, z in at if g.distance(shapely.Point(x, z)) < 25}; stops.setdefault(key, set()).update(here); names.update({q: called[q] for q in here})
 lines = [[l, to, n, list(w), [v for s in sorted(stops[l, to, w]) for v in s]] for (l, to, w), n in sorted(found.items(), key=lambda i: (i[0][0], -i[1]))]
 (out / "buses.json").write_text(json.dumps({"lines": lines, "names": [[*q, n] for q, n in sorted(names.items()) if any(q in v for v in stops.values())]}, ensure_ascii=False, separators=(",", ":")))
 print("buses.json", (out / "buses.json").stat().st_size // 1024, "KB:", len(lines), "ways of", len({l[0] for l in lines}), "lines, over", len({i if i >= 0 else -i - 1 for l in lines for i in l[3]}), "stretches of street")
