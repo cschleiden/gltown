@@ -29,6 +29,7 @@ The state's servers only answer from Germany. This needs a browser with a German
 
 ## 3. Fill in what is listed by name
 
+- [ ] Look once at every street that runs under a house (`world/passages.py` opens the house): walk and drive through it.
 - [ ] Landmarks: `LANDMARKS` in `tools/world/buildings.py`, fronts after free photos in `facades/` (`facades/README.md`; no Google Street View). `tools/list_photos.py` finds photos.
 - [ ] Places that have to be modelled as a whole, such as a pool: `sites/NAME.json`.
 - [ ] Railway or tram: `tools/lines.json`, one entry per line; the stations then come from the map.
