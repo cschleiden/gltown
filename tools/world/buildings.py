@@ -105,7 +105,7 @@ def rows():
     sizes = {}
     for i in keep: sizes.setdefault(top(i), []).append(i)
     return {keys[i]: (keys[h], shapes[h], high[h]) for h, m in sizes.items() if len(m) > 1 for i in m}
-ROWS = rows(); rowed, covers = 0, {}
+ROWS = rows(); rowed, covers = 0, {}; footed = []  # footed: (outline, id of the house, place in houses.json)
 for b in LOD2:
     ground, foot = footprint(b)
     if foot.is_empty or foot.area < (.05 if b[4] else 5) or not wide.contains(foot.centroid): continue  # a small part of a house stays, or the house has a hole
@@ -133,6 +133,7 @@ for b in LOD2:
         eave = min(min(f[1][2::3]) for f in b[5] if f[0] == 1) / 100 if pitched else high; m = foot.centroid
         blocks += [round(m.x * 10), round(m.y * 10), round(math.dist(p0, p1) * fill * 10), round(math.dist(r0, r1) * fill * 10), round(math.atan2(p1[1] - p0[1], p1[0] - p0[0]) * 100), round(low * 10), round((max(eave, low + 1) - low) * 10), round((high - low) * 10), int((colour[0 if pitched else 1] or colour[0] or "#0")[1:], 16)]
     if b[0] in REPLACED: continue
+    if use in (0, 3): footed.append((foot, key, len(houses)))
     spots, seen, faces = [], {}, ([], [], [])
     ox, oz, oy = round(ground[0][0, 0] * 10), round(ground[0][0, 1] * 10), round(low * 10)
     for kind, *rings in b[5]:
@@ -195,6 +196,14 @@ print("surveyed buildings", len(houses), {u: sum(h[0] == u for h in houses) for 
 dump("facades.json", {n: {k: v for k, v in FACADES[n].items() if k != "source"} for n in PICTURED + [n for n in heads if any(n in h[9:] or n + "*" in h[9:] for h in houses)]})
 dump("houses.json", houses)
 dump("roofs.json", roofs)  # by place in houses.json; without an entry the game makes one up
+# House numbers: every address stands on its house or, where the survey splits a house into parts, on one of them; the part with the door needs it, and nobody knows which that is.
+def house_numbers():
+    whole = {}
+    for f, k, n in footed:
+        for i in np.sort(NUMBERS_AT.query(f.buffer(.6), predicate="contains")): whole.setdefault(k, []).append((f.distance(at_[i]), said[i]))
+    return {n: min(whole[k])[1] for f, k, n in footed if k in whole}
+said, at_ = [n.rsplit(" ", 1)[-1] for n in NUMBERS], list(NUMBERS.values())
+numbers = house_numbers(); print("house numbers", len(numbers)); dump("numbers.json", numbers)
 surveyed = shapely.STRtree(survey)
 def is_surveyed(g):
     k = surveyed.query(g, predicate="intersects"); return len(k) and shapely.union_all([survey[i] for i in k]).intersection(g).area > .25 * g.area

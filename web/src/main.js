@@ -34,7 +34,7 @@ async function start() {
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: touch, powerPreference: 'high-performance' });
   const shown = Math.min(devicePixelRatio, touch ? 1.5 : 2); let ratio = touch ? shown : Math.min(shown, 1.45); // pixels of the picture, and those drawn for it each frame: on computers finish.js makes the one from a few of the other
   if (touch) renderer.capabilities.maxTextureSize = 2560; // larger pictures are made smaller
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = LIGHT;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = LIGHT * (touch ? 1.16 : 1); // no eye that gets used to the light there (finish.js)
   setup(renderer, new URLSearchParams(location.search).get('pack')); if (!touch) crisp();
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .15, 9000), heaven = sky(renderer, scene, data.sky, touch);
   scene.environmentIntensity = .88;
