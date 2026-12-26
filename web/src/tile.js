@@ -12,6 +12,7 @@ import { gather } from './gather.js';
 import { kombibad } from './kombibad.js';
 import { pannenberg } from './pannenberg.js';
 import { kittelburg } from './kittelburg.js';
+import { burg } from './burg.js';
 import { schloss } from './schloss.js';
 import { walterscheidt } from './walterscheidt.js';
 import { ncg } from './ncg.js';
@@ -46,7 +47,7 @@ export class Hash { // things found by where they are
   }
 }
 
-const SITES = { kombibad, pannenberg, kittelburg, schloss, walterscheidt, ncg }; // places that are drawn by hand as a whole, by `look` in sites/*.json
+const SITES = { kombibad, pannenberg, kittelburg, schloss, burg, walterscheidt, ncg }; // places that are drawn by hand as a whole, by `look` in sites/*.json
 
 export class Tile {
   constructor(city, name, data, image, day) {
