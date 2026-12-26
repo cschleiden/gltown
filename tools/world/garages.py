@@ -123,6 +123,7 @@ def pulled(p, own):  # the way along the grid, pulled straight wherever a car co
 # Doors, paving in front of them, and the way to the street
 doors, aprons, paths, stats = [], [], [], dict(garages=0, carports=0, no_side=0, straight=0, driveway=0, no_way=0)
 for g in garages:
+    if g.key in sites.REPLACED: continue  # drawn by hand, with its own door and drive
     s = g.pick
     if s is None: stats["no_side"] += 1; continue
     a, u, l, out, mid = s["a"], s["u"], s["l"], s["out"], s["mid"]; stats["garages" if g.code == GARAGE else "carports"] += 1
