@@ -12,6 +12,7 @@ from scipy.spatial import cKDTree
 from .base import E0, N0, SRC, X0, X1, Z0, Z1, inside, layer, name_of
 from .props import cars
 from .ground import mask, use
+from .outline import verge
 from .buildings import solids
 from .sites import own, plants, shrubs
 
@@ -46,6 +47,14 @@ for q in order:
 rnd.shuffle(trees)
 taken = shapely.STRtree([shapely.Point(x, z) for x, z, *_ in cars])
 trees = [t for t in trees if not len(taken.query(shapely.Point(t[:2]).buffer(2.6)))]
+low = []  # the small islands between parking places have a tree each, or shrubs where the height map shows none
+for g in shapely.get_parts(verge):
+    p = g.representative_point() if not g.contains(g.centroid) else g.centroid
+    if not 4 < g.area < 60 or g.buffer(-.8).is_empty or not inside(p.x, p.y) or any((t[0] - p.x) ** 2 + (t[1] - p.y) ** 2 < 16 for t in trees): continue
+    e, n = Transformer.from_crs(25832, 3857, always_xy=True).transform(p.x + E0, N0 - p.y); i, j = rasterio.transform.rowcol(shift, e, n); h = float(top[max(0, i - 3):i + 4, max(0, j - 3):j + 4].max(initial=0)); r = random.Random(f"{p.x:.0f} {p.y:.0f}")
+    if h > 2: h = min(max(h, 5.2), 9) * r.uniform(.9, 1.1); trees.append((p.x, p.y, h, h * .3))
+    else: low += [(p.x + r.uniform(-.5, .5), p.y + r.uniform(-.5, .5), r.uniform(.9, 1.5), .9)]
+print("islands beside the carriageway with shrubs", len(low))
 
 # Species: the map's where it names one, otherwise by chance from what usually grows in such a place. The numbers are the squares of tools/pack_leaves.py.
 LINDEN, MAPLE, OAK, BEECH, BIRCH, ASH, CHESTNUT, WILLOW, SPRUCE, PINE, FRUIT, SHRUB = range(12)
@@ -88,7 +97,7 @@ for x, z, h, r in trees:
     if len(near): r = min(r, max(.13 * h, near[0] + .4))  # crowns are cut back at houses
     kind = species(x, z, h)
     if not own.contains(p): out += [round(x * 10), round(z * 10), round(h * 10), kind, round(r * 10)]
-out += [round(v) for x, z, h, r in shrubs for v in (x * 10, z * 10, h * 10, SHRUB, r * 10)]
+out += [round(v) for x, z, h, r in [*shrubs, *low] for v in (x * 10, z * 10, h * 10, SHRUB, r * 10)]
 out += [round(v) for x, z, h, r, kind in plants for v in (x * 10, z * 10, h * 10, kind, r * 10)]
 print("trees", len(out) // 5, "by species", np.bincount(out[3::5]).tolist(), "radius to height", round(float(np.median(np.array(out[4::5]) / np.array(out[2::5]))), 2))
 crowns += [(out[i] / 10, out[i + 1] / 10, out[i + 2] / 10, out[i + 4] / 10) for i in range(0, len(out), 5)]

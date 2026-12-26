@@ -11,6 +11,7 @@ from PIL import ImageDraw
 from PIL import ImageFilter
 from .base import MARGIN, X0, X1, Z0, Z1, dump, layer, wide
 from .markings import markings
+from .outline import kerb, road, verge, walk
 from .roads import clear_of, levels, road_shapes, streets, tracks, ways
 from .buildings import solids
 from .garages import drives
@@ -55,7 +56,9 @@ for r in layer("water"):
             d.line(c, fill="#6f9aa8", width=4)  # on the map; the game draws its water itself
     else: fill(d, r["g"], "#6f9aa8", PX); fill(md, r["g"], 255, 1, None, X0, Z0)
 for g in solids: fill(d, g, "#b9b3a6", PX); fill(md, g.buffer(1.5), 255, 1, None, X0, Z0)
-for l, w, _ in road_shapes: md.line([(x - X0, z - Z0) for x, z in l.coords], fill=255, width=math.ceil(w + 2))
+for (l, w, _), (*_, side) in zip(road_shapes, ways):
+    if not side: md.line([(x - X0, z - Z0) for x, z in l.coords], fill=255, width=math.ceil(w + 2))
+fill(md, road.buffer(2.3, quad_segs=2).difference(verge.buffer(-.3)), 255, 1, None, X0, Z0)
 fill(md, shapely.union_all([drives, slabs, asphalt, sand, setts, basins.buffer(1)]), 255, 1, None, X0, Z0); fill(md, clear_of, 255, 1, None, X0, Z0)  # no trees on driveways, around pools and on bridges
 for l in tracks: md.line([(x - X0, z - Z0) for x, z in l.coords], fill=255, width=6)
 GREEN = {"grass", "meadow", "park", "pitch", "cemetery", "garden", "orchard", "grave_yard", "recreation_ground", "allotments", "water_park"}
@@ -70,14 +73,14 @@ green = [r["g"].difference(basins) for r in use if r["class"] in GREEN]; walls =
 infra = [(r["g"], r["class"], dict(r["source_tags"] or [])) for r in layer("infra") if r["class"] in ("crossing", "traffic_signals", "parking", "parking_space") and r["g"].intersects(wide)]
 bays = [(g, t) for g, c, t in infra if c == "parking" and t.get("parking") == "street_side" and g.geom_type == "Polygon"]
 quiet = shapely.union_all([r["g"].buffer(1) for r in layer("segments") if any((s["max_speed"] or {}).get("value") == 30 for s in r["speed_limits"] or []) and r["g"].intersects(wide)]); shapely.prepare(quiet)
-paint, across, rules = markings(streets, [i for i in infra if i[0].geom_type == "Point"], bays, [(g, t) for g, c, t in infra if c == "parking_space"], lambda x, z: shapely.contains_xy(quiet, x, z))
+paint, across, rules = markings(streets, [i for i in infra if i[0].geom_type == "Point"], bays, [(g, t) for g, c, t in infra if c == "parking_space"], lambda x, z: shapely.contains_xy(quiet, x, z), kerb)
 thirties = shapely.union_all([shapely.Point(r["x"] - r["dx"] * 11, r["z"] - r["dz"] * 11) for r in rules if r.get("calm")])  # nobody parks on a painted 30
 stones = shapely.union_all([l.buffer(w / 2 + 5.2, cap_style="flat") for l, w, _, _, _, name in streets if name and random.Random(name).random() < .42])  # streets whose sidewalks have small stones instead of slabs
 guide = []  # at crossings with signals, white slabs with ribs lead to the kerb
 for r in rules:
     if r["kind"] != "lights": continue
     for s in (-1, 1): u = s * (r["w"] / 2 + .52); x, z = r["x"] - r["dz"] * u, r["z"] + r["dx"] * u; guide += [shapely.LineString([(x - r["dx"] * 1.9, z - r["dz"] * 1.9), (x + r["dx"] * 1.9, z + r["dz"] * 1.9)]).buffer(.36, cap_style="flat"), shapely.LineString([(x, z), (x - r["dz"] * s * 3, z + r["dx"] * s * 3)]).buffer(.36, cap_style="flat")]
-flats = cut([(w[0].difference(setts.buffer(2.5)), *w[1:]) if w[2] in (0, 1) and w[0].intersects(setts) else w for w in ways if w[2] != 3 or not w[0].intersects(slabs)], dict(slabs=shapely.union_all([slabs.difference(basins), setts]), sand=sand, bays=shapely.union_all([g for g, _ in bays]).difference(houses), paint=paint, mend=mend, worn=worn, seam=seam, stones=shapely.union_all([stones, setts]), guide=shapely.union_all(guide), across=across, town=town.difference(shapely.union_all([walls, *green])), grass=shapely.union_all(green).difference(houses).simplify(.25), parking=shapely.union_all([*lots, asphalt]).difference(houses), square=shapely.union_all(squares).difference(houses), water=shapely.union_all(wet)), walls, houses, tracks, drives, shapely.union_all([v.stub for v in levels]), shapely.union_all([*[v.hole for v in levels], *wet]))
+flats = cut([(w[0].difference(setts.buffer(2.5)), *w[1:]) if w[2] in (0, 1) and w[0].intersects(setts) else w for w in ways if w[2] != 3 or not w[0].intersects(slabs)], road.difference(setts.buffer(2.5)), dict(walk=walk.difference(houses), verge=verge, slabs=shapely.union_all([slabs.difference(basins), setts]), sand=sand, bays=shapely.union_all([g for g, _ in bays]).difference(houses), paint=paint, mend=mend, worn=worn, seam=seam, stones=shapely.union_all([stones, setts]), guide=shapely.union_all(guide), across=across, town=town.difference(shapely.union_all([walls, *green])), grass=shapely.union_all([*green, verge]).difference(houses).simplify(.25), parking=shapely.union_all([*lots, asphalt]).difference(houses), square=shapely.union_all(squares).difference(houses), water=shapely.union_all(wet)), walls, houses, tracks, drives, shapely.union_all([v.stub for v in levels]), shapely.union_all([*[v.hole for v in levels], *wet]))
 dump("areas.json", flats)
 # The painted picture takes its lawns and private paving from the aerial photos. In the game, green in it becomes grass, brown earth and grey paving.
 forest = Image.new("L", size, 0); fd = ImageDraw.Draw(forest); kept = Image.new("L", size, 0); kd = ImageDraw.Draw(kept)
@@ -86,7 +89,7 @@ for r in layer("land"):
 for r in use:
     if r["class"] in GREEN: fill(kd, r["g"], 255, PX)  # a park is lawn also where the photo shows shade
     elif r["class"] in ("track", "playground"): fill(kd, r["g"], 128, PX)
-fill(kd, mown, 255, PX)  # where a site says so, whatever stood on the grass in the aerial photo
+fill(kd, verge, 255, PX); fill(kd, mown, 255, PX)  # where a site says so, whatever stood on the grass in the aerial photo
 for g in wet: fill(kd, g, 128, PX)
 banks = Image.new("L", size, 0); bd = ImageDraw.Draw(banks)
 for g in wet: fill(bd, g.buffer(1), 255, PX)  # islands too

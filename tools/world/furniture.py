@@ -8,6 +8,7 @@ import json
 import math
 from pathlib import Path
 import random
+import numpy as np
 import shapely
 from shapely import LineString, Point
 from . import base
@@ -20,10 +21,11 @@ from .props import parked
 from .repairs import covers
 from .roadbed import banks
 from .levels import DRIVE
+from .outline import kerb, road
 from .roads import clear_of, streets, ways
 from .shops import KIND_NAMES, shops
 from .water import PARTS
-from .surfaces import SIDEWALK, carriageway, dropped
+from .surfaces import SIDEWALK, dropped
 from .trees import trees
 
 zone = getattr(base, "wide", area)  # where the city is built in tiles, their neighbours' edges are worked out too, and only what lies in the tile is written
@@ -32,7 +34,7 @@ KERB = .5  # metres from the kerb to the middle of a post
 CLASS = dict(primary=4, secondary=3, tertiary=2, unclassified=1, residential=1)
 
 # Where there is room
-road = carriageway(ways); drops = shapely.union_all([dropped(ways, road), drives]); lane = shapely.union_all([l.buffer(w / 2) for l, w, kind, side in ways if kind == 0 and not side])
+drops = shapely.union_all([dropped(ways, road), drives]); lane = shapely.union_all([l.buffer(w / 2) for l, w, kind, side in ways if kind == 0 and not side])
 busy = shapely.union_all([road, lane, clear_of]); lot = shapely.union_all(lots)
 for g in (road, drops, busy, houses, town, lot): shapely.prepare(g)
 CELL = 6; held = {}
@@ -64,11 +66,15 @@ class Way:
     """A place on a street with the direction of travel."""
     def __init__(self, x, z, dx, dz, w): self.x, self.z, self.dx, self.dz, self.w = x, z, dx, dz, w
     def back(self): return Way(self.x, self.z, -self.dx, -self.dz, self.w)
+    def edge(self, side, along=0):
+        """How far the kerb is on that side."""
+        far = self.w / 2 + 3; d = float(kerb(np.array([[self.x + self.dx * along, self.z + self.dz * along]]), np.array([[-self.dz * side, self.dx * side]]), far)[0]); return d if d < far else self.w / 2
     def spot(self, side, along=0, off=KERB, r=.1, slide=(0, .8, -.8, 1.6, -1.6, 2.6, -2.6, 4, -4), **k):
         """Beside the kerb, right (1) or left (-1) of who drives here; moved a little if something is there."""
         for s in slide:
+            far = self.edge(side, along + s)
             for more in (0, .35, .8, 1.4, 2.2):
-                u = side * (self.w / 2 + off + more); x, z = self.x + self.dx * (along + s) - self.dz * u, self.z + self.dz * (along + s) + self.dx * u
+                u = side * (far + off + more); x, z = self.x + self.dx * (along + s) - self.dz * u, self.z + self.dz * (along + s) + self.dx * u
                 if free(x, z, r, **k): return x, z
         return None
 def along(l, t, w):
@@ -351,7 +357,7 @@ for l, w, kind, side in ways:
     for t in range(11, int(l.length) - 3, 27):
         v = along(l, t, w)
         for s in (-1, 1):
-            u = s * (w / 2 - .2); x, z = v.x - v.dz * u, v.z + v.dx * u
+            u = s * (v.edge(s) - .2); x, z = v.x - v.dz * u, v.z + v.dx * u
             if .1 < edge.distance(Point(x, z)) < .3 and road.contains(Point(x, z)): items.append(("drain", x, z, turned(v.dz, -v.dx))); tell("gullies")
         if t % 5 == 0 and (p := v.spot(rnd.choice((1, -1)), 0, off=1.1, r=.4)): items.append(("hatch", *p, turned(v.dz, -v.dx))); tell("covers in the sidewalk")
     t = rnd.uniform(4, 40)
@@ -361,7 +367,7 @@ for l, w, kind, side in ways:
         t += rnd.uniform(15, 60)
     main = CLASS.get(next((s[2] for s in streets if s[0] is l), ""), 0) >= 3; t = rnd.uniform(0, 9)
     while t < l.length:  # less where many cars pass
-        v = along(l, t, w); s = rnd.choice((-1, 1)); u = s * (w / 2 + rnd.choice((-.01, -.01, .15))); x, z = v.x - v.dz * u, v.z + v.dx * u
+        v = along(l, t, w); s = rnd.choice((-1, 1)); u = s * (v.edge(s) + rnd.choice((-.01, -.01, .15))); x, z = v.x - v.dz * u, v.z + v.dx * u
         if edge.distance(Point(x, z)) < .2: items.append((rnd.choice(("weed1", "weed2", "weed3")), x, z, rnd.random() * 6)); tell("weeds")
         t += rnd.expovariate(1 / (14 if main else 6))
 
