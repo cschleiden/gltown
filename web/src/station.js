@@ -31,6 +31,7 @@ export function station(world) {
   };
   const steel = (x0, x1, y0, y1, z0, z1, hex = STEEL) => k.box('steelwork', hex, x0, x1, y0, y1, z0, z1, 2), o = { k, ground, print, steel };
   white(o); stands(o); island(o); things(o); BOARDS.forEach((b) => board(o, b)); yard(world, k);
+  for (const [z, x0, x1] of [[4.4, 56, 150], [24.8, 56, 150], [1, 94, 138]]) for (let x = x0; x < x1; x += 11) { const [X, Z] = place(x, z); (world.lanterns ??= []).push({ x: X, y: LEVEL - SEA + 3.05, z: Z, e: -170 }); } // lamps under the roofs (night.js)
   return { done(mats) { const g = k.done(mats); for (const m of g.children) { m.castShadow = [mats.steelwork, mats.cladding, mats.frosted].includes(m.material); if (m.material.transparent) m.renderOrder = 2; } return g; } };
 }
 

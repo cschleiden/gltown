@@ -4,6 +4,7 @@ import { fit } from './thrift.js';
 import { press } from './press.js';
 import { MIRROR, mirrored } from './reflections.js';
 import { bins } from './houses.js';
+import { mood } from './night.js';
 import { behind } from './windows.js';
 
 // awning, frame, board, lettering, font, floor, wall behind the counter
@@ -52,9 +53,9 @@ function rooms(kinds) { // left half: the back wall of each kind of shop; right 
 const glass = (map, kinds) => { // every pane looks into a room 4 m deep, worked out per pixel
   const m = new THREE.MeshBasicMaterial({ map });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, mirrored); s.uniforms.floors = { value: kinds.map((k) => new THREE.Color(LOOK[k][5])) }; s.uniforms.skins = { value: kinds.map((k) => new THREE.Color(LOOK[k][6])) };
+    Object.assign(s.uniforms, mirrored, { mood: { value: mood } }); s.uniforms.floors = { value: kinds.map((k) => new THREE.Color(LOOK[k][5])) }; s.uniforms.skins = { value: kinds.map((k) => new THREE.Color(LOOK[k][6])) };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 room; varying vec4 vRoom; varying vec3 paneN, paneP; varying vec2 at;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoom = room; paneN = normal; paneP = position; at = uv;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vRoom; varying vec3 paneN, paneP; varying vec2 at; uniform vec3 floors[${kinds.length}], skins[${kinds.length}];`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vRoom; varying vec3 paneN, paneP; varying vec2 at; uniform vec4 mood; uniform vec3 floors[${kinds.length}], skins[${kinds.length}];`)
       .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>${MIRROR}
       vec4 cell(vec2 p, float kind, float side) { kind = floor(kind + .5); p = clamp(p, .006, .994); return textureLod(map, vec2((mod(kind, 2.) + p.x) / 4. + side * .5, 1. - (floor(kind / 2.) + 1. - p.y) / ${Math.ceil(kinds.length / 2)}.), 0.); }`)
       .replace('#include <map_fragment>', `
@@ -65,7 +66,8 @@ const glass = (map, kinds) => { // every pane looks into a room 4 m deep, worked
         else if (go.y < 0.) c = floors[k] * (.9 - .06 * step(.5, fract(hit.x * 1.6)));
         else { vec2 q = abs(fract(vec2(hit.x / 1.7, hit.z / 1.4)) - .5); c = q.x < .3 && q.y < .08 ? vec3(1.9, 1.8, 1.6) : vec3(.72); }
         c *= dim; vec3 near = p + go * (.55 / go.z); if (.55 / go.z < d) { vec4 w = cell(near.xy / size.xy, vRoom.x, 1.); c = mix(c, w.rgb, w.a); }
-        float open = 1. - go.z; vec3 sky = mix(vec3(.30, .32, .33), vec3(.62, .72, .84), smoothstep(-.1, .5, reflect(ray, N).y)); sky = inStreet(paneP, reflect(ray, N), 0., sky); diffuseColor.rgb = mix(c * .62, sky, .19 + .75 * pow(open, 4.));`);
+        float open = 1. - go.z; vec3 sky = mix(vec3(.30, .32, .33), vec3(.62, .72, .84), smoothstep(-.1, .5, reflect(ray, N).y)) * mix(1., mix(.3, .05, mood.w), min(1., mood.x)); sky = inStreet(paneP, reflect(ray, N), 0., sky); sky *= 1.; float open_ = mood.w > .5 ? step(.35, fract(vRoom.w * .377)) : 1.; c *= mix(vec3(1.), vec3(1.85, 1.5, 1.05) * mix(.12, 1., open_), min(1., mood.x)); // at night some shops are dark but for a lamp in the back
+        diffuseColor.rgb = mix(c * .62, sky, .19 + .75 * pow(open, 4.));`);
   };
   return m;
 };
@@ -75,9 +77,10 @@ function boards(names, kinds) { // the names, 96 boards to a sheet
     if (i % 96 === 0) { const c = document.createElement('canvas').getContext('2d'); c.canvas.width = 2048; c.canvas.height = 64 * Math.ceil(Math.min(96, names.length - i) / 4); sheets.push(c); }
     const c = sheets.at(-1), L = LOOK[kinds[kind]], x = (i % 4) * 512, y = Math.floor(i % 96 / 4) * 64; c.fillStyle = L[2]; c.fillRect(x, y, 512, 64); c.fillStyle = L[3]; c.font = `${L[4]}, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(name, x + 256, y + 34, 480);
   });
-  return sheets.map((c) => new THREE.MeshStandardMaterial({ map: press(Object.assign(new THREE.CanvasTexture(fit(c.canvas)), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }), { own: true }), roughness: .6, vertexColors: true, userData: { own: true } }));
+  return sheets.map((c) => new THREE.MeshStandardMaterial({ map: press(Object.assign(new THREE.CanvasTexture(fit(c.canvas)), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }), { own: true }), roughness: .6, vertexColors: true, userData: { own: true } })).map(lettered);
 }
 
+const lettered = (m) => { m.customProgramCacheKey = () => 'boards'; m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mood.x * vec3(1.15, 1.02, .86);'); }; return m; }; // the boards are lit in the evening
 let panes = null; // the same for all tiles
 export function* shops(world, { kinds, shops: list }, mats) {
   if (!list.length) return new THREE.Group();
