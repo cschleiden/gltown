@@ -15,21 +15,22 @@ export const crisp = () => { for (const [chunk, of] of Object.entries({ map_frag
 export function finish(renderer, scene, camera, signs) { let share = 1, drawn = new THREE.Vector2(); // signs: drawn last, over the finished picture
   const LEAN = { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type }; // half the bytes of half floats; no sign and no alpha, and light needs neither
   const target = new THREE.WebGLRenderTarget(1, 1, { ...LEAN, samples: 4 }); target.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
-  const shade = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }), size = new THREE.Vector2();
+  const shade = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }), size = new THREE.Vector2();
   const shared = { depth: { value: target.depthTexture }, inv: { value: camera.projectionMatrixInverse }, range: { value: new THREE.Vector2(camera.near, camera.far) }, texel: { value: new THREE.Vector2() } };
-  const shading = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...shared, spread: { value: 1 } }, vertexShader, fragmentShader: `varying vec2 vUv; uniform vec2 texel; uniform float spread; ${depthTools}
+  const shading = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...shared, spread: { value: 1 }, turning: { value: 0 }, picture: { value: target.texture } }, vertexShader, fragmentShader: `varying vec2 vUv; uniform sampler2D picture; uniform float turning; uniform vec2 texel; uniform float spread; ${depthTools}
     void main(){
-      vec3 p = at(vUv); float far = -p.z; if (far > 380.) { gl_FragColor = vec4(1.); return; }
+      vec3 p = at(vUv); float far = -p.z; if (far > 380.) { gl_FragColor = vec4(0., 0., 0., 1.); return; }
       vec3 r = at(vUv + vec2(texel.x, 0.)) - p, l = p - at(vUv - vec2(texel.x, 0.)), u = at(vUv + vec2(0., texel.y)) - p, d = p - at(vUv - vec2(0., texel.y));
       vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
-      vec2 cell = mod(floor(gl_FragCoord.xy), 4.); float turn = (cell.x + cell.y * 4.) * .3927 + mod(cell.x * 3. + cell.y, 4.) * .9, dark = 0., reach = 2.2;
-      for (int i = 0; i < 14; i++) {
-        float k = (float(i) + .5) / 14., a = float(i) * 2.39996 + turn, s = reach * k * k + .04;
+      vec2 cell = mod(floor(gl_FragCoord.xy), 4.); float turn = (cell.x + cell.y * 4.) * .3927 + mod(cell.x * 3. + cell.y, 4.) * .9 + turning, dark = 0., wide = 0.; vec3 sent = vec3(0.);
+      for (int i = 0; i < 24; i++) { // one half close by, for the line where things touch; the other further out, for corners and yards, and for the light that comes back from there
+        bool near = i < 11; float reach = near ? .9 : 6., k = near ? (float(i) + .5) / 11. : (float(i) - 10.5) / 13., a = float(i) * 2.39996 + turn, s = reach * k * k + .03;
         vec2 q = vUv + vec2(cos(a), sin(a)) * min(s * spread / far, .18) * vec2(texel.x / texel.y, 1.);
         vec3 v = at(q) - p; float w = length(v);
-        dark += max(0., dot(n, v) / (w + .02) - .06 - far * .0006) * smoothstep(reach * 1.3, reach * .3, w);
+        float up = max(0., dot(n, v) / (w + .02) - .05 - far * .0006), hold = up * smoothstep(reach * 1.4, reach * .3, w); if (near) dark += hold; else { wide += hold; sent += min(texture2D(picture, q).rgb, 4.) * hold; }
       }
-      gl_FragColor = vec4(vec3(mix(clamp(1. - dark / 14. * 2.9, 0., 1.), 1., smoothstep(200., 380., far))), 1.);
+      float fade = smoothstep(200., 380., far), open_ = clamp(1. - dark / 11. * 2.3, 0., 1.) * clamp(1. - wide / 13. * 1.9, .1, 1.);
+      gl_FragColor = vec4(sent / 13. * (1. - fade), mix(open_, 1., fade));
     }` });
   // Glow: what is brighter than white, blurred at a quarter of the size, once along and once across. Beside it, as alpha, how bright the picture is there, for the eye.
   const glow = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })), step = { value: new THREE.Vector2() }, from = { value: null }, first = { value: 1 };
@@ -46,10 +47,11 @@ export function finish(renderer, scene, camera, signs) { let share = 1, drawn = 
   const mixed = new THREE.WebGLRenderTarget(1, 1, { ...LEAN, depthBuffer: false });
   const mix = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...shared, glow: { value: glow[1].texture }, picture: { value: target.texture }, shade: { value: shade.texture } }, vertexShader, fragmentShader: `varying vec2 vUv; uniform sampler2D picture, shade, glow; uniform vec2 texel; ${depthTools}
     void main(){
-      vec3 c = texture2D(picture, vUv).rgb; float here = away(texture2D(depth, vUv).r), sum = 0., n = .0001;
-      for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) { vec2 q = vUv + (vec2(x, y) - 1.5) * texel; float w = max(.001, 1. - abs(away(texture2D(depth, q).r) - here) / (here * .02 + .05)); sum += texture2D(shade, q).r * w; n += w; }
-      float a = sum / n, lum = dot(c, vec3(.2126, .7152, .0722)); a = mix(a, 1., smoothstep(.7, 2.2, lum) * .6); // sunlit places take less of it
-      gl_FragColor = vec4(min(c * mix(vec3(.30, .33, .40), vec3(1.), a), 60.), 1.);
+      vec3 c = texture2D(picture, vUv).rgb; float here = away(texture2D(depth, vUv).r), n = .0001; vec4 sum = vec4(0.);
+      for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) { vec2 q = vUv + (vec2(x, y) - 1.5) * texel; float w = max(.001, 1. - abs(away(texture2D(depth, q).r) - here) / (here * .02 + .05)); sum += texture2D(shade, q) * w; n += w; }
+      sum /= n; float a = sum.a, lum = dot(c, vec3(.2126, .7152, .0722)); a = mix(a, 1., smoothstep(.9, 2.6, lum) * .55); // sunlit places take less of it
+      vec3 back = sum.rgb * 1.1 / (lum + .3); // light from what stands around, more in the shade, and in the colour of what sent it
+      gl_FragColor = vec4(min(c * (mix(vec3(.16, .18, .23), vec3(1.), a) + min(back, 1.2)), 60.), 1.);
     }` });
   // The city is drawn with fewer pixels than the screen has (share, of each side). Every frame looks at it from a hair's breadth beside the last one, so that
   // a few frames together have seen every pixel of the screen; each is blended with what the frames before showed at the same place, at full size.
@@ -82,6 +84,7 @@ export function finish(renderer, scene, camera, signs) { let share = 1, drawn = 
       vec2 e = vUv - .5; c *= 1. - dot(e, e) * .32;
       #ifdef TONE_MAPPING
       c = CustomToneMapping(c * exp2(texture2D(eye, vec2(.5)).r));
+      { float l = dot(c, vec3(.2126, .7152, .0722)); c = max(mix(vec3(l), c, 1.14 - .16 * smoothstep(.0, .12, c.g - max(c.r, c.b))), 0.); c = mix(c, c * c * (3. - 2. * c), .22); c *= mix(vec3(.965, .99, 1.05), vec3(1.02, 1., .975), smoothstep(.02, .5, l)); } // a little more colour and contrast, cool shade beside warm light
       #endif
       gl_FragColor = vec4(c, 1.);
       #include <colorspace_fragment>
@@ -96,7 +99,7 @@ export function finish(renderer, scene, camera, signs) { let share = 1, drawn = 
     resize(of = share) { share = of; renderer.getDrawingBufferSize(size); drawn.set(Math.max(1, Math.round(size.x * share)), Math.max(1, Math.round(size.y * share)));
       for (const t of [target, mixed]) t.setSize(drawn.x, drawn.y); for (const t of past) if (t.width !== size.x || t.height !== size.y) { t.setSize(size.x, size.y); fresh = true; } then.dot_.value.set(1 / size.x, 1 / size.y); then.few.value.set(1 / drawn.x, 1 / drawn.y); const w = Math.max(1, drawn.x >> 1), h = Math.max(1, drawn.y >> 1); shade.setSize(w, h); for (const g of glow) g.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); shared.texel.value.set(1 / w, 1 / h); },
     draw() {
-      shading.uniforms.spread.value = camera.projectionMatrix.elements[5] / 2;
+      shading.uniforms.turning.value = count % 16 * .3927; shading.uniforms.spread.value = camera.projectionMatrix.elements[5] / 2;
       if (wasAt.distanceTo(camera.position) > 12) fresh = true; wasAt.copy(camera.position); camera.updateMatrixWorld(); // after a leap there is nothing to blend with
       const [hx, hy] = HAIR[count % HAIR.length], m = camera.projectionMatrix.elements, real = camera.projectionMatrix.clone(), pass = (material, to) => { quad.material = material; renderer.setRenderTarget(to); renderer.render(stage, eye); };
       m[8] += hx * 2 / drawn.x; m[9] += hy * 2 / drawn.y; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); then.off.value.set(-hx / drawn.x, -hy / drawn.y);

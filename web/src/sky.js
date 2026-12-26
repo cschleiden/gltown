@@ -4,7 +4,7 @@ import { SUN_AT } from './pieces.js';
 import './materials/weather.js'; // its noise shapes the clouds' shadows
 
 const PHOTO = { top: 4, below: 4, sunAt: .60046 }, BRIGHT = 1.25; // BRIGHT: how the photo's light is scaled to the city's
-const HAZE = new THREE.Color(.50, .60, .70), GLOW = new THREE.Color(.95, .84, .66);
+const HAZE = new THREE.Color(.47, .61, .78), GLOW = new THREE.Color(.98, .89, .74);
 const vec = (c) => `vec3(${[c.r ?? c.x, c.g ?? c.y, c.b ?? c.z].map((v) => v.toFixed(4)).join(', ')})`, SUN = SUN_AT.clone().normalize();
 
 // Haze thickens with distance, thins with height, and is warm toward the sun. It replaces three's own fog in every material.
@@ -13,7 +13,7 @@ Object.assign(THREE.ShaderChunk, {
   fog_pars_fragment: '#ifdef USE_FOG\nuniform vec3 fogColor; varying vec3 vFar;\n#endif',
   fog_fragment: `#ifdef USE_FOG
     float farAway = length(vFar); vec3 toward = vFar / max(farAway, .001);
-    float air = 1. - exp(-max(farAway - 40., 0.) * .00019 * exp(-max(vFar.y, 0.) * .004));
+    float air = 1. - exp(-max(farAway - 40., 0.) * .00042 * exp(-max(vFar.y, 0.) * .006));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(fogColor, ${vec(GLOW)}, pow(max(dot(toward, ${vec(SUN)}), 0.), 5.)), air);
   #endif` });
 
@@ -28,16 +28,49 @@ Object.assign(THREE.ShaderChunk, {
     #endif
     #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
     if (directLight.visible && receiveShadow) {
-      DirectionalLightShadow w = directionalLightShadows[0]; float lit = getShadow(directionalShadowMap[0], w.shadowMapSize, w.shadowIntensity, w.shadowBias, w.shadowRadius, vDirectionalShadowCoord[0]);
+      DirectionalLightShadow w = directionalLightShadows[0]; float lit = SHADE_NEAR(directionalShadowMap[0], w.shadowMapSize, w.shadowIntensity, w.shadowBias, w.shadowRadius, vDirectionalShadowCoord[0]);
       #if NUM_DIR_LIGHT_SHADOWS > 1
       vec2 edge = abs(vDirectionalShadowCoord[0].xy - .5) * 2.; float out_ = smoothstep(.86, .98, max(edge.x, edge.y));
-      if (out_ > 0.) { w = directionalLightShadows[1]; lit = mix(lit, getShadow(directionalShadowMap[1], w.shadowMapSize, w.shadowIntensity, w.shadowBias, w.shadowRadius, vDirectionalShadowCoord[1]), out_); }
+      if (out_ > 0.) { w = directionalLightShadows[1]; lit = mix(lit, SHADE_FAR(directionalShadowMap[1], w.shadowMapSize, w.shadowIntensity, w.shadowBias, w.shadowRadius, vDirectionalShadowCoord[1]), out_); }
       #endif
       directLight.color *= lit;
     }
     #endif
     RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
   #endif` + all.slice(to);
+}
+
+// How a shadow's edge looks. Phones: the same everywhere. Otherwise it is crisp where the thing that throws it stands and softens with the distance from it,
+// because the sun is a disc and not a point: first a look for what is in the way and how far off, then a patch of the map as wide as the sun seems from there.
+const DEEP = 419, SPAN = 85, WIDE = 620, DISC = .022; // depth of the near map, m; half the width of both maps, m; how fast an edge softens, m for each m
+const turning = new Float32Array(1); THREE.ShaderLib.physical.uniforms.turning = { value: turning }; // another pattern in every frame, which the blend of frames (finish.js) smooths out
+function softShadows(few) {
+  const C = THREE.ShaderChunk, pars = C.shadowmap_pars_fragment;
+  if (few) { C.shadowmap_pars_fragment = pars + '\n#define SHADE_NEAR getShadow\n#define SHADE_FAR getShadow'; return; }
+  const was = 'uniform sampler2DShadow directionalShadowMap'; if (!pars.includes(was)) throw new Error('three has changed its shadows');
+  C.shadowmap_pars_fragment = pars.replace(was, 'uniform sampler2D directionalShadowMap') + `
+  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+  uniform float turning[1];
+  float dither() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy + turning[0] * 5.588238, vec2(.06711056, .00583715)))); }
+  vec2 spot(int i, float n, float turn) { float a = float(i) * 2.39996 + turn; return vec2(cos(a), sin(a)) * sqrt((float(i) + .5) / n); }
+  float four(sampler2D map, vec2 size, vec2 uv, float z) { // four points of the map, weighed by how near they are
+    vec2 p = uv * size - .5, f = fract(p); ivec2 i = ivec2(floor(p)); vec4 d = vec4(texelFetch(map, i, 0).r, texelFetch(map, i + ivec2(1, 0), 0).r, texelFetch(map, i + ivec2(0, 1), 0).r, texelFetch(map, i + ivec2(1, 1), 0).r), s = step(vec4(z), d);
+    return mix(mix(s.x, s.y, f.x), mix(s.z, s.w, f.x), f.y);
+  }
+  float SHADE_NEAR(sampler2D map, vec2 size, float strong, float bias, float radius, vec4 c) {
+    vec3 p = c.xyz / c.w; p.z += bias; if (p.x < .004 || p.x > .996 || p.y < .004 || p.y > .996 || p.z > 1.) return 1.;
+    float turn = dither() * 6.2831853, found = 0., n = 0., seek = 14. * ${DISC} / ${(SPAN * 2).toFixed(1)};
+    for (int i = 0; i < 7; i++) { float d = textureLod(map, p.xy + spot(i, 7., turn) * seek, 0.).r; if (d < p.z - .00006) { found += d; n++; } }
+    if (n < .5) return 1.;
+    float edge = clamp((p.z - found / n) * ${DEEP.toFixed(1)} * ${DISC}, .035, .5) / ${(SPAN * 2).toFixed(1)}, lit = 0.; if (n > 6.5 && edge < seek * .3) return 0.;
+    for (int i = 0; i < 9; i++) { vec2 o = spot(i, 9., turn) * edge; lit += four(map, size, p.xy + o, p.z - length(o) * ${(SPAN * 2 / DEEP).toFixed(4)} * .3); }
+    return lit / 9.;
+  }
+  float SHADE_FAR(sampler2D map, vec2 size, float strong, float bias, float radius, vec4 c) {
+    vec3 p = c.xyz / c.w; p.z += bias; if (p.x < 0. || p.x > 1. || p.y < 0. || p.y > 1. || p.z > 1.) return 1.;
+    float turn = dither() * 6.2831853, lit = 0.; for (int i = 0; i < 3; i++) lit += four(map, size, p.xy + spot(i, 3., turn) * 1.2 / size, p.z); return lit / 3.;
+  }
+  #endif`;
 }
 
 // Clouds drift over the city and take most of the sun from what lies under them.
@@ -48,11 +81,11 @@ THREE.ShaderChunk.lights_physical_pars_fragment += `
   uniform vec2 drift;
   float underClouds(vec3 p) {
     vec2 q = (p.xz - ${vec(SUN)}.xz / ${SUN.y.toFixed(4)} * p.y) / 1000. - drift; float c = texture2D(wearNoise, q).r * .8 + texture2D(wearNoise, q * 3.7 - drift).g * .2;
-    return 1. - .72 * smoothstep(.54, .68, c);
+    return 1. - .62 * smoothstep(.58, .72, c);
   }
   #endif`;
 
-export function sky(renderer, scene, photo, few) {
+export function sky(renderer, scene, photo, few) { softShadows(few);
   const map = new THREE.Texture(photo); Object.assign(map, { flipY: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, generateMipmaps: false, needsUpdate: true });
   const turn = PHOTO.sunAt - Math.atan2(SUN.z, SUN.x) / (2 * Math.PI);
   const dome = new THREE.Mesh(new THREE.SphereGeometry(6000, 48, 24), new THREE.ShaderMaterial({
@@ -75,10 +108,10 @@ export function sky(renderer, scene, photo, few) {
   renderer.toneMapping = THREE.NoToneMapping; dome.material.uniforms.disc.value = 0; scene.environment = pm.fromScene(lit, .01, 1, 9000).texture; dome.material.uniforms.disc.value = 1; renderer.toneMapping = was;
   scene.add(dome); scene.fog = new THREE.Fog(HAZE);
 
-  const light = (size, span, far, normalBias) => { const l = new THREE.DirectionalLight(new THREE.Color(1, .83, .6), 6.2); l.castShadow = true; l.shadow.mapSize.set(size, size); Object.assign(l.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far }); l.shadow.bias = -.0004; l.shadow.normalBias = normalBias; scene.add(l, l.target);
+  const light = (size, span, far, normalBias) => { const l = new THREE.DirectionalLight(new THREE.Color(1, .885, .74), 8.6); l.castShadow = true; l.shadow.mapSize.set(size, size); Object.assign(l.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far }); l.shadow.bias = -.0004; l.shadow.normalBias = normalBias; scene.add(l, l.target);
     const map = l.shadow.map = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat, generateMipmaps: false }), depth = map.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedIntType); // as three makes it, but the colour that nobody looks at takes one byte, not four
-    Object.assign(depth, { format: THREE.DepthFormat, compareFunction: THREE.LessEqualCompare, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); l.shadow.camera.updateProjectionMatrix(); renderer.setRenderTarget(map); renderer.clear(); renderer.setRenderTarget(null); return l; }; // cleared, since the street's mirror is drawn before the first shadows
-  const SPAN = 85, size = few ? 1024 : 4096, near = light(size, SPAN, 420, .06), wide = few ? null : light(4096, 620, 2400, .5), last = new THREE.Vector3(1e9, 0, 0);
+    Object.assign(depth, { format: THREE.DepthFormat, compareFunction: few ? THREE.LessEqualCompare : null, minFilter: few ? THREE.LinearFilter : THREE.NearestFilter, magFilter: few ? THREE.LinearFilter : THREE.NearestFilter }); l.shadow.camera.updateProjectionMatrix(); renderer.setRenderTarget(map); renderer.clear(); renderer.setRenderTarget(null); return l; }; // cleared, since the street's mirror is drawn before the first shadows
+  const size = few ? 1024 : 4096, near = light(size, SPAN, 420, .06), wide = few ? null : light(4096, WIDE, 2400, .5), last = new THREE.Vector3(1e9, 0, 0);
   if (!few) near.shadow.bias = -.00012; // 5 cm, so that ledges and sills throw a shadow
   if (wide) { wide.shadow.autoUpdate = false; wide.shadow.bias = -.0006; }
   // The map moves by whole points only, as the sun sees it, or the edges of all shadows would tremble while you move.
@@ -87,9 +120,9 @@ export function sky(renderer, scene, photo, few) {
   return {
     move(p, me, yaw, dt) {
       WIND.forEach((w, i) => { drift[i] += w * dt; });
-      dome.position.copy(p);
+      turning[0] = (turning[0] + 1) % 32; dome.position.copy(p);
       put(near, SPAN, size, me.x + Math.sin(yaw) * 45, me.y, me.z + Math.cos(yaw) * 45, SUN_AT.length()); // the shadows lie mostly ahead
-      if (wide && Math.hypot(me.x - last.x, me.z - last.z) > 80) { last.set(me.x, 0, me.z); put(wide, 620, 4096, me.x, me.y, me.z, 1200); wide.shadow.needsUpdate = true; }
+      if (wide && Math.hypot(me.x - last.x, me.z - last.z) > 80) { last.set(me.x, 0, me.z); put(wide, WIDE, 4096, me.x, me.y, me.z, 1200); wide.shadow.needsUpdate = true; }
     },
   };
 }
