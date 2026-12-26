@@ -56,6 +56,5 @@ export function rail(anisotropy, scans) {
     bed: overgrown(std(low, { color: new THREE.Color('#d2c6b4').multiplyScalar(1.15), side: THREE.DoubleSide }), .8), // the flat ground below a siding, seen where it crosses a street
     stones: std({}, { color: '#b9b1a6', flatShading: true }),
     growth: std({}, { ...tint, side: THREE.DoubleSide }),
-    platform: std(scan('slabs', 1.78), { color: '#d3d1cb' }),
   };
 }

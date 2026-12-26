@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { kit, pictures } from './shapes.js';
 import { RATHAUS, rathaus } from './rathaus.js';
 import { loewe } from './loewe.js';
+import { HOME, station } from './station.js';
 import { villa } from './villa.js';
 
 const WHITE = '#f0ece3', STONE = '#b9b8b8', SAND = '#dccfb4', SLATE = '#3d4148', COPPER = '#7fa893', OXIDE = '#813d35', YELLOW = '#dfb35c', GREY = '#54565b', INN = '#77393a';
@@ -84,7 +85,7 @@ function turm(world) {
 }
 
 // Each belongs to the tile it stands on.
-const PLACES = [[rathaus, -35.4, -33.6], [laurentius, 31.6, -27.7], [loewe, 47, 24.8], [inn, 45, 11.8], [villa, 23.9, 74.7], [gnadenkirche, 336.7, 50.4], [turm, 212, 165.8]];
+const PLACES = [[rathaus, -35.4, -33.6], [laurentius, 31.6, -27.7], [loewe, 47, 24.8], [inn, 45, 11.8], [villa, 23.9, 74.7], [gnadenkirche, 336.7, 50.4], [turm, 212, 165.8], [station, ...HOME]];
 export function landmarks(world, mats) {
   const group = new THREE.Group();
   for (const [make, x, z] of PLACES) {
