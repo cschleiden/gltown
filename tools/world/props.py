@@ -7,8 +7,9 @@ import random
 import shapely
 import shapely.affinity
 from .base import area, dump, inside, layer
+from .buildings import rises, survey
 from .garages import drives
-from .ground import houses
+from .ground import houses, thirties
 from .roads import clear_of, road_shapes
 
 rnd = random.Random(3); corner = set(); cars, bays = [], []  # bays: how long each parking place is
@@ -21,6 +22,7 @@ for r in layer("infra"):
         if 1.9 < math.dist(*b) < 4 and math.dist(*a) < 8: cars.append((g.centroid.x, g.centroid.y, math.atan2(a[1][0] - a[0][0], a[1][1] - a[0][1]) + (math.pi if rnd.random() < .5 else 0))); bays.append(math.dist(*a) + .3)
 joined = shapely.STRtree([shapely.Point(p) for l, _, _ in road_shapes for p in (l.coords[0], l.coords[-1])])
 lanes = shapely.STRtree([l for l, _, _ in road_shapes])
+flats = shapely.STRtree([g.centroid for g, h in zip(survey, rises) if h > 9 and g.area > 90])  # where many live in one house, the kerb is full
 for n, (l, w, c) in enumerate(road_shapes):
     if c not in ("primary", "secondary", "tertiary", "residential", "unclassified", "living_street", "pedestrian"): continue
     w -= 3 if c not in ("living_street", "pedestrian") else 0
@@ -31,9 +33,9 @@ for n, (l, w, c) in enumerate(road_shapes):
     def way_in(x, z, a, long, wide): s, k = math.sin(a), math.cos(a); return drives.intersects(shapely.Polygon([(x + s * f * long / 2 + k * e * wide / 2, z + k * f * long / 2 - s * e * wide / 2) for f, e in ((1, 1), (1, -1), (-1, -1), (-1, 1))]))  # a driveway stays free
     if c in ("residential", "living_street"):
         for t in np.arange(12, l.length - 12, 6.4):
-            if rnd.random() < .33:
-                x, z, a = beside(t, w / 2 - 1.05)
-                if not clear(x, z, 1.3, True) or way_in(x, z, a, 4.6, 3.4): continue
+            x, z, a = beside(t, w / 2 - 1.05)
+            if rnd.random() < (.68 if len(flats.query(shapely.Point(x, z), predicate="dwithin", distance=32)) else .36):
+                if not clear(x, z, 1.3, True) or way_in(x, z, a, 4.6, 3.4) or thirties.dwithin(shapely.Point(x, z), 5): continue
                 if math.cos(beside(t + 6, 0)[2] - beside(t - 6, 0)[2]) < .9: corner.add((x, z, a))  # nobody parks in a sharp bend, or no car gets past
                 cars.append((x, z, a)); bays.append(9)
 for g in shapely.get_parts(drives):  # at home: a car on many a driveway, nose to the house or to the street

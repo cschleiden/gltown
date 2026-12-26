@@ -24,7 +24,7 @@ export function soil(world, bank) { // the painted ground; bank: also how it goe
       float wet = smoothstep(-.2, -.03, vDeep.x + (a1.r - .5) * .12), mud = smoothstep(-.32, -.1, vDeep.x + (a1.g - .5) * .3); // the bank: turf, then bare earth, dark where the water wets it
       diffuseColor.rgb = mix(mix(diffuseColor.rgb, earth * .8, mud), vec3(.42, .41, .385) * (.75 + .5 * a1.r), smoothstep(.3, .7, vDeep.y)) * mix(1., .5, wet); // vDeep.y: a tank of concrete` : ''}`);
     p.fragmentShader = p.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      { vec3 r = texture2D(stonesUp, joint).xyz * 2. - 1.; normal = normalize(normal + (viewMatrix * vec4(r.x, 0., -r.y, 0.)).xyz * .9 * flags * paves); }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(1., .62 + .3 * texture2D(lawnNoise, at / 5.1).g, paves);');
+      { vec3 r = texture2D(stonesUp, joint).xyz * 2. - 1.; normal = normalize(normal + (viewMatrix * vec4(r.x, 0., -r.y, 0.)).xyz * .9 * flags * paves); }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(1., .80 + .16 * texture2D(lawnNoise, at / 5.1).g, paves);');
     if (bank) { p.vertexShader = p.vertexShader.replace('varying vec2 at;', 'varying vec2 at; attribute vec2 deep; varying vec2 vDeep;').replace('at = position.xz;', 'at = position.xz; vDeep = deep;'); p.fragmentShader = p.fragmentShader.replace('varying vec2 at;', 'varying vec2 at; varying vec2 vDeep;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .42, smoothstep(-.2, -.03, vDeep.x));'); }
   };
   material.customProgramCacheKey = () => `soil${bank ? 1 : 0}${blur}`; return material;
@@ -53,7 +53,7 @@ export function* ground(world, anisotropy, cut) { // one square at a time; cut: 
 const TOP = .1, ROAD = -.02, LOW = .012; // sidewalks, carriageways, dropped kerbs
 const SURFACE = { street: [ROAD, 8], drop: [TOP, 3.2, 'walk'], ramp: [TOP, 7, 'parking'], beside: [TOP, 7, 'parking'], stair: [.14, 1.6, 'walk'], bed: [.05, 4], band_: [TOP, 1.6], zone: [TOP, 2], square: [TOP, 2.6], walk: [TOP, 3.2], lane: [TOP, 8], drive: [TOP, 2.4, 'town'], path: [TOP, 5], parking: [TOP, 7], grass: [.04, 0], town: [TOP, 2], earth: [0, 0], line: [TOP, 1],
   hem: [TOP, 1.25, 'setts_'], bank: [TOP, 1.8, 'stone'], setts_: [TOP, 2, 'zone'], guide: [TOP + .004, .6], mend: [ROAD, 5, 'mended'], worn: [ROAD, 6, 'mended'], seam: [ROAD, 2, 'mended'] };
-const OVER = { mend: .004, worn: .004, seam: .006, line: .012 }, SHADE = { mend: [.5, .5, .52], worn: [1.42, 1.4, 1.35], seam: [.2, .2, .21], bank: [.46, .48, .52] }; // what lies on another surface, how far above it, and what mends the asphalt
+const OVER = { mend: .004, worn: .004, seam: .006, line: .012 }, SHADE = { mend: [.70, .70, .72], worn: [1.20, 1.19, 1.16], seam: [.52, .52, .53], bank: [.46, .48, .52] }; // what lies on another surface, how far above it, and what mends the asphalt
 const BLOCK = 750;
 
 export function* pieces({ n, d }) { // small polygons: corners, then triangles as numbers of corners
@@ -70,7 +70,7 @@ export const slope = (world, x, z) => { const a = (world.lie(x - 1, z) - world.l
 
 export function areas(world, data) { for (const _ of areasBy(world, data)); } // all at once
 export function* areasBy(world, data) { // a little at a time; world: a tile, or a bridge or tunnel that lies on another height (levels.js)
-  const edge = kerbLine(data.edge), near = edgeFinder(edge), floor = new Map(); // floor: the triangles of what lies lower, by square of 5 m
+  const edge = world.edge = kerbLine(data.edge), near = edgeFinder(edge), floor = new Map(); // floor: the triangles of what lies lower, by square of 5 m
   world.dip = (x, z) => {
     for (const [a, b, c, la, lb, lc] of floor.get(Math.floor(x / 5) * 4096 + Math.floor(z / 5)) ?? []) {
       const D = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]), u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (z - c[1])) / D, v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (z - c[1])) / D;

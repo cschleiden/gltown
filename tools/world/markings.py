@@ -1,7 +1,7 @@
 """White lines on the road, by the German rules, from what the map knows: lane lines, stop and give-way lines, crossings, arrows, parking bays.
 
 From the map: crossings and their kind, signals and the way they face, one-way streets, which street has priority (by its class), parking spaces.
-By rule: where lines start, stop and are solid, and arrows (from the turns that a junction has). Not in the map, so not drawn: cycle lanes."""
+By rule: where lines start, stop and are solid, and arrows (from the turns that a junction has), and a painted 30 where a street with that limit leaves one with more priority. Not in the map, so not drawn: cycle lanes."""
 import math
 import numpy as np
 import shapely
@@ -90,8 +90,15 @@ def crossing_kind(tags):
     return "plain"
 
 
-def markings(streets, points, bays, spaces):
-    """streets: (line, width, class, one way, link, name). points: (point, class, tags). bays: (shape, tags) of parking beside the street, spaces: (shape, tags) of single places.
+def thirty(p, d):
+    """The 30 on the carriageway, 2.4 m tall, to be read by who drives along d. p: its middle."""
+    r = right(d); put = lambda pts, u0: LineString([p + d * v + r * (u + u0) for u, v in pts]); arc = lambda v0, a0, a1: [(.27 * math.cos(a), v0 + .56 * math.sin(a)) for a in np.linspace(a0, a1, 9)]
+    three = put([*arc(.56, 2.6, -1.5), *arc(-.56, 1.5, -2.6)], -.45); zero = put([(.28 * math.cos(a), .58 * (1 if math.sin(a) > 0 else -1) * (abs(math.sin(a)) > .01) + .54 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 25)], .45)
+    return union([g.buffer(.085, cap_style="flat") for g in (three, zero)])
+
+
+def markings(streets, points, bays, spaces, calm=lambda x, z: False):
+    """streets: (line, width, class, one way, link, name). points: (point, class, tags). bays: (shape, tags) of parking beside the street, spaces: (shape, tags) of single places. calm(x, z): does the map have a limit of 30 there?
     Returns the painted shapes, the lines on which people cross, and the rules behind the paint for whoever puts up signs: a list of
     dict(kind, x, z, dx, dz, w, oneway, name): a point on the middle of the street, the way one drives there, and the width of the carriageway.
     Kinds: zebra, lights, plain (crossings), stop (a signal's stop line), yield, yield_ring (into a roundabout), priority (the arm that the others yield to), oneway (where one begins)."""
@@ -159,6 +166,8 @@ def markings(streets, points, bays, spaces):
             if not 0 < at < s.length: continue
             c, d = s.at(at); d = d * way; u0, u1 = (-s.w / 2 if s.oneway else .1), s.w / 2; add("give-way lines", *[quad(c, d, WIDE, .5, u, -WIDE) for u in np.arange(u0, u1 - .3, .75)])
             stops.append((s, at, way)); rule("yield_ring" if top == 9 else "yield", s, at, way); giving = True
+            if top < 9 and s.rank == 1 and not s.oneway and s.length > 40 and calm(*s.at(at - way * 14)[0]):  # where a zone begins, for who turns into it
+                rules[-1]["calm"] = True; q, e = s.at(at - way * 11); e = -e * way; add("painted 30", thirty(q + right(e) * min(s.w / 4, 1.7), e))
         for a in main if giving and top < 9 else []:
             if not (a["s"].oneway and a["way"] > 0): rule("priority", a["s"], a["t"] + a["way"] * 12, -a["way"])
     for s in all_:
