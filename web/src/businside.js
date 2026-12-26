@@ -11,7 +11,7 @@ const BACK = area(4, 434, 248, 380), CUSHION = area(260, 434, 248, 250), DASH = 
 export const RAISED = [-4.72, -1.95]; // where there is a step up beside the aisle
 export const SEATS = [ // x, z of the back, 1 looking ahead or -1 back, height of the feet over the floor; pairs at the wall and at the aisle
   ...[1, -1].flatMap((s) => [2.02, 1.27, .52].flatMap((z) => [.93, .48].map((x) => [s * x, z, 1, 0]))),
-  ...[1, -1].flatMap((s) => [[-2.76, 1], [-2.72, -1], [-4.4, 1]].flatMap(([z, way]) => [.93, .48].map((x) => [s * x, z, way, STEP]))), ...[-.9, -.45, 0, .45, .9].map((x) => [x, -5.38, 1, STEP]), [-.92, 3.02, 1, .72]];
+  ...[1, -1].flatMap((s) => [[-2.76, 1], [-2.72, -1], [-4.4, 1]].flatMap(([z, way]) => [.93, .48].map((x) => [s * x, z, way, STEP]))), ...[-.9, -.45, 0, .45, .9].map((x) => [x, -5.38, 1, STEP]), [-.92, 3.02, 1, .42]];
 export const DRIVER = [.62, 4.36, 1, .12];
 
 const picture = (anisotropy) => {
@@ -52,7 +52,7 @@ export function interior() {
   }
   o.quad([-.61, TOP, tail], [.61, TOP, tail], [.61, TOP, NOSE + .1], [-.61, TOP, NOSE + .1], PALE); for (const z of [-3.4, -1, 1.6]) o.at(M().makeRotationX(Math.PI / 2).setPosition(0, TOP - .006, z), () => { o.slab(.7, .8, .012, WALL, { r: .08 }); for (let k = -3; k < 4; k++) o.box(-.24, .24, k * .06 - .008, k * .06 + .008, .004, .012, DARK); }); // air
   o.quad([-1.22, FLOOR, tail], [1.22, FLOOR, tail], [1.22, TOP, tail], [-1.22, TOP, tail], WALL); o.at(M().makeTranslation(.0, 2.05, tail + .012), () => o.slab(1.7, .7, .02, BLACK, { r: .06 })); for (const x of [-.62, .62]) o.at(M().makeTranslation(x, 2.05, tail + .026), () => o.slab(.26, .36, .006, WALL, { r: .01, face: PIC, uv: POSTER }));
-  for (const s of SEATS) seat(o, s, s[3] > .5 ? .5 : .43);
+  for (const s of SEATS) seat(o, s, s[3] > .3 ? .5 : .43);
   // The doors: jambs, sill, screens with bent red rails
   for (const d of DOORS) {
     for (const e of [-1, 1]) { const z = d + e * (WIDE / 2 + .03), q = [[-inner(FLOOR), FLOOR, z], [-sideX(FLOOR), FLOOR, z], [-sideX(LINTEL), LINTEL, z], [-inner(LINTEL), LINTEL, z]]; o.quad(...(e > 0 ? q : q.reverse()), BLACK); } o.quad([-sideX(LINTEL), LINTEL, d - .66], [-inner(LINTEL), LINTEL, d - .66], [-inner(LINTEL), LINTEL, d + .66], [-sideX(LINTEL), LINTEL, d + .66], BLACK);
