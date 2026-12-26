@@ -21,6 +21,8 @@ export function ground(anisotropy, scans) {
     zone: std(scan('pavers', 1), { color: '#b9bab8', ...flat(7) }),
     darkpaving: std(scan('pavers', 1.3), { color: '#5c6474', ...flat(9) }), // the drive of a house modelled by hand
     bedding: std(scan('gravel', 1.6), { color: '#54402d', ...flat(9) }), // the soil of its flower bed, where the city has a sidewalk
+    loose: std(scan('gravel', 1), { vertexColors: true, ...flat(5) }), // gravel and bark in front yards; streets.js gives the colour
+    curb_: std({}, { color: '#8f8d87', ...flat(6) }), // the narrow stones around them
     town: overgrown(std(scan('pavers', 1), { color: '#b9bab8', ...flat(2) }), .6),
     band_: std(scan('pavers', 1), { color: '#a9897f', ...flat(7) }),
     street: std(scan('asphalt', 2, 1.7), { ...grain(), color: '#9da0a4', ...flat(8) }),
