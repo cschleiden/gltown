@@ -123,11 +123,11 @@ export function sky(renderer, scene, photo, few) { softShadows(few);
   const right = new THREE.Vector3(0, 1, 0).cross(SUN).normalize(), up = SUN.clone().cross(right), at = new THREE.Vector3();
   const put = (l, span, size, x, y, z, high) => { const g = span * 2 / size, whole = (a) => { const v = at.dot(a); at.addScaledVector(a, Math.round(v / g) * g - v); }; at.set(x, y, z); whole(right); whole(up); at.addScaledVector(SUN, Math.round(at.dot(SUN) / 8) * 8 - at.dot(SUN)); l.target.position.copy(at); l.position.copy(at).addScaledVector(SUN, high); };
   return {
-    move(p, me, yaw, dt) {
+    move(p, me, yaw, dt) { // true when the wide map is drawn with this frame
       WIND.forEach((w, i) => { drift[i] += w * dt; });
       turning[0] = (turning[0] + 1) % 32; dome.position.copy(p);
       put(near, SPAN, size, me.x + Math.sin(yaw) * 45, me.y, me.z + Math.cos(yaw) * 45, SUN_AT.length()); // the shadows lie mostly ahead
-      if (wide && Math.hypot(me.x - last.x, me.z - last.z) > 80) { last.set(me.x, 0, me.z); put(wide, WIDE, 4096, me.x, me.y, me.z, 1200); wide.shadow.needsUpdate = true; }
+      const again = !!wide && Math.hypot(me.x - last.x, me.z - last.z) > 80; if (again) { last.set(me.x, 0, me.z); put(wide, WIDE, 4096, me.x, me.y, me.z, 1200); wide.shadow.needsUpdate = true; } return again;
     },
   };
 }
