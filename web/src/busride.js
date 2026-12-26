@@ -82,23 +82,23 @@ export class BusRide {
     const w = this.#way(c.path.bus), p = this.#along(w, c.x, c.z, c.dx, c.dz, c.along?.w === w ? c.along.s : undefined); c.along = { w, s: p.s }; const past = p.s + (c.at || c.served && c.s - c.served < 25 ? 16 : 3); return w.at.filter((o) => o.s > past).slice(0, 3).map((o) => o.name);
   }
 
-  search(dt, driving, busy) { // busy: the S-Bahn has something to say here
+  search(dt, driving, busy, train = 1e9) { // busy: one is on the S-Bahn or at its door; train: how far its line is, m
     if (!this.traffic?.lanes) return; if ((this.plan += dt) > .7) { this.plan = 0; if (this.asked) { if (this.on || Math.hypot(this.asked.stop.x - this.me.x, this.asked.stop.z - this.me.z) > 60) this.asked = null; else this.#ask(); } for (const b of this.traffic.buses.near) { b.next = this.next(b.c); b.stopping = !!b.c.at || b.c.why === 'stop'; } }
-    if ((this.age += dt) < .12) return; this.age = 0; const { me } = this, free = !this.on && !driving && !busy; this.door = free ? this.#doorway() : null; this.stop = null; let near = NEAR * 2; if (free) for (const l of [this.traffic.loose(), ...[...this.world.tiles.values()].map((t) => t.stops ?? [])]) for (const g of l) { const d = Math.hypot(g.x - me.x, g.z - me.z); if (d < NEAR && d + (this.#lines(g).length ? 0 : NEAR) < near) { near = d + (this.#lines(g).length ? 0 : NEAR); this.stop = g; } } if (this.list && this.list.stop !== this.stop) this.list = null;
+    if ((this.age += dt) < .12) return; this.age = 0; const { me } = this, free = !this.on && !driving && !busy; this.door = free ? this.#doorway() : null; this.stop = null; let near = NEAR * 2; if (free) for (const l of [this.traffic.loose(), ...[...this.world.tiles.values()].map((t) => t.stops ?? [])]) for (const g of l) { const d = Math.hypot(g.x - me.x, g.z - me.z); if (d < NEAR && d + (this.#lines(g).length ? 0 : NEAR) < near) { near = d + (this.#lines(g).length ? 0 : NEAR); this.stop = g; this.far = d; } } if (this.stop && this.far > train) this.stop = null; if (this.list && this.list.stop !== this.stop) this.list = null;
     if (this.called) { const { c, stop } = this.called; if (!this.traffic.list.includes(c) || c.at || Math.hypot(stop.x - me.x, stop.z - me.z) > 60) this.called = null; } this.#show(busy && !this.on);
   }
   say(text) { this.said = text; this.until = performance.now() + 4000; this.age = 1; this.#show(); }
   #show(quiet) {
     const { on, door, stop, called, $ } = this, rows = []; let items = []; const b = document.body.classList, bus = (c) => `${c.path.bus.name} to ${c.path.bus.to}`; if (!quiet && this.said && performance.now() < this.until) rows.push(['', this.said]);
     if (quiet) ; else if (on) {
-      const { c } = on, next = this.next(c)[0], seat = on.seat ? 'Stand up' : this.#seat() && 'Sit down'; if (c.at) { if (!rows.length) rows.push(['', `${this.traffic.stopName(c.x, c.z) || 'Stop'}, ${next ? `next: ${next}` : 'the line ends here'}`]); if (c.doors > .3) rows.push(['E', 'Get off']); } else if (!rows.length) rows.push(['', `${bus(c)}. ${next ? `Next stop: ${next}` : 'The line ends here'}`]); if (seat) rows.push(['T', seat]);
+      const { c } = on, next = this.next(c)[0], seat = on.seat ? 'Stand up' : this.#seat() && 'Sit down'; if (c.at) { if (!rows.length) rows.push(['', `${this.traffic.stopName(c.x, c.z) || 'Stop'}, ${next ? `next: ${next}` : 'the line ends here'}`]); if (c.doors > .3) rows.push(['E', 'Get off']); } else if (!rows.length) rows.push(['', `${bus(c).replace(/\.$/, '')}. ${next ? `Next stop: ${next}` : 'The line ends here'}`]); if (seat) rows.push(['T', seat]);
     } else if (door && !this.list) { rows.push(['E', `Get on the ${bus(door.c)}`]); if (stop && this.#lines(stop).length > 1) rows.push(['T', 'Another bus']); }
     else if (stop) {
       const all = this.#lines(stop), name = this.traffic.stopName(stop.x, stop.z) || 'Bus stop', names = [...new Set(all.map((o) => o.name))], mine = called?.stop === stop && called.c, asked = this.asked?.stop === stop && this.asked.o;
       if (this.list) { if (!rows.length) rows.push(['', this.list.name ? `Where should the ${this.list.name} go?` : `${name}: which bus?`]); items = this.#choices(stop); }
       else {
         for (const c of this.traffic.list) if (c.shape.bus && c.at && Math.hypot(c.x - stop.x, c.z - stop.z) < 24 && c.dx * -Math.sin(stop.a ?? Math.atan2(-c.dx, -c.dz)) + c.dz * -Math.cos(stop.a ?? Math.atan2(-c.dx, -c.dz)) > 0) rows.push(['', `Here now: ${bus(c)}`]);
-        if (mine) rows.push(['', `${bus(mine)} is on its way, ${Math.max(10, Math.round(Math.hypot(mine.x - stop.x, mine.z - stop.z) / 10) * 10)} m`]); else if (asked) rows.push(['', `${asked.name} to ${asked.to} sets off in a moment`]); else rows.push(['', !all.length ? `${name}: ${this.traffic.serves(stop).length ? 'buses only arrive here' : 'no bus line stops here'}` : all.length === 1 ? `${name}: ${names[0]} to ${all[0].to}` : `${name}: ${names.length > 1 ? 'lines' : 'line'} ${names.join(', ')}`]);
+        if (mine && mine.why === 'you') rows.push(['', `The ${mine.path.bus.name} waits for you to step off the road`]); else if (mine) rows.push(['', `${bus(mine)} is on its way, ${Math.max(10, Math.round(Math.hypot(mine.x - stop.x, mine.z - stop.z) / 10) * 10)} m`]); else if (asked) rows.push(['', `${asked.name} to ${asked.to} sets off in a moment`]); else rows.push(['', !all.length ? `${name}: ${this.traffic.serves(stop).length ? 'buses only arrive here' : 'no bus line stops here'}` : all.length === 1 ? `${name}: ${names[0]} to ${all[0].to}` : `${name}: ${names.length > 1 ? 'lines' : 'line'} ${names.join(', ')}`]);
         if (all.length > 1) rows.push(['T', mine || asked ? 'Another bus' : 'Choose a bus']); else if (all.length && !mine && !asked) rows.push(['T', 'Call the bus']);
       }
     }
@@ -125,5 +125,5 @@ export class Trips { // whichever of the two one rides
   border() { return this.who?.border() ?? null; }
   say(text) { this.rail.say(text); }
   call() { if (this.who) this.who.call(); else if (this.rail.stop) this.rail.call(); else this.bus.call(); }
-  search(dt, driving) { if (this.bus.on) { this.bus.search(dt, driving, false); this.rail.search(dt, true); } else { this.rail.search(dt, driving); this.bus.search(dt, driving, !!(this.rail.on || this.rail.stop || this.rail.door)); } }
+  search(dt, driving) { if (this.bus.on) { this.bus.search(dt, driving, false); this.rail.search(dt, true); } else { this.rail.other = this.bus.door ? 0 : this.bus.stop ? this.bus.far : 1e9; this.rail.search(dt, driving); this.bus.search(dt, driving, !!(this.rail.on || this.rail.door), this.rail.far); } } // the nearer stop has the word
 }

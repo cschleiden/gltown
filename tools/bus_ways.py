@@ -82,9 +82,9 @@ def between(a, b, most=600):  # the runs from the end of a to the beginning of b
 def bay(runs, at):  # the lane in a bus station that has this stop on its right, where the line does not pass the stop itself; the timetable draws such lines over the street outside
     if min(shape[i].distance(shapely.Point(at)) for i, _ in runs) < 12 and not any(ways[i][2] == 4 for i in {i for i, _ in runs}): return []
     out = []; p = shapely.Point(at)
-    for i in tree.query(p.buffer(10)):
+    for i in tree.query(p.buffer(12)):
         i = use[i]; s = shape[i].project(p); a, b = (shape[i].interpolate(min(max(0, s + e), long[i])) for e in (-1, 1)); side = (at[0] - a.x) * -(b.y - a.y) + (at[1] - a.y) * (b.x - a.x); r = i, bool(side > 0)
-        if ways[i][2] == 4 and (s if r[1] else long[i] - s) > 8 and shape[i].distance(p) < 10: out.append((shape[i].distance(p), r))
+        if ways[i][2] == 4 and (s if r[1] else long[i] - s) > 8 and shape[i].distance(p) < 12: out.append((shape[i].distance(p), r))
     return [r for _, r in sorted(out)]
 def from_bay(runs, at, ends):  # it sets off there, and gets there the way the buses come in
     for r in bay(runs[:3], at):

@@ -14,7 +14,7 @@ const follow = (gap, v, lead, least = GAP) => { const want = least + Math.max(0,
 const halt = (d, v, least) => { const left = d - least; if (left < .25 && v < .4) return -3; return 3 * (1.6 - v * v / 2 / Math.max(left, .05)); }; // comes to a stand so far before a line
 
 class Car {
-  constructor(shape, path, s) { Object.assign(this, { shape, path, s, v: 0, a: 0, think: Math.random() * .1, waits: 0, why: '', brake: 0, blink: 0, spin: 0, steer: 0, y: undefined, age: 0, ghost: 0, stood: 0, wish: 0, left: 0, tail: 0 }); this.half = shape.long / 2; this.place(); }
+  constructor(shape, path, s) { Object.assign(this, { shape, path, s, v: 0, a: 0, think: Math.random() * .1, waits: 0, why: '', brake: 0, blink: 0, spin: 0, steer: 0, y: undefined, age: 0, ghost: 0, stood: 0, held: 0, wish: 0, left: 0, tail: 0 }); this.half = shape.long / 2; this.place(); }
   get front() { return this.s + this.half; }
   place() { // the axles stand on the path
     const { path, shape: m } = this; path.at(this.s + m.front, P); path.at(this.s + m.rear, Q); P.x += P.dz * this.left; P.z -= P.dx * this.left; Q.x += Q.dz * this.tail; Q.z -= Q.dx * this.tail; const dx = P.x - Q.x, dz = P.z - Q.z, l = Math.hypot(dx, dz) || 1; this.dx = dx / l; this.dz = dz / l; this.x = Q.x - this.dx * m.rear; this.z = Q.z - this.dz * m.rear; this.fx = P.x; this.fz = P.z; this.rx = Q.x; this.rz = Q.z; this.steer = clamp(wrap(Math.atan2(P.dx, P.dz) - Math.atan2(dx, dz)), -.6, .6);
@@ -36,16 +36,16 @@ export class Traffic {
     if ((this.late += dt) > .3) { this.late = 0; this.#around(eye); this.#come(eye, view); }
     this.list = this.list.filter((c) => {
       if (c.shape.bus) this.#halt(c, dt); c.age += dt; c.ghost = Math.max(0, c.ghost - dt); if ((c.think -= dt) <= 0) { c.think = .08 + Math.random() * .04; c.a = this.#decide(c, now); }
-      const v = c.v; c.v = Math.max(0, c.v + c.a * dt); c.s += (v + c.v) / 2 * dt; c.stood = c.v < .15 ? c.stood + dt : 0; const go = (v + c.v) / 2 * dt, out = go * .13; c.left += clamp(c.wish - c.left, -out, out); c.tail += (c.left - c.tail) * Math.min(1, go / (c.shape.front - c.shape.rear)); c.place(); c.spin += (v + c.v) / 2 * dt / c.shape.radius; const slows = c.a < -.7 && c.v > .1 || c.v < .15 ? 1 : 0; c.brake += (slows - c.brake) * Math.min(1, dt * 14);
+      const v = c.v; c.v = Math.max(0, c.v + c.a * dt); c.s += (v + c.v) / 2 * dt; c.stood = c.v < .15 ? c.stood + dt : 0; if (c.at || /^(light|rail|stop|you)$/.test(c.why) || !(Math.hypot(c.x - c.wasX, c.z - c.wasZ) < 2.5)) { c.held = 0; c.wasX = c.x; c.wasZ = c.z; } else c.held += dt; const go = (v + c.v) / 2 * dt, out = go * .13; c.left += clamp(c.wish - c.left, -out, out); c.tail += (c.left - c.tail) * Math.min(1, go / (c.shape.front - c.shape.rear)); c.place(); c.spin += (v + c.v) / 2 * dt / c.shape.radius; const slows = c.a < -.7 && c.v > .1 || c.v < .15 ? 1 : 0; c.brake += (slows - c.brake) * Math.min(1, dt * 14);
       const far = Math.hypot(c.x - eye.x, c.z - eye.z); if (far > this.reach * 1.3 || c.path.end && c.front > c.path.long - .5 || !this.world.tileAt(c.x, c.z) || this.#lost(c, far, view)) { if (c === this.guest) { c.edge = true; c.v = 0; this.#draw(c, dt, far); return true; } this.#leave(c); return false; }
       this.#draw(c, dt, far); return true;
     }); this.looks.step(view, now); this.buses.step(view, now); this.riders.step({ x: view.x, z: view.z });
   }
   #leave(c) { for (const m of c.path.marks) if (m.kind === 'slim') m.way.users.delete(c); for (const k of c.path.spans) k.way.users.delete(c); c.path.tail.way.users.delete(c); this.#drawer(c.shape).free(c.i); }
   #drawer(m) { return m.bus ? this.buses : m.bike ? this.riders : this.looks; }
-  #lost(c, far, view) { // whoever cannot get on is taken away where nobody sees it, or passes through what blocks it as the last resort
+  #lost(c, far, view) { // whoever cannot get on is taken away where nobody sees it, or passes through what blocks it as the last resort (held: how long it has not got on, even if it creeps)
     const long = c.inside ? 14.5 : 26; // out of a narrow street first, or nobody gets in
-    if (c === this.guest || c === this.called) { if (c.at) this.called = null; if (c.stood > long && /^(car|give|slim|full)$/.test(c.why)) { c.ghost = 8; c.stood = 0; } return false; } if (c.stood < 14 || !/^(car|give|slim|full)$/.test(c.why)) return false; if (far > 110 || !this.#seen(c.x, c.z, view) && far > 30) { this.removed++; return true; } if (c.stood > long) { c.ghost = 8; c.stood = 0; this.wild++; } return false;
+    if (c === this.guest || c === this.called) { if (c.at) this.called = null; if (c.held > long && /^(car|give|slim|full)$/.test(c.why)) { c.ghost = 8; c.stood = c.held = 0; } return false; } if (c.stood < 14 || !/^(car|give|slim|full)$/.test(c.why)) return false; if (far > 110 || !this.#seen(c.x, c.z, view) && far > 30) { this.removed++; return true; } if (c.held > long) { c.ghost = 8; c.stood = c.held = 0; this.wild++; } return false;
   }
   #seen(x, z, view) { return Math.abs(wrap(Math.atan2(x - view.x, z - view.z) - view.yaw)) < 1.05; }
 
@@ -118,11 +118,12 @@ export class Traffic {
     // The body ahead: the first point of the way that something stands on.
     const look = Math.min(60, v * v / 3.2 + 9), r = m.wide + .22; if (!m.bike) this.#pass(c);
     for (const b of this.bodies) {
-      if (b.car === c || c.ghost && b.car || c.nudge > now && !b.car && !b.you) continue; const ex = b.x - c.x, ez = b.z - c.z; if (Math.hypot(ex, ez) > look + b.half + c.half) continue; if (!b.car && !b.you && ex * c.dx + ez * c.dz < front - c.s + .3 && Math.abs(ex * c.dz - ez * c.dx) > m.wide + .1) continue; // beside it, not in front
+      if (b.car === c || c.ghost && b.car || b.car && b.car === c.past && c.pastTill > now || c.nudge > now && !b.car && !b.you) continue; const ex = b.x - c.x, ez = b.z - c.z; if (Math.hypot(ex, ez) > look + b.half + c.half) continue; if (!b.car && !b.you && ex * c.dx + ez * c.dz < front - c.s + .3 && Math.abs(ex * c.dz - ez * c.dx) > m.wide + .1) continue; // beside it, not in front
       const tight = b.car && c.stood > 2 && b.car.by === c && b.car.why === 'car'; // two that wait for each other squeeze past
       for (let s = front + .2; s < front + look; s += .9) { path.at(s, P); if (c.wish || c.left > .1) { const out = c.wish ? Math.min(c.wish, c.left + (s - front) * .13) : Math.max(0, c.left - (s - front) * .13); P.x += P.dz * out; P.z -= P.dx * out; } if (!within(b, P.x, P.z, tight ? m.wide * .4 : r)) continue; const along = b.v * (b.dx * P.dx + b.dz * P.dz); least(follow(s - front, v, Math.max(0, along), b.you || !b.car ? 1.6 : GAP), b.car ? 'car' : b.you ? 'you' : 'people', 0, b.car); break; }
     }
-    if (c.why === 'people' && c.stood > 12) c.nudge = now + 3; if (c.nudge > now && v > .7) least(-1, 'people'); // after a long wait it creeps on, and they are pushed aside
+    if (c.why === 'car' && c.held > 4 && c.by?.by === c && c.by.why === 'car') { c.past = c.by; c.by.past = c; c.pastTill = c.by.pastTill = now + 10; } // two that hold each other up, as in a narrow bend, get past each other
+    if (c.why === 'people' && c.held > 10) c.nudge = now + 5; if (c.nudge > now && v > .7) least(-1, 'people'); // after a long wait it creeps on, and they are pushed aside
     c.blink = c.wish && c.left < c.wish - .3 ? 1 : 0; let over = false, tied = false; const inside = c.inside = path.spans.some((k) => k.way.slim && k.way.users.has(c)); // whoever is in a narrow street already has to come out of it
     for (const k of path.marks) {
       const d = k.s - front;
@@ -134,7 +135,7 @@ export class Traffic {
       if (d < -.6 || d > look + 15) continue;
       if (k.kind === 'light') { const lit = lights(k.signal.street, k.signal.start, now); if (lit === GO || lit === YELLOW && d < v * v / 2 / 3.2) continue; if (d > brake - 1) least(halt(d, v, .8), 'light', k.s); }
       else if (k.kind === 'walk') { if (d > v * v / 2 / 3 - .3 && this.walkers.some((b) => this.#crosses(b, k))) least(halt(d, v, .7), 'walk', k.s); }
-      else if (k.kind === 'stop') { if (!m.bus || k.done || k.s < c.served + 30) continue; if (d < 40) c.blink = -1; if (d > brake) least(halt(d, v, .5), 'stop', k.s); if (!c.at && d < 1.6 && v < .2) { c.at = k; c.waits = 9 + Math.random() * 5; } }
+      else if (k.kind === 'stop') { if (!m.bus || k.done || k.s < c.served + 30) continue; if (d < 40) c.blink = -1; if (d > brake) least(halt(d, v, .5), 'stop', k.s); if (!c.at && d < 1.6 && v < .2) { c.at = k; c.waits = 9 + Math.random() * 5 + (c === this.called ? 8 : 0); } }
       else if (k.kind === 'rail') { if (d > brake - 1 && this.#shut(k, now)) least(halt(d, v, .8), 'rail', k.s); }
     }
     if (c.at) { a = -3; why = 'stop'; c.blink = 0; if (c.waits <= 0) { c.at.done = true; c.at = null; c.served = c.s; } } if (c.leaves > 0) c.blink = 1;
