@@ -31,7 +31,7 @@ const paving = () => { // the platform, 4 metres along and 4 metres from the edg
   speckle(c, 26); return { map: c, bumpMap: rel };
 };
 
-export const PRINT = Object.fromEntries(['name', 'way', 'clock', 'machine', 'poster', 'times', 'map', 'warn', 'stand1', 'stand2', 'stand3', 'stand4', 'nosmoke', 'lightbox', 'bin', 'perf'].map((n, i) => [n, i])); // pictures of 256 by 256, four in a row
+export const PRINT = Object.fromEntries(['name', 'way', 'clock', 'machine', 'poster', 'times', 'map', 'warn', 'nosmoke', 'lightbox', 'bin', 'perf'].map((n, i) => [n, i])); // pictures of 256 by 256, four in a row
 const prints = () => {
   const c = sheet(1024, 1024, '#ffffff'), F = 'Barlow, Arial, sans-serif', on = (n, f) => { c.save(); c.translate(PRINT[n] % 4 * 256, Math.floor(PRINT[n] / 4) * 256); c.beginPath(); c.rect(0, 0, 256, 256); c.clip(); f(); c.restore(); }, box = (h, x, y, w, k) => { c.fillStyle = h; c.fillRect(x, y, w, k); }, say = (t, x, y, s, h = '#fff', a = 'center', w = 600, m) => { c.fillStyle = h; c.font = `${w} ${s}px ${F}`; c.textAlign = a; c.textBaseline = 'middle'; c.fillText(t, x, y, m); };
   const lines = (x, y, w, n, h, step = 7) => { for (let i = 0; i < n; i++) box(h, x, y + i * step, w * between(.5, 1), 2.4); };
@@ -43,7 +43,6 @@ const prints = () => {
   on('times', () => { box('#f7f6ee', 0, 0, 256, 256); box('#f2c500', 0, 0, 256, 38); say('Abfahrt', 14, 20, 26, '#15171a', 'left'); for (const x of [12, 94, 176]) lines(x, 50, 70, 28, '#6f716d'); });
   on('map', () => { box('#f3f3ec', 0, 0, 256, 256); for (const [h, P] of [['#1f8a3c', [[10, 200], [90, 140], [240, 120]]], ['#c8231c', [[20, 40], [110, 130], [230, 220]]], ['#2255a4', [[60, 240], [120, 120], [140, 20]]], ['#8a5aa0', [[10, 100], [120, 128], [246, 60]]]]) { c.strokeStyle = h; c.lineWidth = 6; c.beginPath(); P.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); } lines(12, 226, 80, 4, '#777'); });
   on('warn', () => { box('#ece9dc', 0, 0, 256, 256); c.fillStyle = '#17181a'; c.beginPath(); c.moveTo(128, 8); c.lineTo(250, 176); c.lineTo(6, 176); c.fill(); c.fillStyle = '#f0b91a'; c.beginPath(); c.moveTo(128, 34); c.lineTo(224, 164); c.lineTo(32, 164); c.fill(); say('⚡', 128, 116, 78, '#17181a'); say('Vorsicht Zug', 128, 206, 32, '#17181a'); });
-  ['1', '2', '3', '4'].forEach((n) => on(`stand${n}`, () => { box('#f4f3ec', 0, 0, 256, 256); say('Bussteig', 128, 48, 40, '#1d1f21'); say(n, 128, 138, 120, '#1d1f21'); c.fillStyle = '#1f8a3c'; c.beginPath(); c.arc(128, 224, 21, 0, 7); c.fill(); say('H', 128, 226, 30, '#f3d21b'); }));
   on('nosmoke', () => { box('#f4f3ec', 0, 0, 256, 256); c.strokeStyle = '#c8201c'; c.lineWidth = 20; c.beginPath(); c.arc(128, 116, 84, 0, 7); c.stroke(); box('#17181a', 70, 108, 116, 18); c.beginPath(); c.moveTo(68, 56); c.lineTo(188, 176); c.stroke(); say('Rauchfreier Bahnhof', 128, 230, 25, '#17181a'); });
   on('lightbox', () => { const q = c.createLinearGradient(0, 0, 0, 256); q.addColorStop(0, '#3f8fb8'); q.addColorStop(1, '#d9e9e4'); c.fillStyle = q; c.fillRect(0, 0, 256, 256); c.fillStyle = '#2d6b3b'; c.beginPath(); c.moveTo(0, 200); c.lineTo(80, 120); c.lineTo(150, 180); c.lineTo(210, 130); c.lineTo(256, 170); c.lineTo(256, 256); c.lineTo(0, 256); c.fill(); say('Bergisches Land', 128, 44, 32); say('Wandern ab Bahnhof', 128, 78, 22); });
   on('bin', () => { box('#54585c', 0, 0, 256, 256); box('#16181a', 40, 26, 176, 46); say('Restmüll', 128, 120, 36, '#e6e6e0'); });
@@ -58,8 +57,9 @@ export function station(anisotropy, scans) {
   return {
     steelwork: std(make(steel()), { ...tint, bumpScale: .8, roughness: .55, metalness: .15, side: THREE.DoubleSide }), // for uv at one unit in two metres
     cladding: std(make(cladding()), { ...tint, bumpScale: 1.2, roughness: .6, side: THREE.DoubleSide }), // 2.5 metres
+    slab: std(make(steel()), { ...tint, roughness: .9, ...flat(12) }), // light stone and concrete in the paving
     frosted: std(make(frosted()), glass), clearglass: std(make(clear()), { ...glass, roughness: .06 }),
     platform: std(scan('pavers', 1.6), { color: '#a2a7b0' }), platformtop: std(mirrored(make(paving())), { bumpScale: 1.6, roughness: .95 }),
-    prints: std(make(prints()), { ...tint, roughness: .45 }), yard: std(scan('asphalt', 1), { color: '#96999e', ...flat(9) }), stand: std(scan('pavers', 1.6), { color: '#a2a7b0', ...flat(9) }),
+    prints: std(make(prints()), { ...tint, roughness: .45 }), yard: std(scan('asphalt', 1), { color: '#96999e', ...flat(11) }), stand: std(scan('pavers', 1.6), { color: '#a2a7b0', ...flat(11) }),
   };
 }
