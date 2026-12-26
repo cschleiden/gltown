@@ -11,7 +11,7 @@ import random
 import numpy as np
 import shapely
 from shapely import LineString, Point
-from . import base
+from . import base, limits
 from .base import area, dump, layer, name_of
 from .buildings import hands
 from .garages import drives
@@ -60,7 +60,7 @@ def sign(x, z, a, *plates, back=()):
         tall = max(tall, y)
         for p in l: y -= HIGH[p] + .04; signs.append((p, x, z, h, y + HIGH[p] / 2))
     put("post26" if tall < 2.75 else "post30" if tall < 3.2 else "post34", x, z, a, .1)
-HIGH = dict(yield_=.9, main=.84, first=.9, zebra=.6, zone30=.6, end30=.6, noentry=.6, oneway=.3, onewayleft=.3, nostop=.6, parking=.6, play=.6, zonefoot=.6, ring=.6, halt=.5, goods=.32, ticket=.32); HIGH["yield"] = HIGH.pop("yield_")
+HIGH = dict(yield_=.9, main=.84, first=.9, zebra=.6, zone30=.6, end30=.6, noentry=.6, oneway=.3, onewayleft=.3, nostop=.6, parking=.6, play=.6, zonefoot=.6, ring=.6, halt=.5, goods=.32, ticket=.32); HIGH["yield"] = HIGH.pop("yield_"); HIGH |= dict.fromkeys(["stop30", *[f"limit{v}" for v in limits.KNOWN]], .6) | dict(weekdays=.34, daily=.2)
 
 class Way:
     """A place on a street with the direction of travel."""
@@ -135,6 +135,11 @@ for r, w in zip(rules, at):
     elif k == "oneway" and not twin(w.x + w.dx * 12, w.z + w.dz * 12, w.dx, w.dz):
         for side, what in ((1, "onewayleft"), (-1, "oneway")):
             if p := w.spot(side, 0): sign(*p, turned(w.dz * side, -w.dx * side), what); tell("one-way")
+
+# Speed limits (limits.py), on the right; after a junction where there is room.
+for x, z, dx, dz, w, plates, back in limits.SIGNS:
+    if not zone.contains(Point(x, z)) or plates[0] == "zone30" and any(s[0] == "zone30" and math.dist(s[1:3], (x, z)) < 30 for s in signs): continue
+    if p := Way(x, z, dx, dz, w).spot(1, 0, slide=(0, 2, 4, -2, 6, 9, 12, 16, 20)): sign(*p, turned(-dx, -dz), *plates, back=back); tell("speed limits")
 
 # No entry at the far end of a one-way street, unless its other half runs beside it.
 ends = [(Point(s[0].coords[0]), s) for s in streets if s[3]]
