@@ -17,7 +17,9 @@ from . import base, sites
 from .base import MARGIN, SRC, STEP, dump, inside, wide
 from .buildings import LOD2, function, solids
 from .levels import DRIVE
-from .roads import road_shapes
+from . import plots
+from .outline import road
+from .roads import road_shapes, ways
 from .relief import near as heights_of
 
 X0, X1, Z0, Z1 = base.X0 - MARGIN, base.X1 + MARGIN, base.Z0 - MARGIN, base.Z1 + MARGIN  # the neighbours too: a driveway may come from the next tile
@@ -55,7 +57,7 @@ for b in LOD2:
     if 11 < foot.area < 400 and wide.contains(foot.centroid): garages.append(Garage(b, foot, code))
 
 # How hard it is to drive from the streets to anywhere
-streets = [l.buffer(w / 2) for l, w, c in road_shapes if c in DRIVE - {"pedestrian", "track"}]; street = shapely.union_all(streets); shapely.prepare(street)
+streets = [*[l.buffer(w / 2) for (l, w, c), (*_, side) in zip(road_shapes, ways) if c in DRIVE - {"pedestrian", "track"} and not side], *shapely.get_parts(road.buffer(1.5, quad_segs=2))]; street = shapely.union_all(streets); shapely.prepare(street)
 house_at, street_at = painted(solids, True), painted(streets); wall_near = ndimage.binary_dilation(house_at, iterations=1)
 cost = np.where(green < 60, 1., np.where(green > 190, 6., 2.)); cost[wall_near] *= 3; cost[street_at] = 1
 near = ndimage.binary_dilation(painted([g.foot for g in garages], True), iterations=FAR); useful = ~(house_at & ~street_at) & near; number = np.full(size, -1); number[useful] = np.arange(useful.sum())
@@ -142,7 +144,29 @@ for g in garages:
     if len(way) > FAR or len(way) < 2 and hard[i] > 0: stats["no_way"] += 1; continue
     stats["driveway"] += 1; p = spot[way][:, ::-1] + (X0 + .5, Z0 + .5)
     if len(p) > 1: paths.append(shapely.LineString(pulled([mid + out * 1.5, *p[1:], p[-1] + (p[-1] - p[-2])], g.foot)))
-bare = shapely.union_all(solids); drives = shapely.union_all([*aprons, *[p.buffer(WIDE / 2, quad_segs=3) for p in paths]]).difference(sites.own).union(sites.drive)
+bare = shapely.union_all(solids)
+# Ways in without a garage: where a house's plot is paved in the photo from the sidewalk on, a car stands or passes, so the kerb is lowered there too.
+IN, LEAST = 5.6, 2.6  # metres: how deep the paving has to go, and how wide it has to be
+def entry(plot, there):
+    """The widest paved stretch along the street, as a strip from the kerb into the plot."""
+    best = None
+    for l in shapely.get_parts(shapely.line_merge(plot.boundary.intersection(road.buffer(4.5)).difference(there.buffer(2.5)))):
+        if l.geom_type != "LineString" or l.length < LEAST: continue
+        t = np.arange(.25, l.length, .5); p, a, b = (shapely.get_coordinates(l.interpolate(np.clip(t + d, 0, l.length))) for d in (0, -.4, .4)); d = b - a; d /= np.maximum(np.hypot(*d.T), 1e-6)[:, None]; n = np.c_[-d[:, 1], d[:, 0]]
+        n[~shapely.contains_xy(plot, *(p + n * .6).T)] *= -1; q = p[:, None] + n[:, None] * np.arange(.7, IN, .7)[None, :, None]; c, r = np.floor(q[..., 0] - X0).astype(int), np.floor(q[..., 1] - Z0).astype(int); ok = (c >= 0) & (r >= 0) & (c < size[1]) & (r < size[0])
+        paved = ok & (green[np.clip(r, 0, size[0] - 1), np.clip(c, 0, size[1] - 1)] < 60) & shapely.contains_xy(plot, q[..., 0], q[..., 1]) & ~shapely.contains_xy(bare, q[..., 0], q[..., 1])
+        free = np.r_[0, (paved.mean(1) > .85).astype(int), 0]; ends = np.flatnonzero(np.diff(free))
+        for i, j in zip(ends[::2], ends[1::2]):
+            if (long := (j - i) / 2) < LEAST or best and best[0] >= long: continue
+            m = (i + j - 1) // 2; near = shapely.LineString([p[m], p[m] - n[m] * 6]).intersection(road)
+            if not near.is_empty and .8 < (gap := near.distance(shapely.Point(p[m]))) < 4.5: w = min(long, 3.2) / 2; best = long, shapely.Polygon([p[m] + d[m] * e * w + n[m] * f for e, f in ((-1, -gap - .3), (1, -gap - .3), (1, IN - .4), (-1, IN - .4))])
+    return best and best[1]
+have = shapely.union_all([*aprons, *[p.buffer(WIDE / 2) for p in paths]]); shapely.prepare(have); ins = []
+for _, _, plot in plots.plots(shapely.box(X0, Z0, X1, Z1)):
+    if not 90 < plot.area < 4000 or not plot.dwithin(road, 4) or plot.buffer(-.5).intersects(road) or not bare.intersects(plot) or have.intersection(plot).area > 6 and have.intersects(plot.boundary.intersection(road.buffer(4.5))): continue
+    if (g := entry(plot, have)) is not None: ins.append(g)
+stats["paved ways in"] = len(ins)
+drives = shapely.union_all([*aprons, *ins, *[p.buffer(WIDE / 2, quad_segs=3) for p in paths]]).difference(sites.own).union(sites.drive)
 drives = drives.buffer(.8, quad_segs=2).buffer(-.8, quad_segs=2).difference(bare.buffer(.05)).simplify(.12)  # soft corners
 drives = shapely.union_all([p for p in shapely.get_parts(drives) if p.geom_type == "Polygon" and p.area > 3]); shapely.prepare(drives)
 print("garages", stats, "doors", len(doors), "driveways m²", round(drives.difference(street).area))

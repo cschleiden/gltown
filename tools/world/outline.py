@@ -3,7 +3,7 @@
 The cadastre draws the carriageway from kerb to kerb ("Straßenverkehr"), the sidewalks ("Weg") and the green beside and between them ("Begleitfläche"). The width of a
 street (roads.py) is one number for its whole length, taken from there. Wherever the drawn shape lies around the street's middle line and leaves room for that width, the
 shape itself is laid; elsewhere, on bridges and beside tunnels the street stays as wide as its number says.
-road: all carriageways with sidewalks. verge: green beside them. walk: sidewalks wider than usual. beside(n): how far the kerbs of the n-th of `ways` are from its middle, and its parking pockets."""
+road: all carriageways with sidewalks. verge: green beside them. walk: sidewalks wider than usual. beside(n): how far the kerbs of the n-th of `ways` are from its middle, and its parking pockets. kerb(): the same for any point."""
 import numpy as np
 import shapely
 import shapely.ops
@@ -40,22 +40,31 @@ for (l, w, kind, side), (_, _, c) in zip(ways, road_shapes):
 usual = carriageway(ways); away = union([clear_of.buffer(12), *[g.buffer(1) for g in solids]])
 road = union([whole.intersection(union(near).difference(away)).buffer(-.7).buffer(.7), carriageway(kept), usual.intersection(clear_of.buffer(12.5))])
 road = shapely.make_valid(union([shapely.Polygon(p.exterior, [i for i in p.interiors if shapely.Polygon(i).area > 3]) for p in parts(road.buffer(.3, quad_segs=2).buffer(-.3, quad_segs=2), 20) if p.intersects(usual)]).simplify(.05))
-verge = green.intersection(road.buffer(REACH)).difference(road.buffer(.05)).buffer(-.3).buffer(.3); walk = of("Weg").intersection(road.buffer(5)).buffer(-.5).buffer(.5); shapely.prepare(road)
+verge = union(parts(green.intersection(road.buffer(REACH)).difference(road.buffer(.05)).buffer(-.3).buffer(.3))); walk = union(parts(of("Weg").intersection(road.buffer(5)).buffer(-.5).buffer(.5))); shapely.prepare(road)
+
+
+_edge = shapely.get_parts(road.boundary); _edge = shapely.STRtree([shapely.LineString(c) for q in _edge for c in np.lib.stride_tricks.sliding_window_view(shapely.get_coordinates(q), (2, 2))[:, 0]])
+def kerb(p, out, far):
+    """How far it is from points on a carriageway to its edge, going the way `out`; far where there is none."""
+    q, d = shapely.points(p), np.full(len(p), float(far)); rays = shapely.linestrings(np.stack([p, p + out * far], 1)); i, j = _edge.query(rays, predicate="intersects")
+    if len(i): np.minimum.at(d, i, shapely.distance(q[i], shapely.intersection(rays[i], _edge.geometries[j])))
+    return np.where(shapely.contains(road, q), d, far)
 
 
 def beside(n):
-    """For the n-th street: points along it, how far the kerb is to the left and to the right, which stretches of either side are pockets (0 none, 1 cars stand along the street, 2 across), and whether another street joins there."""
-    l, w, kind, side = ways[n]; t = np.arange(0, l.length, .5); p, out = across(l, t); FAR = w / 2 + REACH + .5; kerbs, kinds = [], []
-    for s in (-1, 1):
-        rays = shapely.linestrings(np.stack([p, p + out * s * FAR], 1)); hit = shapely.intersection(rays, road.boundary); d = shapely.distance(shapely.points(p), hit); kerbs.append(np.where(np.isnan(d) | ~shapely.contains_xy(road, *p.T), FAR, d))
-    full = kerbs[0] + kerbs[1]; others = [ways[i] for i in ends.query(l.buffer(12), predicate="intersects") if i != n and ways[i][3]]; mouth = np.zeros(len(t), bool)
-    for o, ow, _, _ in others: mouth |= shapely.dwithin(shapely.points(p), o, ow / 2 + w / 2 + 3) & ~((t < 3) | (t > l.length - 3)) if shapely.get_num_geometries(o) == 1 and not _straight(l, o) else False
+    """For the n-th street: points along it, how far the kerb is to the left and to the right, and which stretches of either side are pockets: 0 none, 1 cars stand along the street, 2 across."""
+    l, w, kind, side = ways[n]; t = np.arange(0, l.length, .5); p, out = across(l, t); far = w / 2 + REACH + .5; kerbs = [kerb(p, out * s, far) for s in (-1, 1)]; full = kerbs[0] + kerbs[1]; mouth, kinds = np.zeros(len(t), bool), []
+    for i in ends.query(l, predicate="dwithin", distance=12):  # where another street joins
+        o, ow, _, s = ways[i]
+        if i != n and s and not straight(l, o): mouth |= shapely.dwithin(shapely.points(p), o, ow / 2 + 2)
     for d in kerbs:
-        extra = d - grey_opening(d, 2 * ROOM, mode="nearest"); flat = minimum_filter1d(extra, 5, mode="nearest"); kinds.append(np.where(mouth | (d > FAR - .2) | (flat < DEEP), 0, np.where((full >= ACROSS) & (flat > 2), 2, 1)))
-    return t, kerbs, kinds, mouth
+        extra = d - grey_opening(d, 2 * ROOM, mode="nearest"); flat = minimum_filter1d(extra, 5, mode="nearest"); kinds.append(np.where(mouth | (d > far - .2) | (flat < DEEP), 0, np.where((full >= ACROSS) & (flat > 2), 2, 1)))
+    both = (kinds[0] == 2) & (kinds[1] == 2)
+    if both.any(): k = int(np.median(kerbs[1][both]) > np.median(kerbs[0][both])); kinds[1 - k] = np.where(kinds[1 - k] == 2, 1, kinds[1 - k])  # across on one side only, or no car gets out
+    return t, kerbs, kinds
 
 
-def _straight(a, b):
+def straight(a, b):
     """Is b the same street going on at an end of a?"""
     for i in (0, -1):
         for j in (0, -1):

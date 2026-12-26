@@ -10,9 +10,10 @@ from .base import area, dump, inside, layer
 from .buildings import rises, survey
 from .garages import drives
 from .ground import houses, thirties
-from .roads import clear_of, road_shapes
+from . import outline
+from .roads import clear_of, road_shapes, ways
 
-rnd = random.Random(3); corner = set(); cars, bays = [], []  # bays: how long each parking place is
+rnd = random.Random(3); corner = set(); cars, bays, pocketed = [], [], 0  # bays: how long each parking place is
 houses = shapely.union_all([houses, clear_of]); shapely.prepare(houses)
 for r in layer("infra"):
     g, c = r["g"], r["class"]
@@ -31,9 +32,23 @@ for n, (l, w, c) in enumerate(road_shapes):
         return p.x - dz / k * off, p.y + dx / k * off, math.atan2(dx, dz)
     def clear(x, z, r, own): return inside(x, z) and not houses.dwithin(shapely.Point(x, z), r) and all(i == n and own or road_shapes[i][0].distance(shapely.Point(x, z)) > road_shapes[i][1] / 2 + .3 for i in lanes.query(shapely.Point(x, z).buffer(9)))
     def way_in(x, z, a, long, wide): s, k = math.sin(a), math.cos(a); return drives.intersects(shapely.Polygon([(x + s * f * long / 2 + k * e * wide / 2, z + k * f * long / 2 - s * e * wide / 2) for f, e in ((1, 1), (1, -1), (-1, -1), (-1, 1))]))  # a driveway stays free
+    near = lambda a, t, r: a[max(0, round((t - r) * 2)):round((t + r) * 2) + 1]; kerbs, pockets = None, (None, np.zeros(1, int))
+    if ways[n][3] and l.length > 6:  # pockets beside the carriageway: across in deep ones, in a row along the street in others
+        ts, kerbs, pockets = outline.beside(n)
+        for s, d, kinds in zip((-1, 1), kerbs, pockets):
+            for k, pitch, deep in ((1, 5.9, 1.05), (2, 2.6, 2.6)):
+                ends = np.flatnonzero(np.diff(np.r_[0, (kinds == k).astype(int), 0])) / 2
+                for a, b in zip(ends[::2], ends[1::2] - .5):
+                    a, b = a - .5, b + .5; m = int((b - a) / pitch)
+                    for t in (a + b) / 2 + (np.arange(m) - (m - 1) / 2) * pitch:
+                        if rnd.random() > .74 or not 0 < t < l.length: continue
+                        off = float(near(d, t, pitch / 2 - .4).min()) - deep; x, z, h = beside(t, s * off); h += 0 if k == 1 else (math.pi / 2 if (rnd.random() < .8) == (s < 0) else -math.pi / 2)
+                        if off < 1.6 or not clear(x, z, 1.3 if k == 1 else 2.4, True) or way_in(x, z, h, 4.8, 2.2) or thirties.dwithin(shapely.Point(x, z), 4) or any(math.dist(o[:2], (x, z)) < (2.45 if k == 2 else 5) for o in cars[-3:]): continue
+                        cars.append((x, z, h)); bays.append(5.6 if k == 1 else 5.); pocketed += 1
     if c in ("residential", "living_street"):
         for t in np.arange(12, l.length - 12, 6.4):
-            x, z, a = beside(t, w / 2 - 1.05)
+            if near(pockets[1], t, 3.5).any(): continue
+            x, z, a = beside(t, (min(near(kerbs[1], t, 2.4).min(), w / 2 + 1.5) if kerbs else w / 2) - 1.05)
             if rnd.random() < (.68 if len(flats.query(shapely.Point(x, z), predicate="dwithin", distance=32)) else .36):
                 if not clear(x, z, 1.3, True) or way_in(x, z, a, 4.6, 3.4) or thirties.dwithin(shapely.Point(x, z), 5): continue
                 if math.cos(beside(t + 6, 0)[2] - beside(t - 6, 0)[2]) < .9: corner.add((x, z, a))  # nobody parks in a sharp bend, or no car gets past
@@ -53,5 +68,5 @@ def standing(c, free):
     return (*c, k, l, w, h)
 parked = [s for s, c in [(standing(c, r), c) for c, r in zip(cars, room)] if c not in corner]
 print("cars by model", {m["id"]: sum(c[3] == i for c in parked) for i, m in enumerate(MODELS)})
-print("cars", len(parked), "left out in bends", len(corner))
+print("cars", len(parked), "in pockets", pocketed, "left out in bends", len(corner))
 dump("props.json", {k: [round(v * 100) for p in l for v in p] for k, l in dict(cars=parked).items()})

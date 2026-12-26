@@ -23,6 +23,7 @@ from .greens import cell_green
 from .ground import GREEN, houses, lots, squares, town, use, wet
 from . import plots, sites
 from .relief import near as survey
+from .outline import road, walk
 from .roads import clear_of, tracks, ways
 from .surfaces import SIDEWALK
 
@@ -57,14 +58,14 @@ class Land:
     def near(self, g, reach=0.): return len(self.tree.query(g, predicate="dwithin", distance=reach + 1e-6)) > 0
 
 # What belongs to everybody
-street = shapely.union_all([l.buffer(w / 2 + SIDEWALK) for l, w, kind, side in ways if side])
+street = shapely.union_all([road.buffer(SIDEWALK, quad_segs=3), walk])
 lane = shapely.union_all([l.buffer(w / 2 + .35) for l, w, kind, side in ways if not side])
 woods = shapely.union_all([r["g"] for r in layer("land") if r["class"] in ("forest", "wood", "scrub") and "Polygon" in r["g"].geom_type])
 rail = shapely.union_all([l.buffer(2.6) for l in tracks]); used = plots.ground(wide)  # used: what the land is used for
 common = shapely.union_all([g for u, g in used if u.startswith(("Straßenverkehr", "Weg", "Platz"))])  # streets, paths and squares as they are cut in the cadastre
 public = shapely.union_all([clear_of, street, lane, town, *wet, rail])
 brooks = [r["g"].buffer(.8) for r in layer("water") if r["class"] == "stream" and not r["is_intermittent"] and (r.get("level") or 0) >= 0]  # also those too short to be drawn
-kept_free = shapely.union_all([clear_of, sites.own, *wet, *brooks, rail, drives.buffer(.35), shapely.union_all([l.buffer(w / 2 + .35) for l, w, *_ in ways])])
+kept_free = shapely.union_all([clear_of, sites.own, *wet, *brooks, rail, drives.buffer(.35), road.buffer(.35), shapely.union_all([l.buffer(w / 2 + .35) for l, w, _, side in ways if not side])])
 open_ground = shapely.union_all([street.buffer(.9), common.buffer(.9)])  # a line next to this faces the public
 street, lane, public, kept_free, built, drive, open_ground = map(Land, (street, lane, public, kept_free, houses, drives, open_ground))
 
