@@ -2,6 +2,7 @@
 // The road signs follow the pictures of the traffic regulations (StVO), which are free to use. Street names get sheets of their own.
 import * as THREE from 'three';
 import { fit } from './thrift.js';
+import { press } from './press.js';
 
 const N = 8, S = 256; // cells a side, pixels a cell
 const BLUE = '#1f4e9b', RED = '#c1121c', YELLOW = '#f6b60d', INK = '#16181a', PAPER = '#f4f4f0';
@@ -75,7 +76,7 @@ const NAMES = Object.keys(DRAW); if (NAMES.length > N * N) throw new Error('no r
 export function sheet() {
   const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = N * S; g.fillStyle = '#c4c6c6'; g.fillRect(0, 0, c.width, c.height);
   NAMES.forEach((n, i) => { g.save(); g.beginPath(); g.rect(i % N * S, Math.floor(i / N) * S, S, S); g.clip(); g.translate(i % N * S + 4, Math.floor(i / N) * S + 4); g.scale((S - 8) / 100, (S - 8) / 100); DRAW[n][0](kit(g)); g.restore(); });
-  g.fillStyle = '#fff'; g.fillRect(0, 0, S, S); return Object.assign(new THREE.CanvasTexture(fit(c)), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 });
+  g.fillStyle = '#fff'; g.fillRect(0, 0, S, S); return press(Object.assign(new THREE.CanvasTexture(fit(c)), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }));
 }
 export const cell = (name, u, v) => { const i = NAMES.indexOf(name); if (i < 0) throw new Error(`no picture ${name}`); const e = 4.5 / S, k = 1 - 2 * e; return [(i % N + e + u * k) / N, 1 - (Math.floor(i / N) + e + (1 - v) * k) / N]; };
 
@@ -93,7 +94,7 @@ export function nameSheets(names) {
   for (let at = 0; at < names.length; at += cols * rows) {
     const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = cols * px; c.height = Math.ceil(Math.min(cols * rows, names.length - at) / cols) * py; g.textAlign = 'center'; g.textBaseline = 'middle';
     names.slice(at, at + cols * rows).forEach((n, i) => { const x = i % cols * px, y = Math.floor(i / cols) * py; g.fillStyle = PAPER; g.fillRect(x, y, px, py); g.fillStyle = BLUE; g.fillRect(x + 5, y + 5, px - 10, py - 10); g.fillStyle = PAPER; g.font = '600 50px Barlow, "DIN Alternate", Arial, sans-serif'; g.fillText(n, x + px / 2, y + py / 2 + 3, px - 36); });
-    out.push(Object.assign(new THREE.CanvasTexture(fit(c)), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }));
+    out.push(press(Object.assign(new THREE.CanvasTexture(fit(c)), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }), { own: true }));
   }
   return out;
 }

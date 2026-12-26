@@ -1,6 +1,7 @@
 // What grows and stands in gardens: clipped hedges seen from further off, small plants, fences and garden earth.
 import * as THREE from 'three';
 import { fit } from '../thrift.js';
+import { press } from '../press.js';
 import { rnd, between, sheet, clouds, speckle, maker } from './kit.js';
 import { CUT, fuller } from './plants.js';
 
@@ -42,7 +43,7 @@ function fences() { // four fences above each other, each a metre wide and as hi
 }
 
 export function gardens(anisotropy, scans) {
-  const { make, std, scan } = maker(anisotropy, scans, 11), time = { value: 0 }, picture = (c) => { const t = new THREE.CanvasTexture(fit(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy; return t; };
+  const { make, std, scan } = maker(anisotropy, scans, 11), time = { value: 0 }, picture = (c, wrap = THREE.ClampToEdgeWrapping) => { const t = new THREE.CanvasTexture(fit(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy; t.wrapS = wrap; return press(t, { alpha: true }); };
   const hedge = std(make(clipped(scans.leaves, [3, 10, 11], '#141d0a', 420, 105)), { vertexColors: true, bumpScale: 3 }), conifer = std(make(clipped(scans.leaves, [8], '#0f170a', 330, 130)), { vertexColors: true, bumpScale: 3 });
   const small = std({ map: picture(flora()) }, { ...CUT, alphaTest: .4, vertexColors: true, roughness: .9 });
   small.onBeforeCompile = (s) => { // green parts keep their colour, blossoms (the lower row) take the plant's; everything sways a little
@@ -50,7 +51,7 @@ export function gardens(anisotropy, scans) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n { vec3 at = instanceMatrix[3].xyz; transformed.xz += position.y * .06 * vec2(sin(time * 1.7 + at.x * .8 + at.z * .3), cos(time * 1.3 + at.z * .9)); }');
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;').replace('#include <map_fragment>', fuller('.2'));
   };
-  const f = picture(fences()); f.wrapS = THREE.RepeatWrapping;
+  const f = picture(fences(), THREE.RepeatWrapping);
   const fence = std({ map: f }, { ...CUT, alphaTest: .35, vertexColors: true, roughness: .75 }); fence.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', fuller('.1')); };
   const earth = std(scan('gravel', 1.6), { color: '#54402d' });
   return { hedge, conifer, flora: small, fence, laths: std({}, { vertexColors: true, roughness: .8 }), earth, gardenTick: () => { time.value = performance.now() / 1000; } };

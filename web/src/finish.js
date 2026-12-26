@@ -9,8 +9,12 @@ const depthTools = `uniform highp sampler2D depth; uniform mat4 inv; uniform vec
   float away(float d){ return range.x * range.y / (range.y - d * (range.y - range.x)); }
   vec3 at(vec2 uv){ vec4 p = inv * vec4(vec3(uv, texture2D(depth, uv).r) * 2. - 1., 1.); return p.xyz / p.w; }`;
 
-export function finish(renderer, scene, camera, signs) { // signs: drawn last, over the finished picture
-  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }); target.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+// Surfaces show the pictures that suit the size of the screen, not that of the fewer pixels drawn for it: half a step sharper. Before anything is drawn.
+export const crisp = () => { for (const [chunk, of] of Object.entries({ map_fragment: 'map, vMapUv', normal_fragment_maps: 'normalMap, vNormalMapUv', roughnessmap_fragment: 'roughnessMap, vRoughnessMapUv' })) THREE.ShaderChunk[chunk] = THREE.ShaderChunk[chunk].replaceAll(`texture2D( ${of} )`, `texture2D( ${of}, -.5 )`); };
+
+export function finish(renderer, scene, camera, signs) { let share = 1, drawn = new THREE.Vector2(); // signs: drawn last, over the finished picture
+  const LEAN = { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type }; // half the bytes of half floats; no sign and no alpha, and light needs neither
+  const target = new THREE.WebGLRenderTarget(1, 1, { ...LEAN, samples: 4 }); target.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
   const shade = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }), size = new THREE.Vector2();
   const shared = { depth: { value: target.depthTexture }, inv: { value: camera.projectionMatrixInverse }, range: { value: new THREE.Vector2(camera.near, camera.far) }, texel: { value: new THREE.Vector2() } };
   const shading = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...shared, spread: { value: 1 } }, vertexShader, fragmentShader: `varying vec2 vUv; uniform vec2 texel; uniform float spread; ${depthTools}
@@ -39,7 +43,7 @@ export function finish(renderer, scene, camera, signs) { // signs: drawn last, o
     void main(){ float s = 0., n = 0.;
       for (int y = 0; y < 9; y++) for (int x = 0; x < 16; x++) { vec2 q = (vec2(x, y) + .5) / vec2(16., 9.), d = (q - vec2(.5, .42)) * vec2(1.5, 1.9); float w = .25 + exp(-2. * dot(d, d)); s += clamp(texture2D(light, q).a, -7., 1.) * w; n += w; }
       float open_ = clamp((${EYE.rests.toFixed(2)} - s / n) * ${EYE.share}, ${EYE.least.toFixed(2)}, ${EYE.most.toFixed(2)}); gl_FragColor = vec4(mix(texture2D(last_, vec2(.5)).r, open_, much), s / n, 0., 1.); }` });
-  const mixed = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+  const mixed = new THREE.WebGLRenderTarget(1, 1, { ...LEAN, depthBuffer: false });
   const mix = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...shared, glow: { value: glow[1].texture }, picture: { value: target.texture }, shade: { value: shade.texture } }, vertexShader, fragmentShader: `varying vec2 vUv; uniform sampler2D picture, shade, glow; uniform vec2 texel; ${depthTools}
     void main(){
       vec3 c = texture2D(picture, vUv).rgb; float here = away(texture2D(depth, vUv).r), sum = 0., n = .0001;
@@ -47,10 +51,11 @@ export function finish(renderer, scene, camera, signs) { // signs: drawn last, o
       float a = sum / n, lum = dot(c, vec3(.2126, .7152, .0722)); a = mix(a, 1., smoothstep(.7, 2.2, lum) * .6); // sunlit places take less of it
       gl_FragColor = vec4(min(c * mix(vec3(.30, .33, .40), vec3(1.), a), 60.), 1.);
     }` });
-  // Every frame looks at the city from a hair's breadth beside the last one, and is blended with what the frames before showed at the same place.
+  // The city is drawn with fewer pixels than the screen has (share, of each side). Every frame looks at it from a hair's breadth beside the last one, so that
+  // a few frames together have seen every pixel of the screen; each is blended with what the frames before showed at the same place, at full size.
   // That takes the flicker out of leaves, tiles and distant windows. What the frames before got wrong is held to the colours around the pixel now.
-  const past = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })), then = { was: { value: null }, wasFrom: { value: new THREE.Matrix4() }, toWorld: { value: new THREE.Matrix4() }, keep: { value: 0 }, dot_: { value: new THREE.Vector2() }, off: { value: new THREE.Vector2() }, carIn: { value: new THREE.Matrix4() }, carMove: { value: new THREE.Matrix4() }, carHalf: { value: new THREE.Vector3() } }; // carHalf: half the size of the car you drive, or 0
-  const blend = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...shared, ...then, now: { value: mixed.texture } }, vertexShader, fragmentShader: `varying vec2 vUv; uniform sampler2D now, was; uniform mat4 wasFrom, toWorld; uniform float keep; uniform vec2 dot_, off; uniform mat4 carIn, carMove; uniform vec3 carHalf; ${depthTools}
+  const past = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })), then = { was: { value: null }, wasFrom: { value: new THREE.Matrix4() }, toWorld: { value: new THREE.Matrix4() }, keep: { value: 0 }, dot_: { value: new THREE.Vector2() }, off: { value: new THREE.Vector2() }, few: { value: new THREE.Vector2() }, carIn: { value: new THREE.Matrix4() }, carMove: { value: new THREE.Matrix4() }, carHalf: { value: new THREE.Vector3() } }; // carHalf: half the size of the car you drive, or 0
+  const blend = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...shared, ...then, now: { value: mixed.texture } }, vertexShader, fragmentShader: `varying vec2 vUv; uniform sampler2D now, was; uniform mat4 wasFrom, toWorld; uniform float keep; uniform vec2 dot_, off, few; uniform mat4 carIn, carMove; uniform vec3 carHalf; ${depthTools}
     vec3 soft(vec3 c){ return c / (1. + max(c.r, max(c.g, c.b))); } vec3 hard(vec3 c){ return c / max(1. - max(c.r, max(c.g, c.b)), .012); } // bright pixels must not outweigh the others
     vec3 old(vec2 uv){ // a sharp look-up between four pixels, or the picture would blur while you walk
       vec2 p = uv / dot_, m = floor(p - .5) + .5, f = p - m, a = f * (-.5 + f * (1. - .5 * f)), b = 1. + f * f * (-2.5 + 1.5 * f), c = f * (.5 + f * (2. - 1.5 * f)), d = f * f * (-.5 + .5 * f), bc = b + c, t0 = (m - 1.) * dot_, t3 = (m + 2.) * dot_, t = (m + c / bc) * dot_;
@@ -58,14 +63,16 @@ export function finish(renderer, scene, camera, signs) { // signs: drawn last, o
       return max(s.rgb / s.a, 0.);
     }
     void main(){
-      vec3 c = soft(texture2D(now, vUv).rgb), m1 = vec3(0.), m2 = vec3(0.); float near = 1.; vec2 at_ = vUv;
-      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 q = vUv + vec2(x, y) * dot_; vec3 v = soft(texture2D(now, q).rgb); m1 += v; m2 += v * v; float d = texture2D(depth, q).r; if (d < near) { near = d; at_ = q; } }
+      vec3 c = vec3(0.), m1 = c, m2 = c; float near = 1., n = 0., best = 0., tight = few.x * few.x / dot_.x / dot_.x; vec2 at_ = vUv, here = (vUv + off) / few, mid = floor(here) + .5; // few: one drawn pixel; here: this pixel of the screen among them
+      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = mid + vec2(x, y), q = g * few, e = g - here; vec3 v = soft(texture2D(now, q).rgb); m1 += v; m2 += v * v; float w = exp(-dot(e, e) * 2.3 * tight); c += v * w; n += w; best = max(best, w); float d = texture2D(depth, q).r; if (d < near) { near = d; at_ = q; } }
+      c /= n;
       vec4 w = toWorld * vec4(at(at_), 1.); if (carHalf.y > 0.) { vec3 q = (carIn * w).xyz; if (q.y > .03 && all(lessThan(abs(q - vec3(0., carHalf.y, 0.)), carHalf))) w = carMove * w; } // the car moves along with you
       vec4 h = wasFrom * w; vec2 uv = h.xy / h.w * .5 + .5 + vUv - at_ + off; // off: this frame's own hair's breadth
       float k = keep * mix(1., .87, clamp(length((uv - vUv) / dot_) / 6., 0., 1.)) * step(0., uv.x) * step(uv.x, 1.) * step(0., uv.y) * step(uv.y, 1.) * step(0., h.w);
       m1 /= 9.; vec3 far = sqrt(max(m2 / 9. - m1 * m1, 0.)) * 1.35 + .002, p = old(clamp(uv, dot_, 1. - dot_));
       vec3 d = p - m1, e = abs(d / far); float over = max(e.x, max(e.y, e.z)); if (over > 1.) p = m1 + d / over;
-      gl_FragColor = vec4(hard(mix(c, p, k)), away(texture2D(depth, vUv).r)); // and how far away it is, for what water mirrors (water.js)
+      k = 1. - (1. - k) * mix(1., clamp(best * 1.7, .12, 1.), step(1.02, tight) * step(.001, k)); // what fell between the drawn pixels this time counts for less
+      gl_FragColor = vec4(hard(mix(c, p, k)), away(texture2D(depth, vUv + off).r)); // and how far away it is, for what water mirrors (water.js)
     }` });
   const last = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { dot_: then.dot_, glow: { value: glow[1].texture }, picture: { value: null }, eye: { value: null } }, vertexShader, fragmentShader: `varying vec2 vUv; uniform sampler2D picture, glow, eye; uniform vec2 dot_;
     void main(){
@@ -79,19 +86,20 @@ export function finish(renderer, scene, camera, signs) { // signs: drawn last, o
       gl_FragColor = vec4(c, 1.);
       #include <colorspace_fragment>
     }` });
-  const HAIR = [[.5, .333], [.25, .667], [.75, .111], [.125, .444], [.625, .778], [.375, .222], [.875, .556], [.0625, .889]].map(([x, y]) => [(x - .5), (y - .5)]), wasAt = new THREE.Vector3(); let count = 0, fresh = true;
+  const HAIR = [[.5, .333], [.25, .667], [.75, .111], [.125, .444], [.625, .778], [.375, .222], [.875, .556], [.0625, .889], [.5625, .037], [.3125, .37], [.8125, .704], [.1875, .148], [.6875, .481], [.4375, .815], [.9375, .259], [.03125, .593]].map(([x, y]) => [(x - .5), (y - .5)]), wasAt = new THREE.Vector3(); let count = 0, fresh = true;
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shading), stage = new THREE.Scene(), eye = new THREE.Camera(); quad.frustumCulled = false; stage.add(quad);
   const carWas = new THREE.Matrix4(); let followed = null, looked = performance.now();
   return {
     follow(o, half) { // the car that is driven (or null), once a frame before draw()
       then.carHalf.value.set(0, 0, 0); if (o) { o.updateMatrixWorld(); then.carIn.value.copy(o.matrixWorld).invert(); then.carMove.value.multiplyMatrices(o === followed ? carWas : o.matrixWorld, then.carIn.value); carWas.copy(o.matrixWorld); then.carHalf.value.copy(half); } followed = o;
     },
-    resize() { renderer.getDrawingBufferSize(size); for (const t of [target, mixed, ...past]) t.setSize(size.x, size.y); then.dot_.value.set(1 / size.x, 1 / size.y); fresh = true; const w = Math.max(1, size.x >> 1), h = Math.max(1, size.y >> 1); shade.setSize(w, h); for (const g of glow) g.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); shared.texel.value.set(1 / w, 1 / h); },
+    resize(of = share) { share = of; renderer.getDrawingBufferSize(size); drawn.set(Math.max(1, Math.round(size.x * share)), Math.max(1, Math.round(size.y * share)));
+      for (const t of [target, mixed]) t.setSize(drawn.x, drawn.y); for (const t of past) if (t.width !== size.x || t.height !== size.y) { t.setSize(size.x, size.y); fresh = true; } then.dot_.value.set(1 / size.x, 1 / size.y); then.few.value.set(1 / drawn.x, 1 / drawn.y); const w = Math.max(1, drawn.x >> 1), h = Math.max(1, drawn.y >> 1); shade.setSize(w, h); for (const g of glow) g.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); shared.texel.value.set(1 / w, 1 / h); },
     draw() {
       shading.uniforms.spread.value = camera.projectionMatrix.elements[5] / 2;
       if (wasAt.distanceTo(camera.position) > 12) fresh = true; wasAt.copy(camera.position); camera.updateMatrixWorld(); // after a leap there is nothing to blend with
       const [hx, hy] = HAIR[count % HAIR.length], m = camera.projectionMatrix.elements, real = camera.projectionMatrix.clone(), pass = (material, to) => { quad.material = material; renderer.setRenderTarget(to); renderer.render(stage, eye); };
-      m[8] += hx * 2 / size.x; m[9] += hy * 2 / size.y; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); then.off.value.set(-hx / size.x, -hy / size.y);
+      m[8] += hx * 2 / drawn.x; m[9] += hy * 2 / drawn.y; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); then.off.value.set(-hx / drawn.x, -hy / drawn.y);
       before.was.value = past[count % 2].texture; before.seen.value = fresh ? 0 : 1; renderer.setRenderTarget(target); renderer.render(scene, camera); before.seen.value = 0; const shadows = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; const { calls, triangles } = renderer.info.render;
       pass(shading, shade); pass(mix, mixed);
       for (const i of [0, 1]) { from.value = i ? glow[0].texture : target.texture; first.value = 1 - i; step.value.set(i ? 0 : 1.6 / glow[0].width, i ? 1.6 / glow[0].height : 0); pass(blur, glow[i]); }
