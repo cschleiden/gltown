@@ -32,10 +32,25 @@ def local(shapes):
 
 # Read once, before the tiles go their own ways.
 LAYERS, SURVEY = {}, None
+def shifted(line, knots):
+    """A line moved sideways, by as much as the knots [metres from its beginning, metres to the left] say there; the last knot is at its end."""
+    c = shapely.get_coordinates(shapely.segmentize(line, 2)); s = np.r_[0, np.cumsum(np.hypot(*np.diff(c, axis=0).T))]
+    d = np.gradient(c, axis=0); d /= np.maximum(np.hypot(*d.T), 1e-9)[:, None]; k = np.array(knots, float)
+    return shapely.LineString(c + np.c_[-d[:, 1], d[:, 0]] * np.interp(s / s[-1] * k[-1, 0], k[:, 0], k[:, 1])[:, None]).simplify(.05)
+
 def load():
     global SURVEY
+    moved = json.loads(p.read_text()) if (p := SRC / "road-shifts.json").exists() else {}  # to the middle of the carriageway in the cadastre (tools/measure_roads.py)
     for p in (SRC / "overture").glob("*.parquet"):
         rows = pq.read_table(p).to_pylist(); shapes = local(shapely.from_wkb([r.pop("geometry") for r in rows]))
+        if p.stem == "segments":
+            old = list(shapes); shapes = np.array([shifted(g, moved[r["id"]]) if r["id"] in moved and g.geom_type == "LineString" else g for r, g in zip(rows, shapes)], dtype=object); joint = {}
+            for i, g in enumerate(old):
+                if g is not shapes[i]: c = shapely.get_coordinates(g); [joint.setdefault(tuple(np.round(c[e], 3)), []).append((i, e)) for e in (0, -1)]
+            for ends in joint.values():  # where two moved segments go on into each other, both end in the same point
+                if len(ends) > 1:
+                    m = np.mean([shapely.get_coordinates(shapes[i])[e] for i, e in ends], axis=0)
+                    for i, e in ends: c = shapely.get_coordinates(shapes[i]).copy(); c[e] = m; shapes[i] = shapely.LineString(c)
         for r, g in zip(rows, shapes): r["g"] = g
         LAYERS[p.stem] = rows, shapely.STRtree(shapes)
     d = json.load(gzip.open(SRC / "lod2.json.gz")); assert d["origin"] == [E0, N0]
