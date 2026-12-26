@@ -1,4 +1,4 @@
-"""Write the production index with content-versioned URLs; leave web/ untouched."""
+"""Write the production index.html and release.json with content-versioned URLs into OUT; leave web/ untouched."""
 
 import hashlib
 import json
@@ -33,8 +33,17 @@ def stamp(web):
     if count != 1 or page.count(manifest + '{}') != 1:
         raise ValueError("Expected one import map and one empty asset manifest")
     assets = {path: url for path, url in urls.items() if not path.endswith(".js")}
-    return page.replace(manifest + '{}', manifest + json.dumps(assets).replace("<", "\\u003c"))
+    page = page.replace(manifest + '{}', manifest + json.dumps(assets).replace("<", "\\u003c"))
+    # Every asset fingerprint is in the page, so its hash names the release.
+    release = hashlib.sha256(page.encode()).hexdigest()[:24]
+    if page.count('<script data-release="">') != 1:
+        raise ValueError("Expected one release check")
+    return page.replace('<script data-release="">', f'<script data-release="{release}">'), release
 
 
 if __name__ == "__main__":
-    sys.stdout.write(stamp(Path(sys.argv[1])))
+    page, release = stamp(Path(sys.argv[1]))
+    out = Path(sys.argv[2])
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "index.html").write_text(page, encoding="utf-8")
+    (out / "release.json").write_text(json.dumps({"release": release}), encoding="utf-8")

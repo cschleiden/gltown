@@ -8,7 +8,12 @@ from tempfile import TemporaryDirectory
 
 def stamp(web):
     script = Path(__file__).resolve().parents[1] / "tools" / "stamp_web.py"
-    return subprocess.check_output([sys.executable, script, web], text=True)
+    with TemporaryDirectory() as out:
+        subprocess.check_call([sys.executable, script, web, out])
+        page = (Path(out) / "index.html").read_text()
+        release = json.loads((Path(out) / "release.json").read_text())["release"]
+    assert f'<script data-release="{release}">' in page
+    return page, release
 
 
 def script_json(page, attributes):
@@ -18,6 +23,7 @@ def script_json(page, attributes):
 with TemporaryDirectory() as root:
     web = Path(root)
     (web / "index.html").write_text('''
+<script data-release="">/* check */</script>
 <style>body { background: url('./splash/logo.webp') }</style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 <script type="application/json" id="asset-versions">{}</script>
@@ -35,7 +41,8 @@ with TemporaryDirectory() as root:
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(content)
 
-    first = stamp(web)
+    first, first_release = stamp(web)
+    assert stamp(web)[1] == first_release
     imports = script_json(first, 'type="importmap"')["imports"]
     assets = script_json(first, 'type="application/json" id="asset-versions"')
     assert imports["three"] == imports["./vendor/three.module.js"]
@@ -44,7 +51,8 @@ with TemporaryDirectory() as root:
 
     (web / "src/child.js").write_text("import 'three'; // changed")
     (web / "data/tiles/0_0.json").write_text('{"updated": true}')
-    second = stamp(web)
+    second, second_release = stamp(web)
+    assert second_release != first_release
     new_imports = script_json(second, 'type="importmap"')["imports"]
     new_assets = script_json(second, 'type="application/json" id="asset-versions"')
     assert {path for path in imports if imports[path] != new_imports[path]} == {"./src/child.js"}

@@ -71,8 +71,10 @@ jobs:
           git read-tree --empty
           git read-tree --prefix=web/ HEAD:web
           git read-tree --prefix=landing/ origin/main:landing
-          index=$(python3 tools/stamp_web.py web | git hash-object -w --stdin)
-          git update-index --cacheinfo "100644,$index,web/index.html"
+          python3 tools/stamp_web.py web "$RUNNER_TEMP/stamped"
+          for name in index.html release.json; do
+            git update-index --add --cacheinfo "100644,$(git hash-object -w "$RUNNER_TEMP/stamped/$name"),web/$name"
+          done
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           release=$(git commit-tree "$(git write-tree)" "${parent[@]}" -m "Publish $GITHUB_SHA from $GITHUB_REF_NAME")

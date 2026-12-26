@@ -9,17 +9,7 @@ A clone of `main` on GitHub has everything: the game, the built city in `web/dat
 - Run: `python3 -m http.server -d web 8000`, then open http://localhost:8000. Nothing to install or build.
 - Build the city again after a change to `tools/`, `facades/` or `sites/`: install the packages below, then `mkdir -p web/data && python -W ignore tools/build_world.py data web/data`.
 - Deploy: `.github/workflows/deploy.yml` validates branch pushes, but only `main` publishes `web/` through `plesk-live`. The published HTML contains content fingerprints for modules and game assets; unchanged files keep their URLs. `landing/` is the page shown while there is no `web/data/`.
-- On Plesk, configure nginx to send `Cache-Control: no-cache` for `/` and `/index.html` so browsers revalidate the HTML before discovering those asset URLs. An Apache-only setting does not cover files served directly by nginx. In **Additional nginx directives** for `gltown.de`, use:
-
-  ```nginx
-  set $gltown_html_cache "";
-  if ($uri ~ ^/(index\.html)?$) {
-      set $gltown_html_cache "no-cache";
-  }
-  add_header Cache-Control $gltown_html_cache;
-  ```
-
-  Verify both URLs with a GET (`curl -sS -D - -o /dev/null https://gltown.de/` and likewise for `/index.html`). Do not mark the assets `immutable`: the server uses the same underlying file path for different query strings.
+- The server sends no `Cache-Control`, so browsers may keep `index.html` for a while by heuristic. The deploy therefore also writes `web/release.json`, and the stamped page fetches it with `cache: 'no-store'` on load; when it names another release, the page reloads once, which revalidates the HTML. Unstamped pages (local runs) skip the check. Do not mark the assets `immutable`: the server uses the same underlying file path for different query strings.
 - `web/data/` stands in `.gitignore`, so that branches of single pieces do not carry it. On `main` it is tracked; new files in it need `git add -f web/data`.
 
 `web/` is the game: plain modules, no build step. Serve it with any file server and open index.html.

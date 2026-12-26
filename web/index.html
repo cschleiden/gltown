@@ -4,6 +4,18 @@
 <meta charset="utf-8">
 <title>GL Town · Bergisch Gladbach</title>
 <meta name="claude:search" content="A 3D model of Bergisch Gladbach, with the city centre, Hand and Paffrath, to walk through, like an open-world game without tasks. Stroll the real streets between houses, shops, trees and parked cars, in third or first person, get into any parked car and drive it, call and ride the S-Bahn, look up a street by name, and jump anywhere on the map. An early version built from open map data.">
+<script data-release="">
+// Deploys stamp the release here. A page the browser kept from an older deploy reloads once, which revalidates it.
+(() => {
+  const release = document.currentScript.dataset.release;
+  if (!release) return;
+  fetch('./release.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((live) => {
+    if (!live?.release || live.release === release || sessionStorage.getItem('reloadedFor') === live.release) return;
+    sessionStorage.setItem('reloadedFor', live.release);
+    location.reload();
+  }).catch(() => {});
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:ital,wght@0,500;0,600;0,700;1,900&display=swap">
 <style>
