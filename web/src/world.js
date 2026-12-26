@@ -101,8 +101,9 @@ export class World {
     while (this.#work.length && performance.now() < end) {
       const [d, t] = this.#work.map((t) => [this.#distance(t.key, this.#at.x, this.#at.z), t]).reduce((a, b) => (!a[1].busy && (b[1].busy || b[0] < a[0]) ? b : a)); // the nearest first, but no step is left half done
       if (d > this.REACH + 150) { this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); t.dispose(); continue; } // you have moved on
-      if (!t.step()) continue;
-      this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); this.tiles.set(t.key, t); this.group.add(t.group); release(t.group);
+      if (!t.step()) { if (t.waits) break; continue; }
+      if (this.running && !t.warmed) { t.warmed = true; release(t.group); t.steps.push(() => this.warm(t.group)); continue; } // what the graphics card needs for it goes there first, a bit at a time
+      this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); this.tiles.set(t.key, t); this.group.add(t.group); if (!t.warmed) release(t.group);
       daylight(t.day, [t.x0, t.z0, t.x1, t.z1], (x, z) => t.lie(x, z), this.drawn ? this.renderer : null);
       this.backdrop.show(t.key, false); this.trees.userData.settle(t.key); this.#changed();
     }

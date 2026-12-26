@@ -2,8 +2,14 @@
 import * as THREE from 'three';
 import { tower } from './towers.js';
 
-const WHITE = '#f4f1ea', GREEN = '#2c5b4d', LINE = 64, PANES = 128, LINES = 62, signs = new Map(); let sheet, used = 0;
+const WHITE = '#f4f1ea', GREEN = '#2c5b4d', LINE = 64, PANES = 128, LINES = 62, signs = new Map(), fresh = []; let sheet, used = 0;
 export const signboard = () => sheet ??= newSheet(LINES); // one for the whole city; the oldest names go when it is full
+export function sendNames(map, renderer) { // new names go to the graphics card line by line, since the whole sheet takes 20 ms
+  const c = signboard().canvas; if (fresh.length > 20 || !renderer) map.needsUpdate = true; else for (const y of fresh) {
+    const o = document.createElement('canvas'); o.width = 1024; o.height = LINE; o.getContext('2d').drawImage(c, 0, y, 1024, LINE, 0, 0, 1024, LINE); const line = new THREE.CanvasTexture(o); line.colorSpace = map.colorSpace; renderer.copyTextureToTexture(line, map, null, new THREE.Vector2(0, c.height - y - LINE));
+  }
+  fresh.length = 0;
+}
 function newSheet(lines) { // on top four kinds of window glass of 256 by 128, below the boards of 1024 by 64
   const c = document.createElement('canvas').getContext('2d'); c.canvas.width = 1024; c.canvas.height = 2 ** Math.ceil(Math.log2(PANES + lines * LINE));
   for (let i = 0; i < 4; i++) {
@@ -14,7 +20,7 @@ function newSheet(lines) { // on top four kinds of window glass of 256 by 128, b
   return c;
 }
 function lettering(text, back, ink, font) {
-  const k = [text, back, ink, font].join('|'); if (signs.has(k)) return signs.get(k); const c = signboard(), y = PANES + used++ % LINES * LINE; for (const [o, at] of signs) if (at === y) signs.delete(o); c.fillStyle = back; c.fillRect(0, y, 1024, LINE); c.fillStyle = ink; c.font = font === 'serif' ? '700 46px Georgia, serif' : font === 'script' ? 'italic 600 44px Georgia, serif' : '600 44px Barlow, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 512, y + 34, 980); signs.set(k, y); return y;
+  const k = [text, back, ink, font].join('|'); if (signs.has(k)) return signs.get(k); const c = signboard(), y = PANES + used++ % LINES * LINE; for (const [o, at] of signs) if (at === y) signs.delete(o); c.fillStyle = back; c.fillRect(0, y, 1024, LINE); c.fillStyle = ink; c.font = font === 'serif' ? '700 46px Georgia, serif' : font === 'script' ? 'italic 600 44px Georgia, serif' : '600 44px Barlow, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 512, y + 34, 980); signs.set(k, y); fresh.push(y); return y;
 }
 
 // The survey cuts a wall into pieces where its height changes: pieces in one plane are one wall again.

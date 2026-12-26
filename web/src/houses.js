@@ -4,7 +4,7 @@ import { character, trimmings, porch } from './facades.js';
 import { roofscape } from './roofs.js';
 import { gone } from './station.js';
 import * as THREE from 'three';
-import { signboard } from './photographed.js';
+import { sendNames, signboard } from './photographed.js';
 import { extras, balconies } from './extras.js';
 import { layout, pierce } from './layout.js';
 import { DOOR, HAS, NEAR, collector } from './windows.js';
@@ -273,7 +273,7 @@ export function* houses(world, list, mats, looks, seen = {}, from = 0, to = Infi
   };
   for (const [n, h] of list.slice(from, to).entries()) { build(h, n); yield; }
   if (looks) mats.boards ??= new THREE.MeshStandardMaterial({ map: Object.assign(new THREE.CanvasTexture(signboard().canvas), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }), roughness: .7, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, userData: { shared: true } });
-  if (looks && list.some((h) => h[9])) mats.boards.map.needsUpdate = true; // new names may have been painted on the sheet
-  const group = bin.meshes(mats), trim = [...fine.meshes(mats).children.map((m) => [m, 140, false]), ...stones.meshes(mats).children.map((m) => [m, 160, true])]; for (const [m, far, shadow] of trim) { m.castShadow = shadow; m.userData.far = far; m.geometry.computeBoundingSphere(); m.boundingSphere = m.geometry.boundingSphere; group.add(m); } for (const m of glass.meshes(mats.glazing, world)) group.add(m); // edges, gutters, pipes and dressed stone: too thin to see from afar
+  if (looks) sendNames(mats.boards.map, world.city?.drawn && world.city.renderer); yield;
+  const group = bin.meshes(mats); yield; const thin = fine.meshes(mats); yield; const trim = [...thin.children.map((m) => [m, 140, false]), ...stones.meshes(mats).children.map((m) => [m, 160, true])]; yield; for (const [m, far, shadow] of trim) { m.castShadow = shadow; m.userData.far = far; m.geometry.computeBoundingSphere(); m.boundingSphere = m.geometry.boundingSphere; group.add(m); } yield; for (const m of glass.meshes(mats.glazing, world)) group.add(m); // edges, gutters, pipes and dressed stone: too thin to see from afar
   return group;
 }
