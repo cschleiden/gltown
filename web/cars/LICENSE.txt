@@ -28,7 +28,6 @@ The parked cars in `web/cars/` are made from these models. Changed for this game
 | Volvo EX30 | Mehdi Lagzouli, Dogan Ulus (OpenX Assets) | [link](https://github.com/vevalabs/openx-assets) | [MPL 2.0](https://mozilla.org/MPL/2.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Toyota Corolla | Armored Wave, Dogan Ulus (OpenX Assets) | [link](https://github.com/vevalabs/openx-assets) | [MPL 2.0](https://mozilla.org/MPL/2.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Iveco Daily | Max, Dogan Ulus (OpenX Assets) | [link](https://github.com/vevalabs/openx-assets) | [MPL 2.0](https://mozilla.org/MPL/2.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| Compact SUV, 2020s | MMC Works | [link](https://sketchfab.com/3d-models/mmc-generic-small-suv-car-5db696c6ed5d4bdc87905c1040fa072a) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 **Two of them may not be used commercially:** the Audi A4 (its author allows the CC BY licence for non-commercial use only) and the Fiat 500 (CC BY-NC-SA 4.0; the simplified version here is under the same licence). For anything commercial, take both out of `tools/cars.json` and pack the cars again.
 

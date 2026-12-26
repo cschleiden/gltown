@@ -17,14 +17,13 @@ async function pack(car) { // runs in the page
   root.rotation.y = { '+z': 0, '-z': Math.PI, '+x': -Math.PI / 2, '-x': Math.PI / 2 }[car.front]; root.updateMatrixWorld(true);
 
   // What each surface is: 0 dull, 1 paint, 2 glass, 3 metal, 4 lamp, 5 glossy with a colour of its own; null is left out.
-  const tyre = new RegExp(car.tyre), skip = car.skip && new RegExp(car.skip), dark = car.dark && new RegExp(car.dark), still = /caliper|brakes_0|mesh_Brake[FR]|brake tr/i; // still: what sits at a wheel and does not roll
+  const tyre = new RegExp(car.tyre), skip = car.skip && new RegExp(car.skip), still = /caliper|brakes_0|mesh_Brake[FR]|brake tr/i; // still: what sits at a wheel and does not roll
   const finish = (m, node) => {
     const n = m.name; if (skip?.test(`${node}/${n}`)) return null; if (car.finish?.[n] !== undefined) return car.finish[n]; if (tyre.test(`${node}/${n}`)) return 9; const see = m.transparent || m.transmission > 0;
     if (/^plate|BD_plate|BD_indicator|^License_Plate/i.test(n)) return null; // plates of our own; indicators that were stuck on later
     // The parts of the OpenX Assets.
     if (/^(Body|Paint)$/.test(n)) return 1; if (n === 'Body_Glass') return 2; if (/^Lens_Clear$/.test(n)) return null; if (/^(Lamp_|Lens_|Reflector|Headlight|Brakelight|Signallight)/.test(n)) return 4;
     if (/^(Body_Alt|Black_Gloss|Pixel_Trim|Garnish)/.test(n)) return 5; if (/^(Mirror_Glass|Chrome|Rim|Steel|Metal|Brake_Disc)/.test(n)) return 3;
-    if (/^Glass_-_Red/.test(n)) return 4; if (/^Glass_-_Clear|headlight-cover/.test(n)) return null; if (/black-plastic-glossy|Plastic_ext_gloss|^paint\.001$/.test(n)) return 5; if (/^wheels-brakes$/.test(n)) return 3; // MMC Works
     if (/glass2|backglass|red_lens/i.test(n)) return 4;
     if (/lights_glass|BD_lens|hl front/i.test(n)) return null;
     if (/paint|varnish|^bodywork$|mat_body|carrosserie/i.test(n)) return 1;
@@ -40,12 +39,12 @@ async function pack(car) { // runs in the page
   root.traverse((o) => {
     if (!o.isMesh) return; const g = o.geometry, a = g.attributes, ix = g.index, count = ix ? ix.count : a.position.count, turn = new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
     for (const s of g.groups.length ? g.groups : [{ start: 0, count, materialIndex: 0 }]) {
-      const m = [o.material].flat()[s.materialIndex], k = finish(m, o.name); if (k === null) continue; const image = dark?.test(m.name) || car.plain && k === 1 ? null : picture(m.map); if (m.map?.matrixAutoUpdate) m.map.updateMatrix();
+      const m = [o.material].flat()[s.materialIndex], k = finish(m, o.name); if (k === null) continue; const image = car.plain && k === 1 ? null : picture(m.map); if (m.map?.matrixAutoUpdate) m.map.updateMatrix();
       for (let t = s.start; t < s.start + s.count; t += 3) {
         const v = [0, 1, 2].map((i) => (ix ? ix.getX(t + i) : t + i)); v.forEach((i, j) => p[j].fromBufferAttribute(a.position, i).applyMatrix4(o.matrixWorld)); flat.crossVectors(n.subVectors(p[1], p[0]), uv3.subVectors(p[2], p[0])); if (flat.lengthSq() === 0) continue; flat.normalize();
         if (image) { mid.set(0, 0); for (const i of v) mid.add(uv.fromBufferAttribute(a.uv, i)); mid.divideScalar(3); }
         const cols = []; let clear = 0;
-        for (const i of v) { srgb.copy(m.color); if (dark?.test(m.name)) srgb.setScalar(.015); if (image) { uv.fromBufferAttribute(a.uv, i).lerp(mid, .35).applyMatrix3(m.map.matrix); const x = Math.floor((uv.x - Math.floor(uv.x)) * image.width) % image.width, y = Math.floor((uv.y - Math.floor(uv.y)) * image.height) % image.height, q = (y * image.width + x) * 4, d = image.data; if (d[q + 3] < 40) clear++; const l = new THREE.Color().setRGB(d[q] / 255, d[q + 1] / 255, d[q + 2] / 255, THREE.SRGBColorSpace); srgb.multiply(l); } if (k === 1 && !image) srgb.set('#fff'); if (k === 2) srgb.set('#0d1215'); if (k === 3) srgb.multiplyScalar(.62); srgb.convertLinearToSRGB(); cols.push(...[srgb.r, srgb.g, srgb.b].map((c) => Math.round(Math.min(1, c) * 31) / 31)); }
+        for (const i of v) { srgb.copy(m.color); if (image) { uv.fromBufferAttribute(a.uv, i).lerp(mid, .35).applyMatrix3(m.map.matrix); const x = Math.floor((uv.x - Math.floor(uv.x)) * image.width) % image.width, y = Math.floor((uv.y - Math.floor(uv.y)) * image.height) % image.height, q = (y * image.width + x) * 4, d = image.data; if (d[q + 3] < 40) clear++; const l = new THREE.Color().setRGB(d[q] / 255, d[q + 1] / 255, d[q + 2] / 255, THREE.SRGBColorSpace); srgb.multiply(l); } if (k === 1 && !image) srgb.set('#fff'); if (k === 2) srgb.set('#0d1215'); if (k === 3) srgb.multiplyScalar(.62); srgb.convertLinearToSRGB(); cols.push(...[srgb.r, srgb.g, srgb.b].map((c) => Math.round(Math.min(1, c) * 31) / 31)); }
         if (clear === 3 && k !== 2) continue;
         v.forEach((i, j) => { P.push(p[j].x, p[j].y, p[j].z); if (a.normal) { n.fromBufferAttribute(a.normal, i).applyMatrix3(turn).normalize(); if (n.lengthSq() < .5) n.copy(flat); } else n.copy(flat); N.push(n.x, n.y, n.z); }); C.push(...cols); K.push(k); H.push(still.test(`${o.name}/${m.name}`));
       }
@@ -110,6 +109,9 @@ async function pack(car) { // runs in the page
   for (let v = 0; v < light.length; v++) light[v] = Math.min(1, light[v] / (full[v] || 1));
   { const rings = new Map(), own = (v) => `${Math.round(Math.hypot(pos[v * 3 + 1] - hub.y, pos[v * 3 + 2] - (pos[v * 3 + 2] > 0 ? hub.front : hub.rear)) * 40)},${Math.round(Math.abs(pos[v * 3]) * 40)}`; for (const l of rims) for (const v of new Set(l)) { const r = rings.get(own(v)) ?? rings.set(own(v), [0, 0]).get(own(v)); r[0] += light[v]; r[1]++; } for (const l of rims) for (const v of new Set(l)) { const r = rings.get(own(v)); light[v] = r[0] / r[1]; } } // a wheel turns: the same all the way round
 
+  // Lamps that are no part of their own in the model: glow has places [x, y, radius] in front and, with a fourth number, behind; what lies there becomes a lamp.
+  for (const [x, y, r, back] of car.glow ?? []) for (let t = 0; t < index.length; t += 3) { const v = [0, 1, 2].map((j) => index[t + j]), mid = [0, 1, 2].map((k) => v.reduce((s, i) => s + pos[i * 3 + k], 0) / 3); if (/^[12]$/.test(att[v[0] * 7 + 6]) || (back ? -mid[2] : mid[2]) < car.length / 2 - .5 || Math.hypot(Math.abs(mid[0]) - x, mid[1] - y) > r) continue; for (const i of v) for (const [k, c] of (back ? [.55, .02, .02, 4] : [.85, .85, .82, 4]).entries()) attributes[i * 7 + 3 + k] = att[i * 7 + 3 + k] = c; }
+
   // Lamps: the middle of those in front and of the red ones behind, on the side of +x.
   const lamps = { head: [0, 0, 0, 0], tail: [0, 0, 0, 0] }; for (let t = 0; t < index.length; t += 3) { const v = index[t]; if (att[v * 7 + 6] !== 4 || pos[v * 3] < .3) continue; const z = pos[v * 3 + 2], red = att[v * 7 + 3] > att[v * 7 + 4] * 1.45, l = z > 1 && !red ? lamps.head : z < -.9 && red ? lamps.tail : null; if (!l || pos[v * 3 + 1] < .42) continue; const [a, b, c] = [0, 1, 2].map((j) => new V().fromArray(pos, index[t + j] * 3)), w = b.sub(a).cross(c.sub(a)).length() + 1e-9; for (const k of [0, 1, 2]) l[k] += pos[v * 3 + k] * w; l[3] += w; }
   for (const [k, l] of Object.entries(lamps)) lamps[k] = l[3] ? l.slice(0, 3).map((v) => Math.round(v / l[3] * 100) / 100) : car.lamps[k]; // given by hand where a model has no part for them
@@ -132,7 +134,7 @@ async function pack(car) { // runs in the page
 
   // Three levels of detail, and a dark floor so that nobody looks through the car.
   const [half, high, long] = [size[2], size[1], size[0]], levels = [];
-  for (const [triangles, flags, [positions, attributes, index, light], spokes, seg, profile] of [[car.near ?? 11000, ['Permissive'], fine, 1200, 40, [[-1, -.75], [0, -.86], [.3, -1], [.72, -.97], [.94, -.84], [1, -.62], [1, .62], [.94, .84], [.72, .97], [.3, 1], [0, .86], [-1, .75]]], [car.near ? 6000 : 3600, ['Prune', 'Permissive'], car.near ? coarse : fine, 160, 20, [[0, -.8], [.5, -1], [1, -.75], [1, .75], [.5, 1], [0, .8]]], [850, ['Permissive'], coarse, 18, 9, [[1, -1], [1, 1], [0, 1]]]]) {
+  for (const [triangles, flags, [positions, attributes, index, light], spokes, seg, profile] of [[11000, ['Permissive'], fine, 1200, 40, [[-1, -.75], [0, -.86], [.3, -1], [.72, -.97], [.94, -.84], [1, -.62], [1, .62], [.94, .84], [.72, .97], [.3, 1], [0, .86], [-1, .75]]], [3600, ['Prune', 'Permissive'], fine, 160, 20, [[0, -.8], [.5, -1], [1, -.75], [1, .75], [.5, 1], [0, .8]]], [850, ['Permissive'], coarse, 18, 9, [[1, -1], [1, 1], [0, 1]]]]) {
     const slim = (l, n) => [...S.simplifyWithAttributes(Uint32Array.from(l), positions, 3, attributes, 7, [.4, .4, .4, .5, .5, .5, .6], null, Math.min(l.length, n * 3), 1, flags)[0]], pane = (v) => attributes[v * 7 + 6] === 2;
     const panes = [], rest = []; for (let t = 0; t < index.length; t += 3) (pane(index[t]) ? panes : rest).push(index[t], index[t + 1], index[t + 2]);
     const forGlass = Math.min(panes.length / 3, Math.round(triangles * .18)), ix = [...slim(panes, forGlass), ...slim(rest, triangles - forGlass)]; // windows on their own, or they would be the first to go
