@@ -1,6 +1,7 @@
 // The railway in one tile: the S-Bahn's tracks (drawn by track.js), the overhead line, platforms and the stairs up to them. tools/world/rails.py says where they are; the trains are in trains.js.
 import * as THREE from 'three';
 import { SEA } from './pieces.js';
+import { atStation, covered } from './station.js';
 import { Shape, placed } from './shape.js';
 import { BED, HALF, Tracks } from './track.js';
 
@@ -18,7 +19,7 @@ function mast(o, at, off, high, zig) { // off: how far from the track it stands;
 export function sag(a, b, lift0, lift1, t) { return a + (b - a) * t + (lift0 + (lift1 - lift0) * t) - Math.min(lift0, lift1) * .72 * 4 * t * (1 - t); } // how high the carrying wire hangs over the contact wire
 
 export function rails(world, data, city) {
-  const group = new THREE.Group(), { mats } = world, tracks = new Tracks(world), paint = new Shape(), floor = new Shape(), lie = (x, z) => world.lie(x, z), wire = [];
+  const group = new THREE.Group(), { mats } = world, tracks = new Tracks(world), paint = new Shape(), floor = new Shape(), top = new Shape(), lie = (x, z) => world.lie(x, z), wire = [];
   for (const r of data.runs) { let s = r.s, was; const pts = groups(r.p, 4).map(([x, z, y, h]) => { const p = { x: m(x), z: m(z), y: m(y) - SEA, h: h / 1000 }; if (was) { s += Math.hypot(p.x - was.x, p.z - was.z); while (p.h - was.h > Math.PI) p.h -= 2 * Math.PI; while (was.h - p.h > Math.PI) p.h += 2 * Math.PI; } p.s = s; return was = p; }); tracks.add(pts, { flush: r.flush, lie, use: r.own ? 1 : .5 });
     for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], e = (p, o, y) => [p.x - Math.cos(p.h) * o, y, p.z + Math.sin(p.h) * o]; world.deck([e(a, -1.6, a.y - BED), e(b, -1.6, b.y - BED), e(b, 1.6, b.y - BED), e(a, 1.6, a.y - BED)]); } }
   tracks.draw(group);
@@ -31,12 +32,12 @@ export function rails(world, data, city) {
     const at = placed(m(x), m(y) - SEA, m(z), h / 1000); for (const o of [-HALF, HALF]) { paint.bar(at(o, 0, -2.6), at(o, 1.05, -.5), .06, '#7a2c22'); paint.box(at, o - .06, o + .06, 0, 1.15, -.55, -.43, '#7a2c22'); }
     for (let i = 0; i < 6; i++) paint.box(at, -1.2 + i * .4, -.8 + i * .4, .82, 1.18, -.72, -.55, i % 2 ? '#f1efe8' : '#c0271d'); const c = at(0, 0, -.6); world.trunk(c[0], c[2], .9);
   }
-  for (const [x, z, y0, y1] of groups(data.columns, 4)) { const at = placed(m(x), 0, m(z), 0); for (const d of [-.09, .09]) paint.box(at, d - .05, d + .05, m(y0) - SEA - .2, m(y1) - SEA, -.05, .05, '#5c6668'); world.trunk(m(x), m(z), .16); } // under the station's roofs
+  for (const [x, z, y0, y1] of groups(data.columns, 4)) { if (atStation(m(x), m(z))) continue; const at = placed(m(x), 0, m(z), 0); for (const d of [-.09, .09]) paint.box(at, d - .05, d + .05, m(y0) - SEA - .2, m(y1) - SEA, -.05, .05, '#5c6668'); world.trunk(m(x), m(z), .16); } // under the station's roofs
   const ceiling = (x, y, z) => { const t = world.city.levels.at(x, z).find((l) => l.tunnel); return t ? Math.min(y - .3, t.lie(x, z) + t.d.head) : null; };
   const heads = data.stairs.map((s) => [m(s.p[0]), m(s.p[1])]);
   for (const f of data.platforms) {
     const rows = groups(f.rows, 5).map(([ax, az, bx, bz, y]) => ({ a: [m(ax), m(az)], b: [m(bx), m(bz)], y: m(y) - SEA })), at = (r, t, dy = 0) => [r.a[0] + (r.b[0] - r.a[0]) * t, r.y + dy, r.a[1] + (r.b[1] - r.a[1]) * t], wide = (r) => Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]);
-    const down = (p, by) => [p[0], by, p[2]], stone = '#a19d95', band = (r, s, u0, u1, hex) => paint.up(at(r, u0 / wide(r), .012), at(s, u0 / wide(s), .012), at(s, u1 / wide(s), .012), at(r, u1 / wide(r), .012), hex);
+    const down = (p, by) => [p[0], by, p[2]], stone = '#a19d95';
     const border = (p, q, out) => { // the back and the ends: a slope where the ground is near, otherwise a wall with a railing
       const low = [p, q].map((c) => world.lie(c[0], c[2]) + .1), drop = Math.max(p[1] - low[0], q[1] - low[1]), l = Math.hypot(q[0] - p[0], q[2] - p[2]); if (l < .05) return;
       const n = Math.ceil(l / .3), step = (i) => p.map((v, k) => v + (q[k] - v) * i / n), under = Array.from({ length: n }, (_, i) => ceiling(...step(i + .5))), wall = (each) => { // a footpath below the platform comes out through an opening in its wall
@@ -47,8 +48,9 @@ export function rails(world, data, city) {
       const mid = [(p[0] + q[0]) / 2, (p[2] + q[2]) / 2]; if (heads.some((h) => Math.hypot(h[0] - mid[0], h[1] - mid[1]) < l / 2 + .7)) { world.walls.add(p[0], p[2], q[0], q[2], { ax: p[0], az: p[2], bx: q[0], bz: q[2], top: Math.min(p[1], q[1]), low: true }); return; }
       const rise = (c, y) => [c[0], c[1] + y, c[2]]; for (const y of [.35, .7, 1.05]) paint.bar(rise(p, y), rise(q, y), .018, '#8f9695'); paint.bar(p, rise(p, 1.05), .025, '#8f9695'); paint.bar(q, rise(q, 1.05), .025, '#8f9695'); wall((p, q, c) => { const top = Math.min(p[1], q[1]) + 1.05; c === null ? world.wall([p[0], p[2]], [q[0], q[2]], top) : world.block([p[0], p[2]], [q[0], q[2]], c, top, top); });
     };
-    for (let i = 1; i < rows.length; i++) {
-      const r = rows[i - 1], s = rows[i], quad = [at(r, 0), at(s, 0), at(s, 1), at(r, 1)]; floor.up(...quad); world.deck(quad); band(r, s, 0, .12, '#d9d7d0'); band(r, s, .82, 1.12, '#eceae3'); // the edge, and the strip that a white cane finds
+    let run = f.s;
+    for (let i = 1; i < rows.length; i++) { // the picture of the paving lies along the edge, 4 metres of it (materials/station.js)
+      const r = rows[i - 1], s = rows[i], quad = [at(r, 0), at(s, 0), at(s, 1), at(r, 1)], u = run / 4; run += Math.hypot(s.a[0] - r.a[0], s.a[1] - r.a[1]); top.up(...quad, '#ffffff', [[u, 1], [run / 4, 1], [run / 4, 1 - wide(s) / 4], [u, 1 - wide(r) / 4]]); world.deck(quad);
       const face = [down(quad[0], r.y - 1.5), down(quad[1], s.y - 1.5), quad[1], quad[0]]; paint.quad(...face, stone); paint.quad(...face.reverse(), stone); world.walls.add(...r.a, ...s.a, { ax: r.a[0], az: r.a[1], bx: s.a[0], bz: s.a[1], top: Math.min(r.y, s.y), low: true });
       const w = wide(r) || 1; border(quad[3], quad[2], [(r.b[0] - r.a[0]) / w, (r.b[1] - r.a[1]) / w]);
     }
@@ -65,7 +67,7 @@ export function rails(world, data, city) {
       run += l;
     }
   }
-  for (const [o, name, colour] of [[paint, 'railway', true], [floor, 'platform']]) if (o.p.length) { const k = o.mesh(mats[name], colour); k.castShadow = name === 'railway' || name === 'platform'; group.add(k); }
+  for (const [o, name, colour] of [[paint, 'railway', true], [floor, 'platform'], [top, 'platformtop']]) if (o.p.length) { const k = o.mesh(mats[name], colour); k.castShadow = name === 'railway' || name === 'platform'; group.add(k); }
   if (wire.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)); group.add(new THREE.LineSegments(g, WIRE)); }
   return group;
 }
@@ -78,9 +80,12 @@ function equip(f, rows, at, wide, group, paint, world, city) {
   const pics = [new Shape(), new Shape()], picture = (o, P, w, y0, y1, z, back) => { const uv = [[0, 0], [1, 0], [1, 1], [0, 1]]; o.quad(P(-w / 2, y0, z), P(w / 2, y0, z), P(w / 2, y1, z), P(-w / 2, y1, z), '#ffffff', uv); if (back) o.quad(P(w / 2, y0, -z), P(-w / 2, y0, -z), P(-w / 2, y1, -z), P(w / 2, y1, -z), '#ffffff', uv); };
   let s = f.s; rows.forEach((r, i) => {
     if (i) s += Math.hypot(r.a[0] - rows[i - 1].a[0], r.a[1] - rows[i - 1].a[1]); const k = Math.round(s / 4.1), w = wide(r); if (w < 3 || i < 1 || i > rows.length - 2) return; const back = at(r, 1 - .7 / w), P = placed(back[0], back[1], back[2], h);
-    if (k % 10 === 2) { for (const x of [-1.35, 1.35]) paint.box(P, x - .04, x + .04, 0, 2.75, -.04, .04, metal); paint.box(P, -1.5, 1.5, 2.2, 2.78, -.05, .05, '#14357e'); picture(pics[0], P, 3, 2.2, 2.78, .056, true); world.trunk(back[0], back[2], .1); }
-    if (k % 6 === 4) { paint.box(P, -.05, .05, 0, 4.6, -.05, .05, metal); paint.box(P, -.05, .05, 4.52, 4.6, 0, 1.1, metal); paint.box(P, -.16, .16, 4.44, 4.52, .7, 1.4, '#e9eceb'); world.trunk(back[0], back[2], .12); }
-    if (k % 10 === 7) { for (const x of [-.7, .7]) paint.box(P, x - .03, x + .03, 0, .45, -.2, .2, metal); for (const z of [-.18, -.02, .14]) paint.box(P, -.9, .9, .45, .49, z - .06, z + .06, '#8b6a47'); for (const y of [.62, .78]) paint.box(P, -.9, .9, y, y + .1, -.27, -.23, '#8b6a47'); world.trunk(back[0], back[2], .4); }
+    if (k % 10 === 2 && !covered(back[0], back[2])) { for (const x of [-1.35, 1.35]) { paint.bar(P(x, 0, 0), P(x, 2.86, 0), .038, '#9ba0a1', 8); paint.bar(P(x, -.05, 0), P(x, .1, 0), .1, '#aba79d', 8); } paint.box(P, -1.53, 1.53, 2.17, 2.2, -.06, .06, '#8d9192'); paint.box(P, -1.53, 1.53, 2.78, 2.81, -.06, .06, '#8d9192'); paint.box(P, -1.5, 1.5, 2.2, 2.78, -.05, .05, '#14357e'); picture(pics[0], P, 3, 2.2, 2.78, .056, true); world.trunk(back[0], back[2], .1); }
+    if (k % 6 === 4 && !covered(back[0], back[2])) { // a galvanised pole in a concrete socket, its lantern tilted over the platform
+      const zinc = '#9ba0a1'; paint.bar(P(0, -.05, 0), P(0, .24, 0), .17, '#aba79d', 10); paint.bar(P(0, .2, 0), P(0, 1.1, 0), .075, zinc, 8); paint.bar(P(0, 1.1, 0), P(0, 5.6, 0), .05, zinc, 8); paint.box(P, -.055, .055, .55, .85, .06, .085, '#7f8586'); paint.bar(P(0, 5.58, -.03), P(0, 5.72, .3), .035, zinc, 6);
+      const e = (x, y, z) => P(x, 5.72 + y + (z - .25) * .16, z); paint.box(e, -.12, .12, 0, .13, .25, .9, '#83898b'); paint.box(e, -.1, .1, -.04, 0, .32, .84, '#f2ecd8'); world.trunk(back[0], back[2], .15); }
+    if (k % 10 === 7 && !covered(back[0], back[2])) { // a bench of steel mesh
+      const dark = '#43474d'; for (const x of [-.8, .8]) { paint.box(P, x - .025, x + .025, 0, .44, -.2, .2, dark); paint.box(P, x - .02, x + .02, .4, .88, -.26, -.22, dark); } for (let i = 0; i < 9; i++) paint.box(P, -.93, .93, .44, .46, -.21 + i * .05, -.183 + i * .05, dark); for (let i = 0; i < 6; i++) paint.box(P, -.93, .93, .58 + i * .05, .607 + i * .05, -.235, -.215, dark); world.trunk(back[0], back[2], .4); }
     if (k % 20 === 15) { paint.box(P, -.06, .06, 0, 2.5, -.06, .06, metal); const T = placed(...at(r, 1 - .7 / w), h + Math.PI / 2); paint.box(T, -.85, .85, 2.25, 2.95, -.07, .07, '#1a2a52'); picture(pics[1], T, 1.64, 2.28, 2.92, .076, true); world.trunk(back[0], back[2], .12); }
   });
   pics.forEach((o, i) => { if (o.p.length) group.add(o.mesh(signs[i])); });
