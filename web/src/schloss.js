@@ -3,6 +3,7 @@
 // "Bergisch Gladbach Bensberg - Schloss 01 to 21 ies.jpg" (Frank Vincentz), "Schloss Bensberg, Bergisch Gladbach-40085, 40088.jpg" (Raimond Spekking), "Neues Schloss Bensberg, June 2021.jpg", "Aerial image of the Bensberg Castle (view from the southeast).jpg" (Carsten Steger).
 // Frame: x to the right (south) along the front from the middle of the court, z out of the front (towards Köln), y up from the paving of the court. Both halves are alike, so most is drawn once and mirrored.
 import * as THREE from 'three';
+import { fountain } from './fountain.js';
 import { arch, builder, rect, side } from './masonry.js';
 
 const WALL = '#fbfaf5', TRIM = '#c9c5b9', LIGHT = '#d6d3c8', DARK = '#aeaa9f', LEAD = '#8d9396', SEAM = '#c2c8ca', SLATE = '#5c5f65', SLATED = '#747d88', GUTTER = '#35373a', WHITE = '#f3f2ee', IRON = '#25282b', STONE = '#b3aea2', RUBBLE = '#a8968a', GLASS = '#dfe3e4';
@@ -12,14 +13,15 @@ const M = 11.9, W = 16.35; // the wings: band under the low top storey, eaves
 const YARD = -4.6; // the yards beside the house lie lower; walls reach down to there in rubble
 
 export function schloss(world, site) {
-  const [X, Z, a] = site.at, c = Math.cos(a), s = Math.sin(a), at = (x, z) => [X + x * c + z * s, Z - x * s + z * c], b = builder(world, [X, Z], [s, c], site.base, CUT); b.k.wear.age = .16; b.k.sky = 2;
+  const [X, Z, a] = site.at, c = Math.cos(a), s = Math.sin(a), at = (x, z) => [X + x * c + z * s, Z - x * s + z * c], b = builder(world, [X, Z], [s, c], site.base, CUT); b.k.wear.age = .16; b.k.sky = 2; b.k.lantern = (x, y, z, e) => { const [u, w] = at(x, z); (world.lanterns ??= []).push({ x: u, y: y + site.base - 80, z: w, e }); }; // lit in the evening (night.js)
   const ground = (x, z) => world.lie(...at(x, z)) + 80 - site.base;
   house(b); wings(b); domes(b); roofs(b); annexes(b); barracks(b); entrance(b, ground); court(b, ground); gardens(b, ground);
   // where nobody can walk
   const block = (P, top) => { const q = P.map((p) => at(...p)); world.solid([q]); q.forEach((p, i) => world.wall(p, q[(i + 1) % q.length], top + site.base - 80)); }, flip = (P) => P.map(([x, z]) => [-x, z]).reverse();
   block([[-10.9, 0], [10.9, 0], [10.9, 9.5], [20.4, 9.5], [20.4, 19.6], [19.9, 19.6], [19.9, 30.4], [30.9, 30.4], [30.9, -10.6], [12.6, -10.6], [12.6, -17.3], [4.8, -17.3], [4.8, -21.7], [-4.8, -21.7], [-4.8, -17.3], [-12.6, -17.3], [-12.6, -10.6], [-30.9, -10.6], [-30.9, 30.4], [-19.9, 30.4], [-19.9, 19.6], [-20.4, 19.6], [-20.4, 9.5], [-10.9, 9.5]], E);
   for (const P of [[[36, 19.6], [50, 19.6], [50, 66.4], [55, 66.4], [55, 81.4], [37.4, 81.4], [37.4, 30.4], [36, 30.4]], [[50, 22], [75, 22], [75, 36], [50, 36]], [[55.4, 93], [67, 93], [67, 126.4], [55.4, 126.4]], [[6.4, 124.4], [16.8, 124.4], [16.8, 134], [6.4, 134]]]) { block(P, W); block(flip(P), W); }
-  const g = new THREE.Group(); g.add(...b.k.done(world.mats).children); return g;
+  const well = ground(0, 30.3); block([...Array(16).keys()].map((i) => [3.75 * Math.sin(i * Math.PI / 8), 30.3 + 3.75 * Math.cos(i * Math.PI / 8)]), well + .5);
+  const g = new THREE.Group(); g.add(...b.k.done(world.mats).children, fountain(world, { at: at(0, 30.3), y: well + .43 + site.base - 80, r: 3.3, jets: [[0, 0, 2.6], ...[...Array(8).keys()].map((i) => [Math.cos(i * Math.PI / 4) * 1.1, Math.sin(i * Math.PI / 4) * 1.1, 1.4])] })); return g;
 }
 
 // ---- tools of this house ----
@@ -201,8 +203,8 @@ function court(b, ground) {
   for (const s of [-1, 1]) for (const P of [[[20.2, 134.1], [38.2, 134], [38.2, 135.9], [50.8, 135.9], [50.8, 133.9], [68.5, 133.9]], [[68.5, 133.9], [68, 96.6], [67.8, 78.7]], [[67.8, 78.7], [55.3, 78.7]]]) parapet(b, P.map(([x, z]) => [x * s, z]), 0, { lie: (x, z) => ground(x * (1 - .02), z - 1), hex: STONE, wide: .2 });
   const rail = (P, y) => parapet(b, P, y, { hex: STONE, wide: .2 }); rail([[-51.5, -13.4], [-61, -13.5], [-68, -12.7], [-74.5, -10.6], [-78.6, -8.2], [-79.8, -5.5], [-79.9, 11.5], [-49.3, 11.5]], .15); rail([[74.9, 17.7], [73.5, 15], [73.5, -16.3], [68, -30]], .15);
   for (const [x, z] of [[-20.3, 78.2], [-20.3, 38], [20.3, 78.2]]) stairs(b, x, z, ground(x, z)); // down to the garage under the court
-  // the fountain in front of the steps
-  const y = ground(0, 30.3), R = 3.7; b.round('render', STONE, 0, 30.3, [[R, y - .4], [R, y + .42], [R - .1, y + .5], [R - .42, y + .5], [R - .45, y + .1]], 36); b.k.add('panes', new THREE.CircleGeometry(R - .44, 32).rotateX(-Math.PI / 2).translate(0, y + .34, 30.3), '#7fa0a6', 0); for (let i = 0; i < 9; i++) { const a = i * .785, r = i === 8 ? 0 : 1.1, h = i === 8 ? 2.9 : 1.7; for (let j = 0; j < 26; j++) { const f = j / 25, up = y + .34 + (h - .34) * (1 - (1 - f) ** 1.6), s = .022 + .05 * f * f, w = .03 + .13 * f ** 3; b.add('render', new THREE.OctahedronGeometry(s * (.7 + b.rnd() * .6), 0).scale(1, 2.6, 1).translate(Math.cos(a) * r + (b.rnd() - .5) * w * 2, up - b.rnd() * .16 * f, 30.3 + Math.sin(a) * r + (b.rnd() - .5) * w * 2), '#f2f7f9'); } b.round('frosted', '#e8f0f3', Math.cos(a) * r, 30.3 + Math.sin(a) * r, [[.05, y + .3], [.035, y + h * .6], [.05, y + h * .92], [0, y + h]], 6); }
+  // the rim of the fountain in front of the steps, its water: fountain.js
+  const y = ground(0, 30.3), R = 3.7, rim = [[0, -.4], [0, .39], [.03, .46], [.1, .5], [.36, .5], [.41, .49], [.44, .46], [.45, .4], [.45, .1]].map(([a, h]) => [R - a, y + h]), ring = new THREE.LatheGeometry(rim.map((p) => new THREE.Vector2(...p)), 48), uv = ring.attributes.uv; { const way = [0, .79, .87, .95, 1.21, 1.26, 1.3, 1.36, 1.66]; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 6, way[i % 9] / 4 + .02); } b.add('render', ring.translate(0, 0, 30.3), STONE, 0); // the stones run round it
   for (const s of [-1, 1]) for (const [x, z, two] of [[17, 30, 1], [17, 58, 1], [17, 84, 1], [36, 34, 0], [18.6, 95, 1], [5.4, 121, 0]]) lamp(b, x * s, z, ground(x * s, z), two);
   for (const s of [-1, 1]) for (const z of [44, 52, 67]) bench(b, 18.2 * s, z, ground(18.2 * s, z), s);
   for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const x = s * 18.3, z = 101 + i * 1.7, y = ground(x, z); b.round('render', '#e6e6e2', x, z, [[.06, y], [.045, y + 8.4], [.09, y + 8.45], [0, y + 8.6]], 6); b.add('render', new THREE.CylinderGeometry(.16, .3, 4.4, 7, 1, true).translate(x, y + 5.9, z), '#f4f4f0'); } // flags without wind
@@ -235,6 +237,7 @@ function statue(b, x, z, y, s) { // a bronze on a block of stone: a figure that 
 }
 function lamp(b, x, z, y, two) { // cast iron, with one or two old gas lanterns
   b.round('render', IRON, x, z, [[.26, y], [.26, y + .12], [.17, y + .3], [.14, y + .9], [.09, y + 1], [.07, y + 2.9], [.12, y + 2.96], [.06, y + 3.1]], 10); const one = (X, Y) => { b.add('render', new THREE.CylinderGeometry(.27, .15, .55, 4, 1).rotateY(Math.PI / 4).translate(X, Y + .3, z), '#e7e3d2'); b.add('render', new THREE.ConeGeometry(.33, .28, 4).rotateY(Math.PI / 4).translate(X, Y + .72, z), IRON); for (let i = 0; i < 4; i++) { const sx = i % 2 ? 1 : -1, sz = i > 1 ? 1 : -1; rib(b, [X + sx * .11, Y, z + sz * .11], [X + sx * .2, Y + .58, z + sz * .2], .014, IRON); } b.round('render', IRON, X, z, [[.05, Y - .16], [.12, Y], [.1, Y + .04]], 8); b.round('render', IRON, X, z, [[.05, Y + .84], [.03, Y + 1], [0, Y + 1.05]], 6); };
+  for (const X of two ? [x - .58, x + .58] : [x]) b.k.lantern(X, y + 3.5, z, two ? -90 : -170);
   if (two) { b.box('render', IRON, x - .6, x + .6, y + 3.05, y + 3.1, z - .025, z + .025); for (const s of [-1, 1]) { rib(b, [x + s * .08, y + 2.75, z], [x + s * .5, y + 3.05, z], .018, IRON); one(x + s * .58, y + 3.2); } } else one(x, y + 3.15);
 }
 function bench(b, x, z, y, s) { const l = side(b, x, z, s > 0 ? -90 : 90); for (let i = 0; i < 4; i++) l.box('render', '#f2f2ee', -.9, .9, y + .43, y + .46, -.24 + i * .12, -.14 + i * .12); for (let i = 0; i < 3; i++) l.box('render', '#f2f2ee', -.9, .9, y + .55 + i * .13, y + .64 + i * .13, -.3, -.27); for (const e of [-.86, .86]) { l.box('render', '#e4e4df', e - .035, e + .035, y, y + .92, -.3, -.24); l.box('render', '#e4e4df', e - .035, e + .035, y, y + .64, .18, .24); l.box('render', '#e4e4df', e - .035, e + .035, y + .6, y + .65, -.3, .24); } }

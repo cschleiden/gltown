@@ -17,13 +17,16 @@ const ripples = (() => { // slopes of a rippled surface, the same on both sides 
   const t = new THREE.DataTexture(d, N, N); Object.assign(t, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true }); return t;
 })();
 
-function surface() {
+export const flowing = Object.assign(() => { now.value = performance.now() / 1000 % 3600; }, { now }); // before the water is drawn
+// other: what a basin does differently (fountain.js), pieces of the shader and their uniforms
+export function surface(other = null) {
   const m = new THREE.MeshStandardMaterial({ color: '#fff', roughness: .11, metalness: 0, userData: { shared: true } });
+  if (other) m.customProgramCacheKey = () => 'basin' + Object.values(other).join();
   m.onBeforeCompile = (p) => {
-    Object.assign(p.uniforms, { now, ripples: { value: ripples }, ...before });
+    Object.assign(p.uniforms, { now, ripples: { value: ripples }, ...before, ...other?.uniforms });
     p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 flow; varying vec3 vFlow, vHere;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlow = flow; vHere = position;');
     p.fragmentShader = p.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vFlow, vHere; uniform float now, seen; uniform sampler2D ripples; uniform highp sampler2D was; uniform mat4 wasFrom; vec3 swell; float shore;
+      varying vec3 vFlow, vHere; uniform float now, seen; uniform sampler2D ripples; uniform highp sampler2D was; uniform mat4 wasFrom; vec3 swell; float shore; ${other?.common ?? ''}
       vec2 rip(vec2 q) { return texture2D(ripples, q).rg * 2. - 1.; }
       vec4 again(vec3 at, vec3 r) { // follows the mirrored ray through the last picture
         float D = length(at - cameraPosition), s = .1, last = 0., t = max(.4, .0018 * D * D / max(.3, cameraPosition.y - at.y)) + .2 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))); vec3 q; float a = 0.; // it begins far enough away to have left its own pixel, or water far off would mirror itself
@@ -42,13 +45,17 @@ function surface() {
       } else { // wind on a pond comes in patches
         float wind = smoothstep(-.25, .5, rip(w / 97. + now * .004).x + rip(w.yx / 61. - now * .003).y); s = (rip(w / 3.7 + now * vec2(.021, .013)) + rip(w.yx / 2.3 - now * vec2(.017, .024)) + .8 * rip(w / 9.1 - now * .008)) * mix(.009, .036, wind);
       }
+      ${other?.waves ?? ''}
       swell = normalize(vec3(-s.x, 1. + far * .012, -s.y));
       vec3 down = refract(look, swell, .75); float deep = max(vFlow.z, 0.), way = deep / max(.3, -down.y); vec2 hit = w + down.xz * way; shore = deep;
       vec3 floor_ = mix(vec3(.105, .085, .055), vec3(.19, .165, .115), smoothstep(-.5, .7, rip(hit / 2.9).x + rip(hit.yx / 1.1).y * .6)); // mud and pebbles
+      ${other?.floor ?? ''}
       float net = abs(rip(hit / 2.6 + now * .03).x + rip(hit.yx / 2.1 - now * .03).y); floor_ *= .85 + .5 * smoothstep(.16, 0., net) * smoothstep(0., .1, deep); // light that the waves gather on the floor
       vec3 clear = exp(-vec3(3.1, 2.1, 2.9) * (way + deep) * mix(1., .3, step(.02, run))); diffuseColor.rgb = mix(vec3(.022, .036, .02), floor_ * mix(.8, 1.5, step(.02, run)), clear); // a stream is clearer
-      float foam = run > .3 ? smoothstep(.55, 1.1, rip((w - vFlow.xy * now * .5) / 1.3).x + run * .5) * smoothstep(.16, .02, deep) : 0.; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.6), foam * .5);`)
+      ${other?.clear ?? ''}
+      float foam = run > .3 ? smoothstep(.55, 1.1, rip((w - vFlow.xy * now * .5) / 1.3).x + run * .5) * smoothstep(.16, .02, deep) : 0.; ${other?.foam ?? ''} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.6), foam * .5);`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(swell, 0.)).xyz);')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${other?.glow ?? ''}`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
       if (seen > .5) { vec3 r = reflect(look, normalize(swell * vec3(1., 1. + far * .02, 1.))); r.y = max(r.y, .012); vec4 c = again(vHere + vec3(0., .03, 0.), normalize(r)); radiance = mix(radiance, c.rgb, c.a); }`);
   };
@@ -83,7 +90,7 @@ export function* water(world, data) {
   for (let i = 0; i < n * 3; i += 3) { const l = Math.hypot(nor[i], nor[i + 1], nor[i + 2]) || 1; for (let j = 0; j < 3; j++) nor[i + j] /= l; }
   const wet = []; for (let k = 0; k < t.length; k += 3) if (Math.max(deep[t[k]], deep[t[k + 1]], deep[t[k + 2]]) > -.02) wet.push(t[k], t[k + 1], t[k + 2]);
   const land = mesh(bed, nor, null, soil(world, true), t); land.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); land.geometry.setAttribute('deep', new THREE.Float32BufferAttribute(deep.flatMap((d, i) => [d, built[i] * 100]), 2)); land.receiveShadow = true; group.add(land); yield;
-  const skin = mesh(top, new Array(n).fill([0, 1, 0]).flat(), null, world.mats.pond ??= surface(), wet); skin.geometry.setAttribute('flow', new THREE.Float32BufferAttribute(flow, 3)); skin.receiveShadow = true; skin.onBeforeRender = () => { now.value = performance.now() / 1000 % 3600; }; group.add(skin); yield;
+  const skin = mesh(top, new Array(n).fill([0, 1, 0]).flat(), null, world.mats.pond ??= surface(), wet); skin.geometry.setAttribute('flow', new THREE.Float32BufferAttribute(flow, 3)); skin.receiveShadow = true; skin.onBeforeRender = flowing; group.add(skin); yield;
   shapes ??= { reed: reedShape(), stone: stoneShape() }; const green = new THREE.Color();
   if (data.reeds.length) group.add(many(data.reeds, shapes.reed.clone(), world.mats.reed ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide, userData: { shared: true } }), 130));
   if (data.stones.length) group.add(many(data.stones, shapes.stone.clone(), world.mats.pebble ??= new THREE.MeshStandardMaterial({ color: '#fff', roughness: .9, userData: { shared: true } }), 90, (x, z) => { const k = Math.abs(Math.sin(x * 12.99 + z * 78.2) * 43758.5) % 1; return green.setRGB(.2 + .16 * k, .19 + .15 * k, .165 + .12 * k); }));
