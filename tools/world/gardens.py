@@ -299,7 +299,7 @@ def raster(shapes, touched=False):
     l = [(g, 1) for g in shapes if g is not None and not g.is_empty]; return rasterize(l, size, transform=Affine(1 / FINE, 0, X0, 0, 1 / FINE, Z0), all_touched=touched, dtype=np.uint8).astype(bool) if l else np.zeros(size, bool)
 gz, gx = np.mgrid[0:size[0], 0:size[1]]; lush = cell_green(X0 + (gx + .5) / FINE, Z0 + (gz + .5) / FINE) >= 128
 cover = np.where(lush, 1, 0).astype(np.uint8); cover[raster([r["g"] for r in use if r["class"] in GREEN - {"garden", "pitch"}])] = 1; cover[raster([r["g"] for r in use if r["class"] in ("meadow", "orchard")])] = 2; cover[raster([woods])] = 3
-hard = raster([*street.parts, *lane.parts, town, drives, walked, *squares, *lots, sites.slabs, sites.asphalt, sites.sand, sites.beds, sites.basins.buffer(.3), *[g.buffer(.1) for g in wet], *[l.buffer(.45, cap_style="flat") for l, _ in beds], houses.buffer(.15)], True); cover[hard] = 0
+hard = raster([*street.parts, *lane.parts, town, drives, walked, *squares, *lots, sites.slabs, sites.asphalt, sites.sand, sites.setts, sites.beds, sites.basins.buffer(.3), *[g.buffer(.1) for g in wet], *[l.buffer(.45, cap_style="flat") for l, _ in beds], houses.buffer(.15)], True); cover[hard] = 0
 cover[ndimage.distance_transform_edt(~raster(street.parts)) + ndimage.distance_transform_edt(~raster([houses])) < PAVED * FINE] = 0  # the paved strip between sidewalk and house
 cover = np.where(hard, 0, ndimage.median_filter(cover, 3))  # no single specks
 packed = np.zeros((size[0], -(-size[1] // 4)), np.uint8)

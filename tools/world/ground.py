@@ -17,7 +17,7 @@ from .garages import drives
 from . import plots
 from .greens import grass_tone, lush, stone_tone
 from .repairs import mend, seam, worn
-from .sites import asphalt, basins, lawn as mown, sand, slabs
+from .sites import asphalt, basins, lawn as mown, sand, setts, slabs
 from .surfaces import cut
 from .water import PARTS
 
@@ -56,7 +56,7 @@ for r in layer("water"):
     else: fill(d, r["g"], "#6f9aa8", PX); fill(md, r["g"], 255, 1, None, X0, Z0)
 for g in solids: fill(d, g, "#b9b3a6", PX); fill(md, g.buffer(1.5), 255, 1, None, X0, Z0)
 for l, w, _ in road_shapes: md.line([(x - X0, z - Z0) for x, z in l.coords], fill=255, width=math.ceil(w + 2))
-fill(md, shapely.union_all([drives, slabs, asphalt, sand, basins.buffer(1)]), 255, 1, None, X0, Z0); fill(md, clear_of, 255, 1, None, X0, Z0)  # no trees on driveways, around pools and on bridges
+fill(md, shapely.union_all([drives, slabs, asphalt, sand, setts, basins.buffer(1)]), 255, 1, None, X0, Z0); fill(md, clear_of, 255, 1, None, X0, Z0)  # no trees on driveways, around pools and on bridges
 for l in tracks: md.line([(x - X0, z - Z0) for x, z in l.coords], fill=255, width=6)
 GREEN = {"grass", "meadow", "park", "pitch", "cemetery", "garden", "orchard", "grave_yard", "recreation_ground", "allotments", "water_park"}
 lots = [r["g"] for r in layer("infra") if r["class"] in ("parking", "parking_space") and "Polygon" in r["g"].geom_type]
@@ -75,7 +75,7 @@ guide = []  # at crossings with signals, white slabs with ribs lead to the kerb
 for r in rules:
     if r["kind"] != "lights": continue
     for s in (-1, 1): u = s * (r["w"] / 2 + .52); x, z = r["x"] - r["dz"] * u, r["z"] + r["dx"] * u; guide += [shapely.LineString([(x - r["dx"] * 1.9, z - r["dz"] * 1.9), (x + r["dx"] * 1.9, z + r["dz"] * 1.9)]).buffer(.36, cap_style="flat"), shapely.LineString([(x, z), (x - r["dz"] * s * 3, z + r["dx"] * s * 3)]).buffer(.36, cap_style="flat")]
-flats = cut([w for w in ways if w[2] != 3 or not w[0].intersects(slabs)], dict(slabs=slabs.difference(basins), sand=sand, bays=shapely.union_all([g for g, _ in bays]).difference(houses), paint=paint, mend=mend, worn=worn, seam=seam, stones=stones, guide=shapely.union_all(guide), across=across, town=town.difference(shapely.union_all([walls, *green])), grass=shapely.union_all(green).difference(houses).simplify(.25), parking=shapely.union_all([*lots, asphalt]).difference(houses), square=shapely.union_all(squares).difference(houses), water=shapely.union_all(wet)), walls, houses, tracks, drives, shapely.union_all([v.stub for v in levels]), shapely.union_all([*[v.hole for v in levels], *wet]))
+flats = cut([w for w in ways if w[2] != 3 or not w[0].intersects(slabs)], dict(slabs=slabs.difference(basins), sand=sand, bays=shapely.union_all([g for g, _ in bays]).difference(houses), paint=paint, mend=mend, worn=worn, seam=seam, stones=stones, guide=shapely.union_all(guide), across=across, town=town.difference(shapely.union_all([walls, *green])), grass=shapely.union_all(green).difference(houses).simplify(.25), parking=shapely.union_all([*lots, asphalt]).difference(houses), square=shapely.union_all([*squares, setts]).difference(houses), water=shapely.union_all(wet)), walls, houses, tracks, drives, shapely.union_all([v.stub for v in levels]), shapely.union_all([*[v.hole for v in levels], *wet]))
 dump("areas.json", flats)
 # The painted picture takes its lawns and private paving from the aerial photos. In the game, green in it becomes grass, brown earth and grey paving.
 forest = Image.new("L", size, 0); fd = ImageDraw.Draw(forest); kept = Image.new("L", size, 0); kd = ImageDraw.Draw(kept)

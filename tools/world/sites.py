@@ -15,6 +15,8 @@ def place(s, p):
     x, z, a = s["at"]; return x + p[0] * math.cos(a) + p[1] * math.sin(a), z - p[0] * math.sin(a) + p[1] * math.cos(a)
 def shapes(name): return union([shapely.make_valid(shapely.Polygon([place(s, p) for p in ring])) for s in SITES for ring in s.get(name, [])])
 beds = shapes("beds"); slabs, asphalt, sand = (shapes(n).difference(beds) for n in ("slabs", "asphalt", "sand"))
+lawn = shapes("lawn")  # grass, also where the aerial photo shows something else
+sand = sand.difference(lawn) if any("setts" in s for s in SITES) else sand; setts = shapes("setts").difference(union([beds, slabs, asphalt, sand, lawn]))  # a court of cobbles
 
 # Swimming pools, everywhere in the city: their outline, and for those with lanes the frame in which these run.
 pools, basins = [], []
@@ -31,7 +33,6 @@ basins = union(basins)
 # Hedges, which gardens.py plants: a line, or {line, kind (as in GREENS in web/src/gardens.js), height in cm}.
 hedges = [(shapely.LineString([place(s, p) for p in h["line"]]), h.get("kind", 0) * 100 + 50, h.get("height", 125)) for s in SITES for q in s.get("hedges", []) for h in [q if isinstance(q, dict) else dict(line=q)]]
 drive = shapes("drive")  # paving from a private drive across the sidewalk to the carriageway, where the kerb goes down (garages.py)
-lawn = shapes("lawn")  # grass, also where the aerial photo shows something else
 own = shapes("own")  # where nothing grows or stands but what the site itself names: no trees from the canopy map, no guessed garden
 shrubs, plants = [], []  # like trees.py has them: x, z, height, radius; plants: also the species, and 100 more for one with red leaves
 for s in SITES:
@@ -43,5 +44,5 @@ for s in SITES:
                 k = (i * 7 + j * 5 + round(x0 * 3)) % 5
                 if k != 4: shrubs.append((*place(s, (x0 + (i + .5 + .2 * (k - 1.5) / 2) * (x1 - x0) / nx, z0 + (j + .5) * (z1 - z0) / nz)), 1 + .35 * k, .75 + .12 * k))
 shrubs = [h for h in shrubs if inside(*h[:2])]; plants = [h for h in plants if inside(*h[:2])]
-dump("sites.json", dict(pools=pools, sites=[{k: v for k, v in s.items() if k not in ("source", "replaces", "slabs", "beds", "asphalt", "sand", "hedges", "drive", "lawn", "own", "plants", "lanes")} for s in SITES if inside(*s["at"][:2])]))
+dump("sites.json", dict(pools=pools, sites=[{k: v for k, v in s.items() if k not in ("source", "replaces", "slabs", "beds", "asphalt", "sand", "setts", "hedges", "drive", "lawn", "own", "plants", "lanes")} for s in SITES if inside(*s["at"][:2])]))
 print("sites", [s["name"] for s in SITES], "pools", len(pools))
