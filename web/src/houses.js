@@ -233,7 +233,7 @@ export function* houses(world, list, mats, looks, seen = {}, from = 0, to = Infi
         flat4(fine, 'render', [P(-.045, .12, neck), P(.045, .12, neck), P(.045, r + .05, c[1] - .12), P(-.045, r + .05, c[1] - .12)], [ox * .7, -.7, oz * .7], ZINC);
       }
     }
-    const busy = (use === 0 || use === 3) && !look && top - ground > 4.5 && extras({ bin, hx, hz, period: Math.floor(toned / 1000), rnd, skin: wall, wall: A, roof: { name: slate ? 'slates' : 'tiles', colour: C }, roofs: slopes, hung, patios, door, ground, frame, glass });
+    const busy = (use === 0 || use === 3) && !look && top - ground > 4.5 && extras({ bin, hx, hz, period: Math.floor(toned / 1000), rnd, skin: wall, wall: A, roof: { name: slate ? 'slates' : 'tiles', colour: C }, roofs: slopes, hung, patios, door: door && !shop(front.m, 1.2) ? door : null, ground, frame, glass });
     if (!look && top - ground > 3.2) roofscape({ bin, fine, hx, hz, period: Math.floor(toned / 1000), rnd, slopes, flats, colour: C, dwelling: (use === 0 || use === 3) && top - ground > 4.5, busy });
     if (look?.details) look.details({ bin, sides, hx, hz, base, ground, white, world });
   };
