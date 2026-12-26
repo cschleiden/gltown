@@ -7,7 +7,7 @@ const EYE = { rests: -1.7, share: .45, least: -.35, most: .9 }; // rests: the br
 const vertexShader = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const depthTools = `uniform highp sampler2D depth; uniform mat4 inv; uniform vec2 range;
   float away(float d){ return range.x * range.y / (range.y - d * (range.y - range.x)); }
-  vec3 at(vec2 uv){ vec4 p = inv * vec4(vec3(uv, texture2D(depth, uv).r) * 2. - 1., 1.); return p.xyz / p.w; }`;
+  vec3 at(vec2 uv){ vec2 s = vec2(textureSize(depth, 0)); uv = (floor(uv * s) + .5) / s; vec4 p = inv * vec4(vec3(uv, texture2D(depth, uv).r) * 2. - 1., 1.); return p.xyz / p.w; }`;
 
 // Surfaces show the pictures that suit the size of the screen, not that of the fewer pixels drawn for it: half a step sharper. Before anything is drawn.
 export const crisp = () => { for (const [chunk, of] of Object.entries({ map_fragment: 'map, vMapUv', normal_fragment_maps: 'normalMap, vNormalMapUv', roughnessmap_fragment: 'roughnessMap, vRoughnessMapUv' })) THREE.ShaderChunk[chunk] = THREE.ShaderChunk[chunk].replaceAll(`texture2D( ${of} )`, `texture2D( ${of}, -.5 )`); };

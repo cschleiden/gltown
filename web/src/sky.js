@@ -64,8 +64,8 @@ function softShadows(few) {
     for (int i = 0; i < 7; i++) { float d = textureLod(map, p.xy + spot(i, 7., turn) * seek, 0.).r; if (d < p.z - .00006) { found += d; n++; } }
     if (n < .5) return 1.;
     float edge = clamp((p.z - found / n) * ${DEEP.toFixed(1)} * ${DISC}, .035, .5) / ${(SPAN * 2).toFixed(1)}, lit = 0.; if (n > 6.5 && edge < seek * .3) return 0.;
-    for (int i = 0; i < 9; i++) { vec2 o = spot(i, 9., turn) * edge; lit += four(map, size, p.xy + o, p.z - length(o) * ${(SPAN * 2 / DEEP).toFixed(4)} * .3); }
-    return lit / 9.;
+    for (int i = 0; i < 6; i++) { vec2 o = spot(i, 6., turn) * edge; lit += four(map, size, p.xy + o, p.z - length(o) * ${(SPAN * 2 / DEEP).toFixed(4)} * .3); }
+    return lit / 6.;
   }
   float SHADE_FAR(sampler2D map, vec2 size, float strong, float bias, float radius, vec4 c) {
     vec3 p = c.xyz / c.w; p.z += bias; if (p.x < 0. || p.x > 1. || p.y < 0. || p.y > 1. || p.z > 1.) return 1.;
