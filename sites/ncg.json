@@ -1,0 +1,24 @@
+{
+  "name": "Nicolaus-Cusanus-Gymnasium",
+  "look": "ncg",
+  "source": "Geobasis NRW LoD2 and DOP (dl-de/zero-2-0). Campus frame follows the main wing. West wing inferred from the orthophoto, courtyard from the city renovation visualisation, southern extension from Kreft's 2009 project photographs. A reconstruction without temporary buildings.",
+  "at": [-591.4, -663, 0.422],
+  "replaces": [
+    "UUID_e3b889a1-a62b-4a40-a2f0-21420271f6ea",
+    "UUID_af90b398-46d9-45df-820d-95b41afc8f97",
+    "UUID_d063fc70-b6f7-4c0f-bafd-9d18ba504f45",
+    "UUID_41d0b5dd-e043-44f8-be8e-ef57f366d6fc",
+    "UUID_45339664-f565-4b87-9d2e-0c6d4b0f9878"
+  ],
+  "own": [[[-50,4],[0,4],[0,-1],[47,-1],[47,-9],[66,-9],[67,28],[47,28],[47,25],[43,25],[43,63],[18,63],[18,79],[-38,79],[-38,27],[-50,27]]],
+  "slabs": [[[17,25],[48,25],[48,29],[43,29],[43,58],[17,58]], [[-38,26],[0,26],[0,74],[-38,74]]],
+  "beds": [[[31,34],[33,34],[33,36],[31,36]],[[31,48],[33,48],[33,50],[31,50]]],
+  "wings": [
+    ["main",0,78.4,0,17.5,78.4,125.42],
+    ["street",47.9,27.7,1.2,18.65,36.2,125.85],
+    ["hall",17.5,25,0,30.4,21.9,121.3],
+    ["west",-49,26,0,49,20,125.2],
+    ["tower",-35.9,75.7,8.2,9.8,10.4,123.83],
+    ["south",-26,76.7,8.2,20.9,10.35,123.8]
+  ]
+}

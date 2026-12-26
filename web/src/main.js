@@ -98,7 +98,20 @@ async function start() {
   function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(picture ? shown : ratio); renderer.setSize(w, h, false); picture?.resize(ratio / shown); camera.aspect = w / h; camera.fov = w < h ? 74 : 62; camera.updateProjectionMatrix(); if (open) map.redraw(); }
   addEventListener('resize', resize); resize();
   $('note').textContent = 'Building the streets around you'; bar(1);
-  const s = window.claude?.hot?.data; if (s?.x !== undefined) await go(s.x, s.z, 160); else { await go(-28, -30, 160); yaw = me.heading = 2.1; } world.drawn = true;
+  const s = window.claude?.hot?.data;
+  const preview = new URLSearchParams(location.search).get('view');
+  if (preview === 'ncg') {
+    await world.arrive(-534, -626, 160);
+    yaw = -2.61;
+    me.place(-534, -626, yaw);
+    own = true; tilt = -.085;
+  } else if (preview === 'pw39') {
+    const x = -2604, z = -24;
+    await world.arrive(x, z, 160);
+    yaw = Math.atan2(-2606.3 - x, -5.7 - z);
+    me.place(x, z, yaw);
+    own = true; tilt = -.14;
+  } else if (s?.x !== undefined) await go(s.x, s.z, 160); else { await go(-28, -30, 160); yaw = me.heading = 2.1; } world.drawn = true;
   window.claude?.hot?.snapshot?.(() => ({ x: me.x, z: me.z }));
   let then = performance.now(), roamed = 1;
   const frame = (now) => {
