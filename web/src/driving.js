@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Vehicle, build, touches, TICK } from './vehicle.js';
 import { skin } from './cars.js';
+import { Dial } from './hud.js';
 
 const REACH = 1.6, UP = .1, clamp = THREE.MathUtils.clamp; // how near you must stand to a car; streets are drawn this much above world.height
 
@@ -19,7 +20,7 @@ function assemble({ shape, colour, signs }, { wheels: w, size }, stop) {
 }
 
 export class Driving {
-  constructor(world, me, scene, $) { Object.assign(this, { world, me, scene, $, car: null, near: null, stop: { value: 0 }, looked: 9, turned: 0, yaw: 0, age: 1, half: new THREE.Vector3() }); this.aside = this.aside.bind(this); }
+  constructor(world, me, scene, $) { Object.assign(this, { world, me, scene, $, car: null, near: null, stop: { value: 0 }, looked: 9, turned: 0, yaw: 0, age: 1, dial: new Dial($), half: new THREE.Vector3() }); this.aside = this.aside.bind(this); }
 
   get object() { return this.parts.group; } get x() { return this.car.x; } get z() { return this.car.z; } get y() { return this.car.y; } // stands for the player in what follows the player
   get wide() { return 2.6 + Math.min(9, this.car.speed * .55); }
@@ -71,7 +72,7 @@ export class Driving {
   // The camera hangs behind the car and comes round after it; where you look with the mouse stays for a moment.
   look(dt, lookX, own) {
     const { car } = this; this.looked = lookX ? 0 : this.looked + dt; this.turned -= lookX * .0032; if (this.looked > 1.2 && car.speed > 1.5) this.turned *= Math.exp(-dt * 2.5); this.turned = Math.atan2(Math.sin(this.turned), Math.cos(this.turned));
-    const off = Math.atan2(Math.sin(car.heading - this.yaw), Math.cos(car.heading - this.yaw)); this.yaw += own ? off : off * (1 - Math.exp(-dt * 4.5)); return this.yaw + this.turned;
+    const slip = !own && car.forward > 4 ? clamp(Math.atan2(car.vx * Math.cos(car.heading) - car.vz * Math.sin(car.heading), car.forward), -.5, .5) * .4 : 0, to = car.heading + slip, off = Math.atan2(Math.sin(to - this.yaw), Math.cos(to - this.yaw)); this.yaw += own ? off : off * (1 - Math.exp(-dt * 3.8)); return this.yaw + this.turned; // slip: in a slide it looks where the car is going
   }
   eye(to) { this.parts.group.updateMatrixWorld(true); return this.parts.body.localToWorld(to.copy(this.parts.eye)); }
 
@@ -87,6 +88,6 @@ export class Driving {
   show() {
     const { $, car } = this, note = this.said && performance.now() < this.until ? this.said : null, name = this.near && this.world.cars.model(this.near).name; document.body.classList.toggle('near', !!name && !car);
     $('hint').hidden = !(note || name && !car); if (!$('hint').hidden) { const [k, t] = $('hint').children; k.hidden = !!note; t.textContent = note ?? `Drive the ${name}`; }
-    if (car) { $('speed').textContent = Math.round(car.speed * 3.6); $('gear').textContent = car.back ? 'R' : car.still ? 'P' : car.spec.electric ? 'D' : `D${car.gear + 1}`; $('revs').style.width = `${clamp(car.engine / car.spec.rpm, 0, 1) * 100}%`; }
+    if (car) { this.dial.show(car.speed * 3.6, clamp(car.engine / car.spec.rpm, 0, 1), car.back ? 'R' : car.still ? 'P' : car.spec.electric ? 'D' : `${car.gear + 1}`, this.model.drive.top); }
   }
 }
