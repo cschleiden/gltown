@@ -112,7 +112,6 @@ function ribbon({ f, ground, tall, first, last, shop }) {
 }
 
 export function* houses(world, list, mats, looks, seen = {}, from = 0, to = Infinity) { // seen: roof colours known from the air; from, to: which of the list. One house at a time
-  if (world.city?.small) NEAR.value = 18; // phones
   const bin = bins(), fine = bins(200), stones = bins(100), glass = collector(), A = new THREE.Color(), B = new THREE.Color(), C = new THREE.Color(), white = new THREE.Color('#fff');
   const build = ([use, ox, oz, oy, spots, walls, roofs, floors, toned, mark, open, row, blocked], n) => {
     if (gone(ox / 10, oz / 10)) return;

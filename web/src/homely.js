@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from './merge.js';
 import { bar, bars, box, built, chair, hoop, paint, parasol, part, rod, THINGS } from './clutter.js';
 import { cell } from './signs.js';
+import { fine } from './settings.js';
 
 const TAU = Math.PI * 2, WOOD = '#8a6644', DARK = '#2f3335', STEEL = '#aeb3b4', CLAY = ['#8a5240', '#8f8a82', '#3c4043', '#c9bfae'];
 const luckOf = (s) => () => (s = s * 16807 % 2147483647) / 2147483647;
@@ -143,10 +144,10 @@ export function* settle(world, data, items, small) {
 
 // Draws the things around the player, those of all tiles in one batch. A tile hands its cells over when it is ready and takes them back when it goes.
 export function household(small) {
-  const group = new THREE.Group(), tiles = new Map(), last = new THREE.Vector3(1e9, 0, 0), MOST = small ? 400 : 1100, k = small ? .5 : 1, o = new THREE.Object3D(), white = new THREE.Color('#fff'); let batch = null, used = 0; const ids = {};
+  const group = new THREE.Group(), tiles = new Map(), last = new THREE.Vector3(1e9, 0, 0), MOST = small ? 400 : 1100, o = new THREE.Object3D(), white = new THREE.Color('#fff'); let batch = null, used = 0, stamp = -1; const ids = {};
   const make = () => { const geos = Object.entries(HOME).map(([n, [parts]]) => [n, built(`home ${n}`, parts)]); batch = new THREE.BatchedMesh(MOST, geos.reduce((s, [, g]) => s + g.attributes.position.count, 0), 0, paint()); for (const [n, g] of geos) ids[n] = batch.addGeometry(g); for (let i = 0; i < MOST; i++) batch.setVisibleAt(batch.addInstance(ids.mat), false); Object.assign(batch, { sortObjects: false, frustumCulled: false, castShadow: true, receiveShadow: true }); group.add(batch); };
   group.userData.look = (p) => {
-    if (!tiles.size || last.distanceTo(p) < 2.5) return; last.copy(p); if (!batch) make(); const near = [], R = 170 * k;
+    if (!tiles.size || last.distanceTo(p) < 2.5 && stamp === fine.stamp) return; stamp = fine.stamp; last.copy(p); const k = fine.k * (small ? .5 : 1); if (!batch) make(); const near = [], R = 170 * k;
     for (const [t, cells] of tiles) { if (p.x + R < t.x0 || p.x - R > t.x1 || p.z + R < t.z0 || p.z - R > t.z1) continue; for (let i = Math.floor((p.x - R) / PLACE); i <= (p.x + R) / PLACE; i++) for (let j = Math.floor((p.z - R) / PLACE); j <= (p.z + R) / PLACE; j++) for (const it of cells.get(i * 8192 + j) ?? []) { const d = Math.hypot(it[1] - p.x, it[3] - p.z) / (HOME[it[0]][1] * k); if (d < 1) near.push([d, it]); } }
     if (near.length > MOST) near.sort((a, b) => a[0] - b[0]).length = MOST;
     for (const [i, [, [n, x, y, z, a]]] of near.entries()) { o.position.set(x, y, z); o.rotation.y = a; o.updateMatrix(); batch.setMatrixAt(i, o.matrix); batch.setGeometryIdAt(i, ids[n]); batch.setVisibleAt(i, true); } for (let i = near.length; i < used; i++) batch.setVisibleAt(i, false); used = near.length;

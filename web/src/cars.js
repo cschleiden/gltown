@@ -4,6 +4,7 @@ import { Boards, Wardrobe, chance, lone } from './dress.js';
 import { triples } from './pieces.js';
 import { Hash } from './tile.js';
 import { frame, patch, patches, single } from './undercar.js';
+import { fine } from './settings.js';
 
 // Paint by how often new cars in Germany have it (KBA 2024: grey and silver 33 %, black 27 %, white 20 %, blue 9 %, green 3 %).
 const PAINT = [[9, '#8b9095'], [10, '#5b6064'], [6, '#3d4246'], [8, '#b4b8bb'], [27, '#0d0f11'], [20, '#e9ebea'], [5, '#1d3a63'], [4, '#3f6289'], [5, '#8c1a1c'], [3, '#38503f'], [3, '#a08f76']];
@@ -96,7 +97,7 @@ class Fleet extends THREE.BatchedMesh {
   changed() { this.#x = 1e9; }
   #choose({ x, z }) { // which level of detail each car needs from here
     if (Math.hypot(x - this.#x, z - this.#z) < 2) return; this.#x = x; this.#z = z;
-    for (const [i, p] of this.places) { const d = Math.hypot(p[0] - x, p[1] - z) / this.near; if (p[2] < 0) { this.setVisibleAt(i, d < THINGS); continue; } const l = FAR.findIndex((f) => d < f); this.setVisibleAt(i, l >= 0); if (l >= 0) this.setGeometryIdAt(i, this.levels[p[2]][l]); }
+    for (const [i, p] of this.places) { const d = Math.hypot(p[0] - x, p[1] - z) / (this.near * fine.k); if (p[2] < 0) { this.setVisibleAt(i, d < THINGS); continue; } const l = FAR.findIndex((f) => d < f); this.setVisibleAt(i, l >= 0); if (l >= 0) this.setGeometryIdAt(i, this.levels[p[2]][l]); }
   }
   onBeforeShadow(renderer, object, camera, ...rest) { this.#choose(camera.position); super.onBeforeShadow(renderer, object, camera, ...rest); }
   onBeforeRender(renderer, scene, camera, ...rest) { this.#choose(camera.position); super.onBeforeRender(renderer, scene, camera, ...rest); }
@@ -207,7 +208,7 @@ export function fleet(few) {
         take(m) { const i = moving.addInstance(fleet.levels[m.k][2]), c = { own: Math.floor(Math.random() * 9999), model: m.k }; moving.setColorAt(i, looks(c)); used.set(i, { k: m.k, things: c.dress.parts.map(([name, place, colour]) => { const n = moving.addInstance(fleet.things[name]); moving.setColorAt(n, tone.set(colour)); num.fill(0, n * 8, n * 8 + 8); return [n, place]; }), boards: c.dress.boards.map(([cell, place]) => [boards.take(cell), place]) }); num.set([m.front, m.rear, m.radius, m.inside], i * 8); for (const e of [0, 1]) cells.set(number(c), (i * 2 + e) * 2); sign.attributes.cell.needsUpdate = true; frames.set(frame(models[m.k]), i * 4); frames.needsUpdate = true; return i; },
         free(i) { const { things, boards: b } = used.get(i); for (const [n] of things) moving.deleteInstance(n); for (const [n] of b) boards.drop(n); under.setMatrixAt(i, nowhere); moving.deleteInstance(i); used.delete(i); for (const e of [0, 1]) tags.setMatrixAt(i * 2 + e, nowhere); },
         put({ i, spin, steer, brake, blink }, x, y, z, heading, pitch, roll) { o.position.set(x, y, z); o.rotation.set(pitch, heading, roll, 'YXZ'); o.updateMatrix(); moving.setMatrixAt(i, o.matrix); under.setMatrixAt(i, o.matrix); num.set([spin % (Math.PI * 2), steer, brake, blink], i * 8 + 4); const { k, things, boards: b } = used.get(i), { plates } = models[k]; for (const [n, place] of things) moving.setMatrixAt(n, turn.multiplyMatrices(o.matrix, place)); for (const [n, place] of b) boards.set(n, turn.multiplyMatrices(o.matrix, place)); for (const e of [0, 1]) if (plates[e]) tags.setMatrixAt(i * 2 + e, plate(plates[e], e, local).premultiply(o.matrix)); },
-        step(eye, now) { const lit = now * 1.4 % 1 < .5, near = few ? .5 : 1; for (const [i, m] of used) { if (!lit) num[i * 8 + 7] = 0; moving.getMatrixAt(i, local); const d = Math.hypot(local.elements[12] - eye.x, local.elements[14] - eye.z) / near; moving.setGeometryIdAt(i, fleet.levels[m.k][d < FAR[0] ? 0 : d < FAR[1] ? 1 : 2]); } boards.drawn(); state.needsUpdate = under.instanceMatrix.needsUpdate = tags.instanceMatrix.needsUpdate = true; own.visible = used.size > 0; },
+        step(eye, now) { const lit = now * 1.4 % 1 < .5, near = (few ? .5 : 1) * fine.k; for (const [i, m] of used) { if (!lit) num[i * 8 + 7] = 0; moving.getMatrixAt(i, local); const d = Math.hypot(local.elements[12] - eye.x, local.elements[14] - eye.z) / near; moving.setGeometryIdAt(i, fleet.levels[m.k][d < FAR[0] ? 0 : d < FAR[1] ? 1 : 2]); } boards.drawn(); state.needsUpdate = under.instanceMatrix.needsUpdate = tags.instanceMatrix.needsUpdate = true; own.visible = used.size > 0; },
       };
     },
     take(c) { // out of the parked ones; returns what is needed to draw it by itself

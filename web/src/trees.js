@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Hash } from './tile.js';
 import { shadeOf } from './wind.js';
+import { fine } from './settings.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), TURN = 2.39996, TAU = Math.PI * 2, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const chance = (s) => () => (s = s * 16807 % 2147483647) / 2147483647;
@@ -128,7 +129,7 @@ function foliage(square, tree, every, larger, folded) { // twigs as cards, darke
 export function trees(world, mats, most) { // the trees of the squares that are loaded (world.js); those of a tile are set down again when its real ground is there
   const { tiles, tile } = world.city, count = Object.entries(tiles).map(([k, t]) => [...k.split('_').map(Number), t.planted]), reach = (world.FAR + tile * 2) / tile; // on a phone some are left out, evenly, so many that the rest fits wherever you are
   const share = Math.min(1, most / Math.max(1, ...count.map(([i, j]) => count.reduce((s, [a, b, n]) => s + (Math.hypot(a - i, b - j) < reach ? n : 0), 0))));
-  const group = new THREE.Group(), small = most < 20000, FULL = small ? [24, 12] : [42, 40], PLAIN = small ? [80, 70] : [150, 240]; // up to how far, and how many at most
+  const group = new THREE.Group(), small = most < 20000, FULL = small ? [24, 12] : [42, 40], PLAIN = small ? [80, 70] : [150, 240], ROOM = 2; // up to how far, and how many at most
   const kinds = SPECIES.flatMap((s, k) => SIZES.map(([H, seed]) => { const t = grow(s, H, 7919 * (k + 1) + seed * 101); return { s, k, H, R: t.R, tree: t }; }));
   const squares = new Map(), m = new THREE.Matrix4(), turn = new THREE.Quaternion();
   const plant = (key, l, at, trunks) => { const [a, b] = key.split('_').map(Number), rnd = chance(((a * 73856093) ^ (b * 19349663)) & 0x3fffffff | 1); for (let q = 0; q < l.length / 5; q++) { // always the same tree in the same place
@@ -138,8 +139,8 @@ export function trees(world, mats, most) { // the trees of the squares that are 
   } };
   const place = (t) => m.compose(V(t.x, t.y, t.z), turn.setFromAxisAngle(UP, t.turn), V(t.size[0], t.size[1], t.size[0])), wood = (s) => (s.white ? mats.birch : mats.bark), plain = new THREE.Color('#fff');
   const shades = new Map(), layer = (most, make) => kinds.map((g) => make(g).map(([geo, mat, tinted]) => { const o = new THREE.InstancedMesh(geo, mat, most); o.castShadow = o.receiveShadow = true; o.frustumCulled = o.visible = false; o.count = 0; o.setColorAt(0, plain); o.userData.tinted = tinted; if (!small) o.customDepthMaterial = shades.get(mat) ?? (shades.set(mat, shadeOf(mat)), shades.get(mat)); group.add(o); return o; }));
-  const full = layer(FULL[1], ({ s, k, tree }) => [[woodwork(s, tree, [9, 5, 3]), wood(s), false], [foliage(k, tree, 1, 1, true), mats.leaves, true]]);
-  const less = layer(PLAIN[1], ({ s, k, tree }) => [[woodwork(s, tree, [5, s.conifer ? 0 : 3, 0]), wood(s), false], [foliage(k, tree, s.conifer ? 2 : 4, s.conifer ? 1.45 : 1.7, false), mats.leaves, true]]);
+  const full = layer(FULL[1] * ROOM, ({ s, k, tree }) => [[woodwork(s, tree, [9, 5, 3]), wood(s), false], [foliage(k, tree, 1, 1, true), mats.leaves, true]]);
+  const less = layer(PLAIN[1] * ROOM, ({ s, k, tree }) => [[woodwork(s, tree, [5, s.conifer ? 0 : 3, 0]), wood(s), false], [foliage(k, tree, s.conifer ? 2 : 4, s.conifer ? 1.45 : 1.7, false), mats.leaves, true]]);
 
   // The pictures of all kinds on one sheet, taken when the first frame is drawn.
   const COLS = 6, side = small ? 128 : 256, sheet = new THREE.WebGLRenderTarget(COLS * side, COLS * side, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4, depthBuffer: false }); mats.trees.far.map = mats.trees.shadow.map = sheet.texture;
@@ -161,7 +162,7 @@ export function trees(world, mats, most) { // the trees of the squares that are 
     renderer.setRenderTarget(was.target); renderer.setClearColor(was.color, was.alpha); renderer.autoClear = was.clear; renderer.shadowMap.autoUpdate = was.shadow;
   };
 
-  const last = V(1e9), near = [], drawn = new Set();
+  const last = V(1e9), near = [], drawn = new Set(); let stamp = -1;
   group.userData.add = function* (key, data) { // step by step, a tile each
     const s = { at: [], owner: new Map(), trunks: new Hash() }; for (const [k, t] of Object.entries(data)) { const from = s.at.length; plant(k, t.trees, s.at, s.trunks); s.owner.set(k, [from, s.at.length]); yield; }
     if (s.at.length) { for (const t of s.at) t.y = world.height(t.x, t.z); s.far = field(s.at); const kind = s.far.geometry.attributes.kind; for (const t of s.at) t.kinds = kind; } squares.set(key, s); last.set(1e9, 0, 0);
@@ -171,12 +172,12 @@ export function trees(world, mats, most) { // the trees of the squares that are 
   group.userData.near = (x, z, r, visit) => { squares.get(world.squareOf(world.keyAt(x, z)))?.trunks.near(x, z, r, visit); };
   group.userData.settle = (key) => { const s = squares.get(world.squareOf(key)), [a, b] = s?.owner.get(key) ?? [0, 0]; for (let i = a; i < b; i++) { s.at[i].y = world.height(s.at[i].x, s.at[i].z); stand(s.far, s.at[i], i); } if (b > a) { s.far.instanceMatrix.addUpdateRange(a * 16, (b - a) * 16); s.far.instanceMatrix.needsUpdate = true; } last.set(1e9, 0, 0); };
   group.userData.look = (p) => { // called a few times a second with the viewer's place
-    if (last.distanceTo(p) < 1.5) return; last.copy(p); near.length = 0;
-    for (const { at, far } of squares.values()) { if (!far || far.boundingSphere.center.distanceTo(p) - far.boundingSphere.radius > PLAIN[0]) continue; for (const t of at) { const d = Math.hypot(t.x - p.x, t.z - p.z) - t.r; if (d < PLAIN[0]) { t.d = d; near.push(t); } } }
+    if (last.distanceTo(p) < 1.5 && stamp === fine.stamp) return; stamp = fine.stamp; last.copy(p); near.length = 0; const f = fine.k, room = Math.min(ROOM, f), [fullTo, fullMost, plainTo, plainMost] = [FULL[0] * f, FULL[1] * room, PLAIN[0] * f, PLAIN[1] * room]; // details of the settings
+    for (const { at, far } of squares.values()) { if (!far || far.boundingSphere.center.distanceTo(p) - far.boundingSphere.radius > plainTo) continue; for (const t of at) { const d = Math.hypot(t.x - p.x, t.z - p.z) - t.r; if (d < plainTo) { t.d = d; near.push(t); } } }
     near.sort((a, b) => a.d - b.d); for (const l of [full, less]) for (const parts of l) for (const o of parts) o.count = 0;
     for (const t of drawn) { t.kinds.array[t.i * 4 + 3] = 1; t.kinds.needsUpdate = true; } drawn.clear(); let a = 0, b = 0;
     for (const t of near) {
-      const l = a < FULL[1] && t.d < FULL[0] ? (a++, full) : b < PLAIN[1] ? (b++, less) : null; if (!l) break; place(t); t.kinds.array[t.i * 4 + 3] = 0; t.kinds.needsUpdate = true; drawn.add(t);
+      const l = a < fullMost && t.d < fullTo ? (a++, full) : b < plainMost ? (b++, less) : null; if (!l) break; place(t); t.kinds.array[t.i * 4 + 3] = 0; t.kinds.needsUpdate = true; drawn.add(t);
       for (const o of l[t.kind]) { o.setMatrixAt(o.count, m); o.setColorAt(o.count, o.userData.tinted ? t.tone : plain); o.count++; }
     }
     for (const l of [full, less]) for (const parts of l) for (const o of parts) { o.visible = o.count > 0; if (o.visible) { o.instanceMatrix.needsUpdate = o.instanceColor.needsUpdate = true; } }

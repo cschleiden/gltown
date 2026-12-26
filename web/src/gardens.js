@@ -6,6 +6,7 @@ import { bins } from './houses.js';
 import { FENCES } from './materials/gardens.js';
 import { box, tint } from './pieces.js';
 import { LAYER } from './lawn.js';
+import { fine } from './settings.js';
 
 const [HEDGE, BARS, LATTICE, PICKETS, SCREEN, WALL] = [0, 1, 2, 3, 4, 5], TAU = Math.PI * 2, UP = new THREE.Vector3(0, 1, 0), CELL = 12, PATCH = 250, LOT = 80; // LOT: how many hedges and fences are built in one go
 const chance = (s) => () => (s = s * 16807 % 2147483647) / 2147483647, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
@@ -171,8 +172,8 @@ export function gardens(world, data, mats, greenery, garages) {
 
 // Leaves, boards and flowers around the player, from all tiles that are there. The tiles add what they have and take it away again.
 export function greenery(mats, small) {
-  const group = new THREE.Group(), lots = new Map(), colour = new THREE.Color(), last = new THREE.Vector3(1e9, 0, 0);
-  const REACH = small ? { full: 9, less: 24, panel: 14, shrub: 20, lump: 90, plant: 14 } : { full: 17, less: 48, panel: 30, shrub: 34, lump: 140, plant: 32 };
+  const group = new THREE.Group(), lots = new Map(), colour = new THREE.Color(), last = new THREE.Vector3(1e9, 0, 0); let stamp = -1;
+  const BASE = small ? { full: 9, less: 24, panel: 14, shrub: 20, lump: 90, plant: 14 } : { full: 17, less: 48, panel: 30, shrub: 34, lump: 140, plant: 32 };
   const copies = (geo, mat, most, { shadow = false, tinted = true } = {}) => { const o = new THREE.InstancedMesh(geo, mat, most); o.count = 0; o.visible = false; o.frustumCulled = false; o.castShadow = shadow; o.receiveShadow = true; if (!shadow) o.layers.set(LAYER); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (tinted) o.setColorAt(0, new THREE.Color('#fff')); group.add(o); return o; };
   const full = GREENS.map((g, k) => copies(metre(g, (small ? 60 : 110) * (g.conifer ? 1.45 : 1), 1.08, 11 + k), mats.leaves, 480)), less = GREENS.map((g, k) => copies(metre(g, 24, 2, 31 + k), mats.leaves, 1300));
   const panels = Object.fromEntries(Object.entries(PANELS).map(([k, f]) => [k, copies(mergeGeometries(f().map((g) => (g.index ? g.toNonIndexed() : g))), mats.laths, 260)]));
@@ -183,7 +184,7 @@ export function greenery(mats, small) {
   const m = new THREE.Matrix4(), white = toneOf('#ffffff'), dim = new THREE.Color(), all = [...full, ...less, ...Object.values(panels), ...leafy, ...blooms.filter(Boolean), ...lumps, ...plants, ...wild];
   const put = (o, tone) => { if (o.count >= o.instanceMatrix.count) return; o.setMatrixAt(o.count, m); if (tone) o.setColorAt(o.count, tone); o.count++; }, spin = (x, h, z, turn, w, t) => { const c = Math.cos(turn) * w, s = Math.sin(turn) * w; m.set(c, 0, s, x, 0, t, 0, h, -s, 0, c, z, 0, 0, 0, 1); }, dice = (i, j, k) => { const s = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
   group.userData.look = (p) => { // called a few times a second with the viewer's place
-    if (last.distanceTo(p) < 1) return; last.copy(p); for (const o of all) o.count = 0; const c = new THREE.Color(), R = REACH.lump, by = [...lots].filter(([t]) => p.x + R > t.x0 && p.x - R < t.x1 && p.z + R > t.z0 && p.z - R < t.z1);
+    if (last.distanceTo(p) < 1 && stamp === fine.stamp) return; stamp = fine.stamp; last.copy(p); for (const o of all) o.count = 0; const REACH = Object.fromEntries(Object.entries(BASE).map(([k, v]) => [k, v * fine.k])); const c = new THREE.Color(), R = REACH.lump, by = [...lots].filter(([t]) => p.x + R > t.x0 && p.x - R < t.x1 && p.z + R > t.z0 && p.z - R < t.z1);
     const cells = []; for (const [t, { near, ...o }] of by) for (let i = Math.floor((p.x - R) / CELL); i <= (p.x + R) / CELL; i++) for (let j = Math.floor((p.z - R) / CELL); j <= (p.z + R) / CELL; j++) { const q = near.get(i * 8192 + j); if (q) cells.push([Math.hypot((i + .5) * CELL - p.x, (j + .5) * CELL - p.z), q, t, o]); }
     cells.sort((a, b) => a[0] - b[0]); // the nearest first, should there be more than there is room for
     for (const [far, { units, shrubs, plants: grown }, t, { runs, shrubs: q }] of cells) {

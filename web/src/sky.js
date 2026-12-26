@@ -98,7 +98,8 @@ THREE.ShaderChunk.lights_physical_pars_fragment += `
   }
   #endif`;
 
-export function sky(renderer, scene, photo, few) { softShadows(few);
+export function sky(renderer, scene, photo, few, sharp) { // sharp: points of a shadow map along one side
+  softShadows(few);
   const map = new THREE.Texture(photo); Object.assign(map, { flipY: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, generateMipmaps: false, needsUpdate: true });
   const turn = PHOTO.sunAt - Math.atan2(SUN.z, SUN.x) / (2 * Math.PI);
   const dome = new THREE.Mesh(new THREE.SphereGeometry(6000, 48, 24), new THREE.ShaderMaterial({
@@ -137,15 +138,17 @@ export function sky(renderer, scene, photo, few) { softShadows(few);
   surround(); scene.add(dome); scene.fog = new THREE.Fog(new THREE.Color(...TIMES.day.haze));
 
   const light = (size, span, far, normalBias) => { const l = new THREE.DirectionalLight(new THREE.Color(1, .85, .67), 8.8); l.castShadow = true; l.shadow.mapSize.set(size, size); Object.assign(l.shadow.camera, { left: -span, right: span, top: span * FLAT, bottom: -span * FLAT, near: 1, far }); l.shadow.bias = -.0004; l.shadow.normalBias = normalBias; scene.add(l, l.target);
-    const map = l.shadow.map = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat, generateMipmaps: false }), depth = map.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedIntType); // as three makes it, but the colour that nobody looks at takes one byte, not four
-    Object.assign(depth, { format: THREE.DepthFormat, compareFunction: few ? THREE.LessEqualCompare : null, minFilter: few ? THREE.LinearFilter : THREE.NearestFilter, magFilter: few ? THREE.LinearFilter : THREE.NearestFilter }); l.shadow.camera.updateProjectionMatrix(); renderer.setRenderTarget(map); renderer.clear(); renderer.setRenderTarget(null); return l; }; // cleared, since the street's mirror is drawn before the first shadows
-  const size = few ? 1024 : 4096, near = light(size, SPAN, 420, .06), wide = few ? null : light(4096, WIDE, 2400, .5), last = new THREE.Vector3(1e9, 0, 0);
-  if (!few) near.shadow.bias = -.00012; // 5 cm, so that ledges and sills throw a shadow
-  if (wide) { wide.shadow.autoUpdate = false; wide.shadow.bias = -.0006; }
+    shadowed(l, size); return l; };
+  function shadowed(l, size) { const map = l.shadow.map = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat, generateMipmaps: false }), depth = map.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedIntType); // as three makes it, but the colour that nobody looks at takes one byte, not four
+    Object.assign(depth, { format: THREE.DepthFormat, compareFunction: few ? THREE.LessEqualCompare : null, minFilter: few ? THREE.LinearFilter : THREE.NearestFilter, magFilter: few ? THREE.LinearFilter : THREE.NearestFilter }); l.shadow.camera.updateProjectionMatrix(); renderer.setRenderTarget(map); renderer.clear(); renderer.setRenderTarget(null); } // cleared, since the street's mirror is drawn before the first shadows
+  let size = sharp; const near = light(size, SPAN, 420, .06), wide = few ? null : light(size, WIDE, 2400, .5), last = new THREE.Vector3(1e9, 0, 0);
+  const firm = () => { if (!few) near.shadow.bias = -.00012 * 4096 / size; if (wide) wide.shadow.bias = -.0006 * Math.sqrt(4096 / size); }; firm(); // 5 cm, so that ledges and sills throw a shadow; coarser maps need more
+  if (wide) { wide.shadow.autoUpdate = false; }
   // The map moves by whole points only, as the sun sees it, or the edges of all shadows would tremble while you move.
   const right = new THREE.Vector3(0, 1, 0).cross(SUN).normalize(), up = SUN.clone().cross(right), at = new THREE.Vector3();
   const put = (l, span, size, x, y, z, high) => { const whole = (a, g) => { const v = at.dot(a); at.addScaledVector(a, Math.round(v / g) * g - v); }; at.set(x, y, z); whole(right, span * 2 / size); whole(up, span * FLAT * 2 / size); at.addScaledVector(SUN, Math.round(at.dot(SUN) / 8) * 8 - at.dot(SUN)); l.target.position.copy(at); l.position.copy(at).addScaledVector(SUN, high); };
   return {
+    sharpen(to) { if (to === size) return; size = to; for (const l of [near, wide]) if (l) { const { map } = l.shadow; l.shadow.mapSize.set(size, size); shadowed(l, size); map.depthTexture.dispose(); map.dispose(); } firm(); last.set(1e9, 0, 0); }, // other shadow maps, while the game runs
     dress(t) { // another time of day, one of TIMES
       const u = dome.material.uniforms; u.haze.value.set(...t.haze); u.glow.value.set(...t.glow); u.late.value.set(t.lamps ? 1 : 0, t.name === 'Night' ? 1 : 0); u.now.value = t.stars; scene.fog.color.setRGB(...t.haze); floor.material.color.copy(soil).multiplyScalar(t.bounce);
       for (const l of [near, wide]) if (l) { l.color.setRGB(t.sun[0], t.sun[1], t.sun[2]); l.intensity = t.sun[3]; } surround();
@@ -154,7 +157,7 @@ export function sky(renderer, scene, photo, few) { softShadows(few);
       blow(dt); WAY.forEach((w, i) => { drift[i] += w * SPEED * dt; });
       turning[0] = (turning[0] + 1) % 32; dome.position.copy(p);
       put(near, SPAN, size, me.x + Math.sin(yaw) * 45, me.y, me.z + Math.cos(yaw) * 45, SUN_AT.length()); // the shadows lie mostly ahead
-      const again = !!wide && Math.hypot(me.x - last.x, me.z - last.z) > 80; if (again) { last.set(me.x, 0, me.z); put(wide, WIDE, 4096, me.x, me.y, me.z, 1200); wide.shadow.needsUpdate = true; } return again;
+      const again = !!wide && Math.hypot(me.x - last.x, me.z - last.z) > 80; if (again) { last.set(me.x, 0, me.z); put(wide, WIDE, size, me.x, me.y, me.z, 1200); wide.shadow.needsUpdate = true; } return again;
     },
   };
 }

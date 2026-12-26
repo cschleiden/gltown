@@ -1,5 +1,7 @@
 // Keyboard, mouse, touch and gamepad, all told to the game as the same few wishes.
 // In a car the thumbstick is everything: up is gas, down brakes and then reverses, sideways steers. Held sideways it only steers; halfway up there is full steering with most of the gas.
+import { chosen } from './settings.js';
+
 const push = (v) => Math.min(1, Math.max(0, (v - .18) / .5)), turn = (v) => Math.sign(v) * Math.min(1, Math.abs(v) / .9) ** 1.6; // gentle near the middle
 
 export class Input {
@@ -45,9 +47,10 @@ export class Input {
     const o = {
       right: k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + this.stick.x + dead(pad?.axes[0]), up: k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') - this.stick.y - dead(pad?.axes[1]),
       run: !!(k('ShiftLeft', 'ShiftRight') || h('run') || b(1)), jump: t('Space', 'jump') || press(0), swap: t('KeyF', 'swap') || press(3), reset: t('KeyR', 'reset') || press(8), map: t('KeyM') || press(9), pick: [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].findIndex((n) => t(`Digit${n}`, `Numpad${n}`)), close: t('Escape'),
-      enter: t('KeyE', 'enter') || press(2), sound: t('KeyN'), time: t('KeyL') || press(13), help: t('KeyH'), info: t('KeyI'), call: t('KeyT', 'call') || press(12), gas: Math.max(k('KeyW', 'ArrowUp'), b(7), push(-this.stick.y)), brake: Math.max(k('KeyS', 'ArrowDown'), b(6), push(this.stick.y)), hand: !!(k('Space') || h('hand') || b(0) > .5), // for a car
+      enter: t('KeyE', 'enter') || press(2), menu: t('KeyO'), sound: t('KeyN'), time: t('KeyL') || press(13), help: t('KeyH'), info: t('KeyI'), call: t('KeyT', 'call') || press(12), gas: Math.max(k('KeyW', 'ArrowUp'), b(7), push(-this.stick.y)), brake: Math.max(k('KeyS', 'ArrowDown'), b(6), push(this.stick.y)), hand: !!(k('Space') || h('hand') || b(0) > .5), // for a car
       lookX: this.look.x + dead(pad?.axes[2]) * 14, lookY: this.look.y + dead(pad?.axes[3]) * 9, zoom: this.zoom,
     };
+    const pace = chosen.mouse / 100; o.lookX *= pace; o.lookY *= chosen.turned ? -pace : pace;
     o.steer = Math.max(-1, Math.min(1, o.right - this.stick.x + turn(this.stick.x)));
     if (pad) this.padWas = pad.buttons.map((x) => x.pressed);
     this.taps.clear(); this.look.x = this.look.y = this.zoom = 0;

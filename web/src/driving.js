@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Vehicle, build, touches, TICK } from './vehicle.js';
 import { skin } from './cars.js';
 import { Dial } from './hud.js';
+import { t as say } from './texts.js';
 
 const REACH = 1.6, UP = .1, clamp = THREE.MathUtils.clamp; // how near you must stand to a car; streets are drawn this much above world.height
 
@@ -49,7 +50,7 @@ export class Driving {
   leave() {
     const { car, world, me, parts } = this; if (!car || car.speed > 1.5) return false; const s = car.spec, A = s.length / 2 + .5, B = s.width / 2 + .5;
     const free = ([a, b]) => { const [x, z] = car.at(a, b), p = { x, z, y: car.y }; return !world.inside(x, z, car.y) && !world.push(p, .36) && world.clear({ x: car.x, y: car.y + 1, z: car.z }, { x, y: car.y + 1, z }) === 1; }; // driver's door, the other door, behind, in front
-    const door = [[.2, B], [-.8, B], [.2, -B], [-.8, -B], [-A, 0], [A, 0]].find(free); if (!door) { this.say('No room to get out here'); return false; }
+    const door = [[.2, B], [-.8, B], [.2, -B], [-.8, -B], [-A, 0], [A, 0]].find(free); if (!door) { this.say(say('No room to get out here')); return false; }
     const [x, z] = car.at(...door); parts.body.updateMatrixWorld(true); car.steer = 0; this.settle(0); world.cars.put(this.parked, { x: car.x, z: car.z, y: car.y, heading: car.heading, pose: parts.body.matrixWorld.clone() });
     this.scene.remove(parts.group); parts.group.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); parts.material.dispose(); parts.dark.dispose(); this.car = this.parts = null; document.body.classList.remove('driving'); me.place(x, z, car.heading + Math.PI / 2 * Math.sign(door[1]), car.y); this.age = 1; return true;
   }
@@ -87,7 +88,7 @@ export class Driving {
   say(text) { this.said = text; this.until = performance.now() + 2500; this.show(); }
   show() {
     const { $, car } = this, note = this.said && performance.now() < this.until ? this.said : null, name = this.near && this.world.cars.model(this.near).name; document.body.classList.toggle('near', !!name && !car);
-    $('hint').hidden = !(note || name && !car); if (!$('hint').hidden) { const [k, t] = $('hint').children; k.hidden = !!note; t.textContent = note ?? `Drive the ${name}`; }
+    $('hint').hidden = !(note || name && !car); if (!$('hint').hidden) { const [k, t] = $('hint').children; k.hidden = !!note; t.textContent = note ?? say('Drive the {0}', name); }
     if (car) { this.dial.show(car.speed * 3.6, clamp(car.engine / car.spec.rpm, 0, 1), car.back ? 'R' : car.still ? 'P' : car.spec.electric ? 'D' : `${car.gear + 1}`, this.model.drive.top); }
   }
 }
