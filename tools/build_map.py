@@ -1,4 +1,4 @@
-"""Make the map that the game shows (M, and the small one in the corner): web/data/map.json, sharp at every zoom because it holds outlines instead of a picture.
+"""Make the map that the game shows (M, and the small one in the corner): web/data/map.json and the squares in map/, sharp at every zoom because they hold outlines instead of a picture.
 usage: build_map.py DATA_DIR WEB_DATA_DIR      after build_world.py, whose landmarks and shops it takes over, so that the map names what stands in the street. Under a minute.
 Everything the map layers hold around the areas is in it, also a strip beyond the edge of the built city, which the game shows paler.
 All lengths are in decimetres in the game's frame. A line or ring is [x, z, dx, dz, dx, dz, ...]: its first point, then the way to each next one."""
@@ -19,6 +19,7 @@ from scipy.sparse.csgraph import connected_components
 from shapely.geometry import box
 from world import base
 from world.base import LAYERS, OUT, name_of
+from world.squares import split_map
 
 unpack = lambda p: json.loads(gzip.decompress(base64.b64decode(json.loads(p.read_text()))))
 base.load(); layer = lambda n: LAYERS[n][0]
@@ -121,6 +122,6 @@ districts = [[r["subtype"] == "macrohood" and 1 or 0, round(r["g"].x), round(r["
 districts.append([1, 60, 20, "Stadtmitte"])  # the map has no point for it
 
 out = dict(frame=[round(v) for v in frame.bounds], areas=areas, streams=streams, roads=roads, ways=ways, rails=rails, houses=houses, spots=spots, districts=districts)
-(OUT / "map.json").write_text(json.dumps(base64.b64encode(gzip.compress(json.dumps(out, separators=(",", ":"), ensure_ascii=False).encode(), 9, mtime=0)).decode()))
-print("map.json", (OUT / "map.json").stat().st_size // 1024, "KB:", len(houses), "houses,", len(roads), "streets and paths,", len(ways), "stretches between junctions,", sum(w[3] > 1 for w in ways), "for cars,", {k: len(v) for k, v in areas.items()}, dict(taken), [d[3] for d in districts])
+split_map(out, base.TILE, base.OFF, OUT, lambda v: json.dumps(base64.b64encode(gzip.compress(json.dumps(v, separators=(",", ":"), ensure_ascii=False).encode(), 9, mtime=0)).decode()))
+print(len(houses), "houses,", len(roads), "streets and paths,", len(ways), "stretches between junctions,", sum(w[3] > 1 for w in ways), "for cars,", {k: len(v) for k, v in areas.items()}, dict(taken), [d[3] for d in districts])
 if (base.SRC / "buses.json").exists(): subprocess.run([sys.executable, Path(__file__).with_name("bus_ways.py"), base.SRC, OUT], check=True)  # the bus lines name the stretches of street by their place in the map, so they go with it

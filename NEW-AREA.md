@@ -36,7 +36,7 @@ The state's servers only answer from Germany. This needs the browser on Christop
 
 ## 4. Build
 
-- [ ] `build_world.py DATA web/data` for the whole city, not only the new tiles, or the rest is missing from `city.json`. It also makes the map and then lays the bus lines over the streets.
+- [ ] `build_world.py DATA web/data` for the whole city, not only the new tiles, or the rest is missing from `city.json` and the squares in `far/`. It also makes the map and then lays the bus lines over the streets.
 
 ## 5. Look at it
 

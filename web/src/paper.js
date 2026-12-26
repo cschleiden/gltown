@@ -1,6 +1,6 @@
-// The map as a drawing that is sharp at every zoom: cut into squares of 512 pixels, drawn from outlines (data/map.json, tools/build_map.py) when they are first
-// seen and kept for a while. Both the large map and the small one in the corner take their squares from here. Names and symbols are not in it (map.js).
-const SIDE = 512, RIM = 2, LOW = -3, HIGH = 4; // pixels of a square, a little more around it so that no gaps show; zoom steps: 2^n pixels a metre
+// The map as a drawing that is sharp at every zoom: cut into squares of 512 pixels, drawn from outlines when they are first seen and kept for a while.
+// data/map.json (tools/build_map.py) has the outlines that show on the whole city; houses and small things come in squares of 1 km (data/map/) once one looks closer. Both the large map and the small one in the corner take their squares from here. Names and symbols are not in it (map.js).
+const SIDE = 512, RIM = 2, LOW = -3, HIGH = 4, CLOSE = -1; // pixels of a square, a little more around it so that no gaps show; zoom steps: 2^n pixels a metre; from CLOSE on with houses
 export const LAND = '#f3eee1', PALE = '#f0eadc';
 const AREAS = { built: '#ece4d4', works: '#e5dfd8', civic: '#efe0c8', field: '#e1e8c8', soil: '#e6d9bd', park: '#cfe2b3', wood: '#bfd4a5', pitch: '#b9d9a4', square: '#f3dfc6', parking: '#e4e1dc', water: '#9fcbe0' };
 const HOUSES = [['#d8cbb8', '#c0b09a'], ['#d9b795', '#bd9871'], ['#cfc6c0', '#b3a8a0'], ['#e0d6c6', '#cfc2ae'], ['#c9714c', '#97492a']]; // a house, public, trade, a garage, a landmark
@@ -12,32 +12,44 @@ const shape = (rings) => { const all = rings.map(open), { x0, z0, x1, z1 } = all
 
 export class Paper {
   #kept = new Map(); #most;
-  constructor(data, city, small) {
-    this.areas = Object.entries(AREAS).map(([k, colour]) => ({ colour, k, list: (data.areas[k] ?? []).map(shape) })); this.streams = data.streams.map(open); this.rails = data.rails.map(open);
-    this.roads = data.roads.map(([kind, name, level, l]) => ({ kind, name, level, ...open(l) })); this.houses = HOUSES.map(() => []); for (const [use, ...rings] of data.houses) this.houses[use].push(shape(rings));
+  #squares; #coming = new Map(); #fetch; #more;
+  constructor(data, city, small, fetch, more) { // fetch: gets a square; more: called when one has come, so that the map is drawn again
+    this.whole = this.#read(data); this.parts = [this.whole]; this.#squares = new Map(data.squares.map((k) => [k, null])); this.side = data.square; this.reach = data.reach; this.#fetch = fetch; this.#more = more;
     this.city = city; this.#most = small ? 56 : 150; this.pixels = Math.min(2, globalThis.devicePixelRatio || 1);
   }
+  #read(d) {
+    const houses = HOUSES.map(() => []); for (const [use, ...rings] of d.houses) houses[use].push(shape(rings));
+    return { areas: Object.fromEntries(Object.keys(AREAS).map((k) => [k, (d.areas[k] ?? []).map(shape)])), streams: d.streams.map(open), rails: d.rails.map(open), roads: d.roads.map(([kind, name, level, l]) => ({ kind, name, level, ...open(l) })), houses };
+  }
+  #near(x0, z0, x1, z1) { // the squares that reach into this box: those that are there, and the names of those that have to come first
+    const { side: s, reach: r } = this, there = [], lacks = [], now = performance.now(); for (let i = Math.floor((x0 - r) / s); i <= Math.floor((x1 + r) / s); i++) for (let j = Math.floor((z0 - r - this.city.off) / s); j <= Math.floor((z1 + r - this.city.off) / s); j++) {
+      const k = `${i}_${j}`, p = this.#squares.get(k); if (p) { p.seen = now; there.push(p); } else if (p === null) { lacks.push(k); if (!this.#coming.has(k)) this.#coming.set(k, this.#fetch(k).then((d) => { this.#squares.set(k, Object.assign(this.#read(d), { seen: performance.now() })); this.#coming.delete(k); this.#tidy(); this.#more(); }).catch((e) => { console.warn('map', k, e); setTimeout(() => { this.#coming.delete(k); this.#more(); }, 5000); })); }
+    } return [there, lacks];
+  }
+  #tidy() { const now = performance.now(), l = [...this.#squares].filter(([, p]) => p); if (l.length > 30) for (const [k, p] of l.sort((a, b) => a[1].seen - b[1].seen).slice(0, l.length - 30)) if (now - p.seen > 6e4) this.#squares.set(k, null); this.parts = [this.whole, ...[...this.#squares.values()].filter(Boolean)]; }
+  arrived() { return Promise.all(this.#coming.values()); }
   built(x, z) { return !!this.city.tiles[`${Math.floor(x / this.city.tile)}_${Math.floor((z - this.city.off) / this.city.tile)}`]; } // whether one can walk there
 
   #paint(n, i, j) {
     const c = document.createElement('canvas'), g = c.getContext('2d', { alpha: false }), s = 2 ** n, d = this.pixels, m = SIDE / s, e = RIM / s, X = i * m - e, Z = j * m - e; c.width = c.height = SIDE + 2 * RIM;
-    const near = (list, r = 0) => list.filter((o) => o.x1 + r > X && o.x0 - r < X + m + 2 * e && o.z1 + r > Z && o.z0 - r < Z + m + 2 * e);
+    const [there, lacks] = n < CLOSE ? [[], []] : this.#near(X, Z, X + m + 2 * e, Z + m + 2 * e), parts = [this.whole, ...there]; if (lacks.length) c.lacks = lacks;
+    const near = (get, r = 0) => parts.flatMap(get).filter((o) => o.x1 + r > X && o.x0 - r < X + m + 2 * e && o.z1 + r > Z && o.z0 - r < Z + m + 2 * e);
     const trace = (q, close) => { g.moveTo(q[0], q[1]); for (let k = 2; k < q.length; k += 2) g.lineTo(q[k], q[k + 1]); if (close) g.closePath(); };
     const fill = (list, colour) => { if (!list.length) return false; g.beginPath(); for (const o of list) for (const q of o.rings) trace(q, true); g.fillStyle = colour; g.fill(); return true; };
     const edge = (colour, px) => { g.strokeStyle = colour; g.lineWidth = px * d / s; g.stroke(); };
     const lines = (list, colour, w, dash = []) => { if (!list.length) return; g.beginPath(); for (const o of list) trace(o.q); g.setLineDash(dash.map((v) => v * d / s)); g.strokeStyle = colour; g.lineWidth = w; g.stroke(); g.setLineDash([]); };
     g.fillStyle = LAND; g.fillRect(0, 0, c.width, c.height); g.setTransform(s, 0, 0, s, -X * s, -Z * s); g.lineJoin = g.lineCap = 'round';
-    for (const { colour, k, list } of this.areas) if (k !== 'parking' || n >= -1) if (fill(near(list, 1), colour) && k === 'water') edge('#7fb3cd', .8);
-    lines(near(this.streams, 3), '#9fcbe0', Math.max(2.2, 1.1 * d / s));
-    const streets = near(this.roads, 12), px = d / s, wide = (k) => Math.max(STREETS[k][0], STREETS[k][1] * px), rim = Math.max(.35, .75 * px);
+    for (const [k, colour] of Object.entries(AREAS)) if (k !== 'parking' || n >= -1) if (fill(near((p) => p.areas[k], 1), colour) && k === 'water') edge('#7fb3cd', .8);
+    lines(near((p) => p.streams, 3), '#9fcbe0', Math.max(2.2, 1.1 * d / s));
+    const streets = near((p) => p.roads, 12), px = d / s, wide = (k) => Math.max(STREETS[k][0], STREETS[k][1] * px), rim = Math.max(.35, .75 * px);
     const under = streets.filter((r) => r.level < 0), over = streets.filter((r) => r.level > 0), on = streets.filter((r) => !r.level);
     const paths = (list) => { g.lineCap = 'butt'; for (const k of [5, 6]) if (n >= STREETS[k][4]) { const w = k === 6 ? Math.max(1.8, 2.2 * px) : Math.max(.55, 1.1 * px); lines(list.filter((r) => r.kind === k), STREETS[k][2], w, (k === 6 ? [.5, .4] : [3.6, 2.2]).map((v) => v * w / px)); } };
     paths(on);
-    for (const [use, [colour, line]] of HOUSES.entries()) if ((use !== 3 || n >= -1) && fill(near(this.houses[use], 1), colour) && (n >= 0 || use === 4)) edge(line, use === 4 ? 1.2 : .7);
+    for (const [use, [colour, line]] of HOUSES.entries()) if ((use !== 3 || n >= -1) && fill(near((p) => p.houses[use], 1), colour) && (n >= 0 || use === 4)) edge(line, use === 4 ? 1.2 : .7);
     const pave = (list) => { g.lineCap = 'round'; for (const pass of [0, 1]) for (const k of [4, 3, 2, 1, 0]) if (n >= STREETS[k][4]) lines(list.filter((r) => r.kind === k), STREETS[k][pass ? 2 : 3], wide(k) + (pass ? 0 : 2 * rim)); };
     g.globalAlpha = .55; for (const k of [4, 2, 1, 0]) if (n >= STREETS[k][4]) { g.lineCap = 'butt'; lines(under.filter((r) => r.kind === k), STREETS[k][3], wide(k) + 2 * rim, [4, 3]); lines(under.filter((r) => r.kind === k), STREETS[k][2], wide(k)); } g.globalAlpha = 1; // in a tunnel
     pave(on);
-    const track = near(this.rails, 4); g.lineCap = 'butt'; lines(track, '#6f6a66', Math.max(1.5, 1.7 * px)); if (n >= -1) lines(track, '#fff', Math.max(.9, .9 * px), [5, 5]);
+    const track = near((p) => p.rails, 4); g.lineCap = 'butt'; lines(track, '#6f6a66', Math.max(1.5, 1.7 * px)); if (n >= -1) lines(track, '#fff', Math.max(.9, .9 * px), [5, 5]);
     if (over.length) { g.lineCap = 'butt'; for (const k of [6, 5, 4, 3, 2, 1, 0]) if (n >= STREETS[k][4]) lines(over.filter((r) => r.kind === k), '#8f8069', wide(k) + 3.6 * rim); pave(over); paths(over); } // on a bridge
     const { tile, off, tiles } = this.city, a0 = Math.floor(X / tile), b0 = Math.floor((Z - off) / tile), far = (v) => Math.floor(v / tile); // beyond the built city
     for (let a = a0; a <= far(X + m + 2 * e); a++) for (let b = b0; b <= far(Z + m + 2 * e - off); b++) {
@@ -60,7 +72,7 @@ export class Paper {
     const put = (t, l, i, j) => { const S = SIDE / 2 ** l, e = RIM / 2 ** l; g.drawImage(t, i * S - e, j * S - e, S + 2 * e, S + 2 * e); }, late = [];
     for (const [, i, j] of wanted.sort((a, b) => a[0] - b[0])) {
       const key = `${n}/${i}/${j}`; let t = this.#kept.get(key);
-      if (!t && (performance.now() < end)) t = this.#paint(n, i, j);
+      if ((!t || t.lacks?.some((k) => this.#squares.get(k))) && performance.now() < end) t = this.#paint(n, i, j); // again when something was missing and has come
       if (t) { this.#kept.delete(key); this.#kept.set(key, t); late.push([t, n, i, j]); continue; }
       done = false; for (let l = n - 1; l >= LOW; l--) { const f = 2 ** (n - l), a = Math.floor(i / f), b = Math.floor(j / f), p = this.#kept.get(`${l}/${a}/${b}`); if (p) { const S = SIDE / f, r = RIM; g.drawImage(p, r + (i - a * f) * S, r + (j - b * f) * S, S, S, i * m, j * m, m, m); break; } }
       for (const a of [0, 1]) for (const b of [0, 1]) { const p = this.#kept.get(`${n + 1}/${i * 2 + a}/${j * 2 + b}`); if (p) put(p, n + 1, i * 2 + a, j * 2 + b); }

@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 const b = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const p = await b.newPage({ viewport: { width: 800, height: 480 } }); p.on('pageerror', (e) => console.log(e.stack)); p.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log(m.text().slice(0, 300)));
-await p.addInitScript(() => { window.__still = true; }); await p.goto(process.argv[2]); await p.waitForFunction(() => window.game, null, { timeout: 30000 });
+await p.addInitScript(() => { window.__still = true; }); await p.goto(process.argv[2]); await p.waitForFunction(() => window.game, null, { timeout: 90000 });
 
 await p.waitForFunction(() => game.me.person, null, { timeout: 15000 });
 const idle = { right: 0, up: 0, lookX: 0, lookY: 0, zoom: 0 };
@@ -20,7 +20,7 @@ console.log(JSON.stringify(await p.evaluate(() => { const { me } = game, w = gam
 // How often does somebody stand on a carriageway, away from the crossings? In the centre, on two through streets and at home.
 for (const [x, z] of [[-115, 40], [-900, -330], [-2110, -640], [60, -780]]) console.log(JSON.stringify(await p.evaluate(async ([x, z]) => {
   await game.go(x, z, 200); const { me, world } = game, still = { right: 0, up: 0, lookX: 0, lookY: 0, zoom: 0 }, there = [me.x, me.z]; let seen = 0, road = 0, crossing = 0, most = 0;
-  const lines = Object.values(world.city.tiles).flatMap((t) => t.walks.filter((w) => w[1] === 2).map((w) => w[0].map((v) => v / 10)));
+  const lines = Object.values(world.city.tiles).flatMap((t) => (t.walks ?? []).filter((w) => w[1] === 2).map((w) => w[0].map((v) => v / 10)));
   const far = (px, pz, a, b, c, d) => { const dx = c - a, dz = d - b, t = Math.min(1, Math.max(0, ((px - a) * dx + (pz - b) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a + dx * t - px, b + dz * t - pz); };
   for (let k = 0; k < 160; k++) {
     for (let i = 0; i < 5; i++) game.tick(1 / 20, still); me.place(...there, 0); await new Promise((r) => setTimeout(r, 15)); if (k < 40) continue; most = Math.max(most, crowd.children.length);

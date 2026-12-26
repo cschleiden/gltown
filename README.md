@@ -22,7 +22,9 @@ Work happens in the repository (see the end); `/mnt/project-files/bgl-game/` is 
 
 ## The city is built in tiles
 
-`tools/world/areas.json` lists the areas, `[x0, x1, z0, z1]` in metres from Konrad-Adenauer-Platz (x east, z south). They are cut into tiles of 500 m: tile `i_j` starts at x = 500 i, z = 500 j - 150. `build_world.py` makes each tile in a process of its own and writes `web/data/tiles/i_j.json`; `city.json` and `city.webp` hold what the game knows of the whole city from the start (streets, trees, a block for every house, the map, power lines).
+`tools/world/areas.json` lists the areas, `[x0, x1, z0, z1]` in metres from Konrad-Adenauer-Platz (x east, z south). They are cut into tiles of 500 m: tile `i_j` starts at x = 500 i, z = 500 j - 150. `build_world.py` makes each tile in a process of its own and writes `web/data/tiles/i_j.json`; `city.json` and `city.webp` hold what the game knows of the whole city from the start (streets and names, the rough lie of the land, railway, power lines, a coarse picture of the ground).
+
+What is only seen from afar comes in squares of 1 km, `web/data/far/I_J.json` (up to 2 x 2 tiles): a block for every house, trees, sidewalks and crossings, and a sharper picture of the ground. The game fetches those within 700 m before it starts and the rest within 2 km (1.3 km on phones) afterwards, and drops them when they are 400 m further away; `web/src/world.js` does that, `backdrop.js` and `trees.js` draw them. `tools/world/squares.py` cuts both these and the squares of the map. So the start grows only by about 4 KB a tile, however large the city gets. `tests/squares.mjs` crosses the city and checks that squares come and go.
 
 A step in `tools/world/` works on one tile: what lies in `area` is written out, `wide` has 100 m of neighbours around it, so that what depends on a neighbour comes out the same on both sides of an edge. `dump("things.json", ...)` puts something into the tile; in the game it is `data.things` in `web/src/tile.js`, where a step can be added to build it. A tile (`Tile`) answers `height`, `lie`, `wall`, `solid`, `trunk` and so on like the whole `World`, so a module that builds things takes either. `World` fetches the tiles around the player (520 m, 300 m on phones), builds them a few milliseconds per picture and drops them behind the player; `web/src/backdrop.js` draws what is further away. A material made for one tile only is thrown away with it, one in `world.mats` or marked `userData.shared` is kept.
 
@@ -38,7 +40,7 @@ Made up, not mapped: façades, wall colours, roofs hidden under trees, most tree
 
 ## The map
 
-`tools/build_map.py DATA web/data` writes `map.json` (about 1 MB, fetched after the first picture): outlines of woods, water, streets and houses, names, and the stretches between junctions for finding the way. A full `build_world.py` runs it at the end; alone it takes 15 seconds. It needs `DATA/overture/divisions.parquet` (`theme=divisions/type=division`) and takes landmarks and shops from the built tiles, so that the map names what stands in the street.
+`tools/build_map.py DATA web/data` writes `map.json` (about 300 KB, fetched after the first picture): what shows on the map of the whole city (large woods and other areas, streets, railway, landmarks), names, and the stretches between junctions for finding the way. Houses, paths and small areas are in squares of 1 km in `map/`, which the map fetches when it shows them close enough (`CLOSE` in `web/src/paper.js`). A full `build_world.py` runs it at the end; alone it takes 15 seconds. It needs `DATA/overture/divisions.parquet` (`theme=divisions/type=division`) and takes landmarks and shops from the built tiles, so that the map names what stands in the street.
 
 - `web/src/paper.js` draws the map in squares, sharp at every zoom, for the large map and the small one. Colours are at its top.
 - `web/src/symbols.js`: the kinds of places, their symbols and from which zoom on they show.
