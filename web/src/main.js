@@ -92,7 +92,7 @@ async function start() {
     if (!open && (drawn += dt) > (touch ? .1 : .03)) { map.drawMini(me, yaw, ride.car?.speed ?? me.pace, drawn); drawn = 0; }
     if (open) map.step(dt, me);
   }
-  const paced = pace(ratio, touch ? .75 : Math.min(1, ratio));
+  const paced = touch ? pace(ratio, .75, Math.min(1.2, ratio)) : pace(ratio, Math.min(1, ratio)); // phones show the drawn pixels as they are, without the blend of frames that makes up for fewer of them on computers
   function sharpen() { ratio = paced.ratio; if (picture) picture.resize(ratio / shown); else renderer.setPixelRatio(ratio); } // leaves the canvas alone where it can, since setting its size empties it
   function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(picture ? shown : ratio); renderer.setSize(w, h, false); picture?.resize(ratio / shown); camera.aspect = w / h; camera.fov = lens(); camera.updateProjectionMatrix(); if (open) map.redraw(); }
   addEventListener('resize', resize); resize();
