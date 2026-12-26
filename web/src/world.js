@@ -45,7 +45,7 @@ export class World {
     this.drawn = false; this.#bytes = bytes; this.open = Promise.resolve();
     this.mats = paint(anisotropy, scans); this.shared = new Set(Object.values(this.mats)); this.places = city.places; [this.x0, this.z0, this.x1, this.z1] = city.bounds;
     this.tiles = new Map(); this.streets = new Hash(); this.trunks = new Hash(); this.across = new Hash(); this.names = new Map(); this.roads = []; this.levels = new Levels();
-    this.REACH = small ? 300 : 520; // tiles nearer than this are built, and dropped again a little further away
+    this.REACH = small ? 300 : 360; // tiles nearer than this are built, and dropped again a little further away. Beyond it the blocks of the squares look nearly the same, and roam() looks ahead while you drive
     this.FAR = small ? 1300 : 2000; this.squares = new Map(); for (const k of Object.keys(city.tiles)) { const s = this.squareOf(k); (this.squares.get(s) ?? this.squares.set(s, { tiles: [], there: false }).get(s)).tiles.push(k); }
     for (const t of Object.values(city.tiles)) for (const r of t.roads) {
       this.roads.push(r); const [q, w, kind, name, , level] = r;
