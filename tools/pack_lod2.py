@@ -19,7 +19,7 @@ out, tiles, have = [], [], set()
 for path in map(Path, sys.argv[2:]):
     if path.name.endswith(".json.gz"):
         old = json.load(gzip.open(path)); assert old["origin"] == [E0, N0]
-        out += old["buildings"]; tiles += old["tiles"]; have |= {b[0] for b in out}; continue
+        out += old["buildings"]; tiles += old["tiles"]; have |= {i for b in out for i in (b[0], b[4]) if i}; continue  # b[4]: a house that is all parts has no line of its own
     before = len(out)
     def add(b, parent):
         text = lambda tag: (b.findtext(B + tag) or "").strip() or None
