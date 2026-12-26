@@ -1,0 +1,86 @@
+name: Deploy GL Town
+on:
+  push:
+    branches-ignore: [plesk-live]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gltown-production
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.repository == 'cschleiden/gltown' && github.ref_type == 'branch' && github.ref_name != 'plesk-live' && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check static files
+        run: |
+          set -euo pipefail
+          test -s web/index.html
+          test -s web/src/main.js
+          test -z "$(find web \( -type l -o -name '.*' \) -print -quit)"
+          while IFS= read -r -d '' js; do node --input-type=module --check < "$js"; done < <(find web -type f -name '*.js' -print0)
+          python3 - <<'PY'
+          import json, pathlib
+          for p in pathlib.Path('web').rglob('*.json'):
+              json.loads(p.read_bytes())
+          PY
+      - name: Test vehicle physics
+        run: node tests/drive.mjs
+
+  publish:
+    needs: validate
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+      - name: Stage tested web files and fallback page
+        shell: bash
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          latest=$(git ls-remote origin "refs/heads/$GITHUB_REF_NAME" | cut -f1)
+          if [[ "$latest" != "$GITHUB_SHA" ]]; then exit 0; fi
+          parent=()
+          if git ls-remote --exit-code origin refs/heads/plesk-live >/dev/null; then
+            git fetch --no-tags origin refs/heads/plesk-live:refs/remotes/origin/plesk-live
+            parent=(-p "$(git rev-parse origin/plesk-live)")
+          fi
+          export GIT_INDEX_FILE="$RUNNER_TEMP/release-index"
+          git read-tree --empty
+          git read-tree --prefix=web/ HEAD:web
+          git read-tree --prefix=landing/ origin/main:landing
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          release=$(git commit-tree "$(git write-tree)" "${parent[@]}" -m "Publish $GITHUB_SHA from $GITHUB_REF_NAME")
+          git push origin "$release:refs/heads/plesk-live"
+          echo "current=true" >> "$GITHUB_OUTPUT"
+      - name: Request Plesk pull
+        if: steps.head.outputs.current == 'true'
+        env:
+          HOOK: ${{ secrets.PLESK_WEBHOOK_URL }}
+        run: |
+          set -euo pipefail
+          [[ "$HOOK" == https://fpoint.org:8443/* ]]
+          status=$(curl --silent --show-error --max-time 90 --output /dev/null --write-out '%{http_code}' --request POST "$HOOK")
+          echo "Plesk HTTP $status"
+          [[ "$status" == 2?? ]]
+          echo "Plesk accepted $GITHUB_SHA. The landing page remains until the city data is available." >> "$GITHUB_STEP_SUMMARY"

@@ -5,7 +5,7 @@ Copy this list into the thread that adds the area and tick it off there. Whoever
 ## 1. Choose the area
 
 - [ ] Add a line to `tools/world/areas.json`: `[x0, x1, z0, z1]` in metres from Konrad-Adenauer-Platz (x east, z south), in steps of 500 (z minus 150), next to what is there.
-- [ ] Ask Christopher which buildings and places there matter, before anything is built (in Hand and Paffrath: the three highrises and the Kombibad).
+- [ ] Ask which buildings and places there matter, before anything is built (in Hand and Paffrath: the three highrises and the Kombibad).
 
 ## 2. Get the data
 
@@ -20,7 +20,7 @@ The cloud machine can fetch these; each script gets the box around all areas (`t
 - [ ] Map: `fetch_overture.py`, once for each layer that the README names.
 - [ ] Ground: `fetch_terrain.py`. Far hills: `fetch_horizon.sh`. Tree heights: `fetch_canopy.py`.
 
-The state's servers only answer from Germany. This needs the browser on Christopher's Mac with the VPN set to Germany, so ask for all of it at once:
+The state's servers only answer from Germany. This needs a browser with a German address, so ask for all of it at once:
 
 - [ ] Buildings with their roofs (LoD2), one file per square kilometre; then `pack_lod2.py OUT OLD.json.gz NEW/*.gml.gz` adds them to the old ones.
 - [ ] Aerial photos: `fetch_aerial.js`; then `fetch_aerial.py` for the colours of roofs and ground.
@@ -50,7 +50,7 @@ The state's servers only answer from Germany. This needs the browser on Christop
 - [ ] Houses: large walls without windows, holes, odd roofs. Water, woods and gardens.
 - [ ] Look at the edge of the area: does the far view join up, and do cars, buses and trains leave the city out of sight?
 - [ ] `tests/all.sh`. Then `tests/cost.mjs` for the busiest street: about 400 draw calls and 2.3 million triangles are the most so far.
-- [ ] Show Christopher pictures, with a word on what is assumed there.
+- [ ] Show pictures, with a word on what is assumed there.
 
 ## 6. Hand over
 

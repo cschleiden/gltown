@@ -2,6 +2,15 @@
 
 Work happens in the repository (see the end); `/mnt/project-files/bgl-game/` is a copy of what the preview shows.
 
+## From GitHub
+
+A clone of `main` on GitHub has everything: the game, the built city in `web/data/` and the raw map data in `data/`.
+
+- Run: `python3 -m http.server -d web 8000`, then open http://localhost:8000. Nothing to install or build.
+- Build the city again after a change to `tools/`, `facades/` or `sites/`: install the packages below, then `mkdir -p web/data && python -W ignore tools/build_world.py data web/data`.
+- Deploy: every push runs `.github/workflows/deploy.yml`, which checks the files and publishes `web/` through the branch `plesk-live`. `landing/` is the page shown while there is no `web/data/`.
+- `web/data/` stands in `.gitignore`, so that branches of single pieces do not carry it. On `main` it is tracked; new files in it need `git add -f web/data`.
+
 `web/` is the game: plain modules, no build step. Serve it with any file server and open index.html.
 `tools/` makes `web/data/` from open map data:
 
@@ -134,7 +143,7 @@ The sides of the cars are open where the doors are; behind them is the inside fr
 
 ## Working on several things at once
 
-The repository is `/mnt/project-files/bgl-game.git`. Raw data, not in the repository, is in `/mnt/project-files/data/city` (the files right in `data/` only cover the centre).
+The repository is `/mnt/project-files/bgl-game.git`. Raw data and the built city are not in it; they are in `/mnt/project-files/data/city` (the files right in `data/` only cover the centre) and `/mnt/project-files/bgl-game/web/data`. The GitHub repository has both, see below.
 
     git clone /mnt/project-files/bgl-game.git ~/game && cd ~/game && git switch -c PIECE
     mkdir -p web/data; python -W ignore tools/build_world.py /mnt/project-files/data/city web/data
