@@ -1,5 +1,6 @@
 // The sky, the sun in it, the shadows it throws, and the haze in the air. The sky is a photograph (tools/pack_sky.py prints the numbers here).
 import * as THREE from 'three';
+import { blow, WAY, SPEED } from './wind.js';
 import { SUN_AT } from './pieces.js';
 import './materials/depth.js';
 import './materials/weather.js'; // its noise shapes the clouds' shadows
@@ -26,7 +27,7 @@ Object.assign(THREE.ShaderChunk, {
   THREE.ShaderChunk.lights_fragment_begin = all.slice(0, from) + `#if (NUM_DIR_LIGHTS > 0) && defined(RE_Direct)
     getDirectionalLightInfo(directionalLights[0], directLight);
     #if defined(STANDARD) && defined(USE_FOG)
-    directLight.color *= underClouds(cameraPosition + vFar) * deepSun;
+    float sunlit_ = underClouds(cameraPosition + vFar); directLight.color *= sunlit_ * deepSun;
     #endif
     #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
     if (directLight.visible && receiveShadow) {
@@ -44,6 +45,7 @@ Object.assign(THREE.ShaderChunk, {
       reflectedLight.directDiffuse += directLight.color * material.diffuseColor * vec3(1.02, 1.05, .4) * RECIPROCAL_PI * behind * (.4 + 1.1 * against) * smoothstep(.1, .85, vColor.g); }
     #endif
   #endif` + all.slice(to);
+  THREE.ShaderChunk.lights_fragment_end += '\n#if (NUM_DIR_LIGHTS > 0) && defined(RE_Direct) && defined(STANDARD) && defined(USE_FOG)\nreflectedLight.indirectDiffuse *= .68 + .32 * sunlit_;\n#endif'; // what lies around a place under a cloud is less bright, too
 }
 
 // How a shadow's edge looks. Phones: the same everywhere. Otherwise it is crisp where the thing that throws it stands and softens with the distance from it,
@@ -80,14 +82,15 @@ function softShadows(few) {
 }
 
 // Clouds drift over the city and take most of the sun from what lies under them.
-const drift = new Float32Array([.4, .48]), WIND = [.0062, .0024]; // where the clouds are now, and metres a second as shares of their 1,000 m pattern
+const drift = new Float32Array([800, 350]); // how far they have come, m; the first one reaches the market square about 16 s after the start
 THREE.ShaderLib.physical.uniforms.drift = { value: drift };
 THREE.ShaderChunk.lights_physical_pars_fragment += `
   #ifdef USE_FOG
   uniform vec2 drift;
   float underClouds(vec3 p) {
-    vec2 q = (p.xz - ${vec(SUN)}.xz / ${SUN.y.toFixed(4)} * p.y) / 1000. - drift; float c = texture2D(wearNoise, q).r * .8 + texture2D(wearNoise, q * 3.7 - drift).g * .2;
-    return 1. - .62 * smoothstep(.58, .72, c);
+    vec2 q = mat2(.94, .34, -.34, .94) * (p.xz - ${vec(SUN)}.xz / ${SUN.y.toFixed(4)} * p.y - drift) / 850.; // small fair-weather clouds about 80 m wide, denser in some places; smaller copies of the picture give soft edges
+    float c = textureLod(wearNoise, q, 2.).g * .75 + textureLod(wearNoise, q * .37 + vec2(.3, .1), 2.).r * .35;
+    return 1. - .92 * smoothstep(.56, .66, c);
   }
   #endif`;
 
@@ -126,7 +129,7 @@ export function sky(renderer, scene, photo, few) { softShadows(few);
   const put = (l, span, size, x, y, z, high) => { const whole = (a, g) => { const v = at.dot(a); at.addScaledVector(a, Math.round(v / g) * g - v); }; at.set(x, y, z); whole(right, span * 2 / size); whole(up, span * FLAT * 2 / size); at.addScaledVector(SUN, Math.round(at.dot(SUN) / 8) * 8 - at.dot(SUN)); l.target.position.copy(at); l.position.copy(at).addScaledVector(SUN, high); };
   return {
     move(p, me, yaw, dt) { // true when the wide map is drawn with this frame
-      WIND.forEach((w, i) => { drift[i] += w * dt; });
+      blow(dt); WAY.forEach((w, i) => { drift[i] += w * SPEED * dt; });
       turning[0] = (turning[0] + 1) % 32; dome.position.copy(p);
       put(near, SPAN, size, me.x + Math.sin(yaw) * 45, me.y, me.z + Math.cos(yaw) * 45, SUN_AT.length()); // the shadows lie mostly ahead
       const again = !!wide && Math.hypot(me.x - last.x, me.z - last.z) > 80; if (again) { last.set(me.x, 0, me.z); put(wide, WIDE, 4096, me.x, me.y, me.z, 1200); wide.shadow.needsUpdate = true; } return again;

@@ -1,6 +1,7 @@
 // Trees: every species grows from a few numbers into trunk, branches, twigs and leaves. Close ones are drawn in full, those further off with fewer and larger twigs, and the rest as a picture.
 import * as THREE from 'three';
 import { Hash } from './tile.js';
+import { shadeOf } from './wind.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), TURN = 2.39996, TAU = Math.PI * 2, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const chance = (s) => () => (s = s * 16807 % 2147483647) / 2147483647;
@@ -136,7 +137,7 @@ export function trees(world, mats, most) { // the trees of the squares that are 
     at.push({ x, z, y: world.height(x, z), h, r: wide, kind, turn: way, i: at.length, size: [wide / g.R, h / g.H], tone }); trunks.add(x, z, x, z, { x, z, r: s.stems ? .3 : clamp(h * .0165, .12, .45) });
   } };
   const place = (t) => m.compose(V(t.x, t.y, t.z), turn.setFromAxisAngle(UP, t.turn), V(t.size[0], t.size[1], t.size[0])), wood = (s) => (s.white ? mats.birch : mats.bark), plain = new THREE.Color('#fff');
-  const layer = (most, make) => kinds.map((g) => make(g).map(([geo, mat, tinted]) => { const o = new THREE.InstancedMesh(geo, mat, most); o.castShadow = o.receiveShadow = true; o.frustumCulled = o.visible = false; o.count = 0; o.setColorAt(0, plain); o.userData.tinted = tinted; if (tinted) o.onBeforeRender = mats.trees.tick; group.add(o); return o; }));
+  const shades = new Map(), layer = (most, make) => kinds.map((g) => make(g).map(([geo, mat, tinted]) => { const o = new THREE.InstancedMesh(geo, mat, most); o.castShadow = o.receiveShadow = true; o.frustumCulled = o.visible = false; o.count = 0; o.setColorAt(0, plain); o.userData.tinted = tinted; if (!small) o.customDepthMaterial = shades.get(mat) ?? (shades.set(mat, shadeOf(mat)), shades.get(mat)); group.add(o); return o; }));
   const full = layer(FULL[1], ({ s, k, tree }) => [[woodwork(s, tree, [9, 5, 3]), wood(s), false], [foliage(k, tree, 1, 1, true), mats.leaves, true]]);
   const less = layer(PLAIN[1], ({ s, k, tree }) => [[woodwork(s, tree, [5, s.conifer ? 0 : 3, 0]), wood(s), false], [foliage(k, tree, s.conifer ? 2 : 4, s.conifer ? 1.45 : 1.7, false), mats.leaves, true]]);
 
