@@ -131,14 +131,21 @@ export class World {
     return ((h[k] * (1 - f) + h[k + 1] * f) * (1 - g) + (h[k + n] * (1 - f) + h[k + n + 1] * f) * g) / 10 - SEA;
   }
 
+  // The hills around the city, a point every 150 m. They end where the city ends: squares at its edge are split so finely that the edge falls on their sides, and there they take the city's own height.
   #horizon({ x0, z0, step, cols, rows, m }) {
-    const pos = [], col = [], index = [], c = new THREE.Color(), ours = (x, z) => this.city.tiles[this.keyAt(x, z)];
-    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-      const x = x0 + i * step, z = z0 + j * step, h = m[j * cols + i], e = step * .9;
-      const inside = ours(x, z) || ours(x - e, z) || ours(x + e, z) || ours(x, z - e) || ours(x, z + e), deep = ours(x, z) && ours(x - e, z) && ours(x + e, z) && ours(x, z - e) && ours(x, z + e);
-      pos.push(x, h - SEA - (deep ? 40 : inside ? 6 : 3), z);
-      c.set(h > 130 ? (i * 7 + j * 13) % 3 ? '#5f7c43' : '#6d8a4c' : (i * 5 + j * 3) % 4 ? '#93a36c' : '#a59f80'); if (deep) c.set('#0b0b0a'); /* under the city: nothing may shine through the hair-thin seams of a road */ col.push(c.r, c.g, c.b);
-      if (i < cols - 1 && j < rows - 1) { const k = j * cols + i; index.push(k, k + cols, k + 1, k + 1, k + cols, k + cols + 1); }
+    const FINE = step / 3, UNDER = 40, NEXT = .3, pos = [], col = [], index = [], seen = new Map(), c = new THREE.Color(), ours = (x, z) => this.city.tiles[this.keyAt(x, z)], dark = new THREE.Color('#0b0b0a');
+    const raw = (x, z) => { const u = (x - x0) / step, v = (z - z0) / step, a = Math.min(cols - 2, Math.floor(u)), b = Math.min(rows - 2, Math.floor(v)), f = u - a, g = v - b, k = b * cols + a; return (m[k] * (1 - f) + m[k + 1] * f) * (1 - g) + (m[k + cols] * (1 - f) + m[k + cols + 1] * f) * g - SEA; };
+    const point = (x, z, below) => { // below: the dark floor under the city: nothing may shine through the hair-thin seams of a road
+      const key = `${x},${z},${below}`; if (seen.has(key)) return seen.get(key);
+      const own = !below && [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => [x + a * .02, z + b * .02]).find(([a, b]) => ours(a, b)), h = raw(x, z), i = Math.round((x - x0) / step), j = Math.round((z - z0) / step);
+      c.set(h + SEA > 130 ? (i * 7 + j * 13) % 3 ? '#5f7c43' : '#6d8a4c' : (i * 5 + j * 3) % 4 ? '#93a36c' : '#a59f80'); if (below) c.copy(dark);
+      pos.push(x, own ? this.lie(...own) - NEXT : h - (below ? UNDER : 3), z); col.push(c.r, c.g, c.b); seen.set(key, pos.length / 3 - 1); return pos.length / 3 - 1;
+    };
+    const square = (x, z, s, below) => { const [a, b, d, e] = [point(x, z, below), point(x, z + s, below), point(x + s, z, below), point(x + s, z + s, below)]; index.push(a, b, d, d, b, e); };
+    for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) {
+      const x = x0 + i * step, z = z0 + j * step, parts = []; for (let b = 0; b < 3; b++) for (let a = 0; a < 3; a++) parts.push([x + a * FINE, z + b * FINE]);
+      const inside = parts.map(([a, b]) => !!ours(a + FINE / 2, b + FINE / 2)), all = inside.every(Boolean), near = all || [-1, 1].some((d) => ours(x + step / 2 + d * step, z + step / 2) || ours(x + step / 2, z + step / 2 + d * step) || ours(x + step / 2 + d * step, z + step / 2 + step) || ours(x + step / 2 + d * step, z + step / 2 - step));
+      if (all || !near && !inside.some(Boolean)) square(x, z, step, all); else parts.forEach(([a, b], k) => square(a, b, FINE, inside[k]));
     }
     this.group.add(mesh(pos, null, col, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), index));
   }
