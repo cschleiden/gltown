@@ -52,6 +52,7 @@ THREE.ShaderChunk.lights_physical_pars_fragment += `
       vec3 T = normalize(vec3(n.z, 0., -n.x) + 1e-5); vec2 q = vec2(dot(p, T), p.y); float h = p.y - texture2D(dayLie, (p.xz / 5. + .5) / 640.).r, old = aged(.1), far = length(vFar), upright = 1. - smoothstep(.3, .6, abs(n.y));
       vec3 a = texture2D(wearNoise, q / 37.).rgb, f = texture2D(wearNoise, q / 4.).rgb, g = texture2D(wearNoise, q / 1.7 + .13).rgb, d = texture2D(wearNoise, q / .42).rgb;
       c *= .955 + (.05 + .05 * old) * mix(a.r, f.r, .45) + .03 * (g.g - .5);
+      { float pale = smoothstep(.42, .75, dot(c, vec3(.3, .6, .1))), near = smoothstep(45., 8., far); c *= 1. - pale * (.03 + .15 * smoothstep(.35, .7, f.r * .6 + a.g * .4) * (.5 + .5 * old) + .09 * (g.r - .3) + near * .3 * (d.g - .5)); } // light plaster lies near the top of the picture's range, where the same dirt shows only half as much
       #ifdef USE_ENVMAP
       float sky = dayAt(mod((p.xz + n.xz * 3.) / 2.5, 1280.), vec2(0.)).r;
       #else

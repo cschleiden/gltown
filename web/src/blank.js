@@ -4,15 +4,19 @@ import * as THREE from 'three';
 const IVY = ['#5f7a34', '#4f6b2e', '#6f7f35', '#587038'].map((c) => new THREE.Color(c)), shade = new THREE.Color(), smooth = (t) => t * t * (3 - 2 * t);
 
 // f: a wall as houses.js knows it; foot(s): the ground in front of it; roofed: something lies on top; box(s0, s1, y0, y1, out, colour); leaf(corner, normal, u, v, colour): three make a triangle
-export function dressBlank({ f, foot, roofed, tone, base, rnd, box, leaf }) {
+export function dressBlank({ f, foot, roofed, tone, base, rnd, box, leaf, garages = [] }) { // garages: as in garages.json, whose doors are kept free
   const { s0, s1, y0, eave, at, n, w } = f, low = Math.max(y0, Math.min(foot(s0 + .3), foot(s1 - .3))), tall = eave - low; if (w < 6 || tall < 2) return;
+  const P = at(s0, 0), Q = at(s1, 0), t = [(Q[0] - P[0]) / (s1 - s0), (Q[2] - P[2]) / (s1 - s0)], doors = [];
+  for (let i = 0; i < garages.length; i += 6) { const x = garages[i] / 100 - P[0], z = garages[i + 1] / 100 - P[2], s = s0 + x * t[0] + z * t[1], half = garages[i + 3] / 200 + .1; if (Math.abs(x * n[0] + z * n[2]) < .5 && s + half > s0 && s - half < s1) doors.push([s - half, s + half]); }
+  const free = (a, b) => doors.every(([c, d]) => b < c || a > d), between = (a, b) => { let l = [[a, b]]; for (const [c, d] of doors) l = l.flatMap(([a, b]) => b < c || a > d ? [[a, b]] : [[a, c], [d, b]].filter(([a, b]) => b - a > .05)); return l; };
   const parts = Math.max(1, Math.round(w / 4.6)), step = w / parts, piers = rnd(51) < .75 && tall < 9;
-  for (let i = 0; i < parts; i++) { const a = s0 + i * step, y = Math.max(foot(a + .2), foot(a + step - .2)) + .38; if (y < eave - .4) box(a, a + step, y0 - .3, y, .04, base); }
-  if (piers) for (let i = 0; i <= parts; i++) { const c = i === 0 ? s0 + .2 : i === parts ? s1 - .2 : s0 + i * step; box(c - .2, c + .2, y0 - .3, eave - (roofed ? .05 : 0), .07, tone); }
+  for (let i = 0; i < parts; i++) { const a = s0 + i * step, y = Math.max(foot(a + .2), foot(a + step - .2)) + .38; if (y < eave - .4) for (const [b, c] of between(a, a + step)) box(b, c, y0 - .3, y, .04, base); }
+  if (piers) for (let i = 0; i <= parts; i++) { const c = i === 0 ? s0 + .2 : i === parts ? s1 - .2 : s0 + i * step; if (free(c - .2, c + .2)) box(c - .2, c + .2, y0 - .3, eave - (roofed ? .05 : 0), .07, tone); }
   if (!roofed) box(s0 - .06, s1 + .06, eave, eave + .09, .12, base);
   if (rnd(52) > .5) return;
   for (let k = 0, spots = w > 16 ? 2 : 1; k < spots; k++) { // ivy: a skin of leaves, thick in the middle and gone at its ragged edge
     const wide = Math.min(w * .6, 2.6 + rnd(53 + k) * 5), c = s0 + wide / 2 + rnd(55 + k) * (w - wide), high = Math.min(tall - .1, 1.6 + rnd(57 + k) * 4.5), cols = Math.ceil(wide / .32), rows = Math.ceil(high / .32), seed = rnd(59 + k) * 90, tint = IVY[Math.floor(rnd(61 + k) * IVY.length)];
+    if (!free(c - wide / 2 - .2, c + wide / 2 + .2)) continue;
     const wob = (a) => Math.sin(a * 1.1 + seed) * .45 + Math.sin(a * 2.9 + seed * 2) * .35 + Math.sin(a * 6.1 + seed * 3) * .2;
     const point = (i, j) => { const x = i / cols * 2 - 1, up = j / rows, top = high * Math.max(.12, smooth(Math.max(0, 1 - Math.abs(x) ** 1.8)) * (.68 + .32 * wob(i * .8))), s = c + x * wide / 2 * (1 - .25 * up) + .12 * wob(j + 7), y = foot(Math.max(s0, Math.min(s1, s))) - .1 + up * top, edge = Math.min(1, (1 - Math.abs(x)) * 4, (1 - up) * 3.2 + .02); // edge: 0 where it ends
       const out = edge * (.1 + .07 * wob(i * 1.9 + j * 2.7)) + (edge > .02 ? .02 : -.02), q = at(s, y); return { p: [q[0] + n[0] * out, y, q[2] + n[2] * out], s, y, lift: wob(i * 1.3 + j * 3.1), dark: .62 + .38 * edge }; };

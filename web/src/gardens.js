@@ -75,7 +75,7 @@ const PANELS = { // a metre of fence with real depth, one high; laid over the fl
 };
 
 // What stands in the gardens of one tile, as steps of some milliseconds each. The last one hands over to greenery (below) what is only drawn around the player.
-export function gardens(world, data, mats, greenery) {
+export function gardens(world, data, mats, greenery, garages) {
   const { group } = world, walls = bins(PATCH), patches = new Map(), near = new Map(), y = (x, z) => world.lie(x, z);
   const cell = (x, z) => { const k = Math.floor(x / CELL) * 8192 + Math.floor(z / CELL); return near.get(k) ?? near.set(k, { units: [], shrubs: [], plants: [] }).get(k); };
   const patch = (name, x, z, shadow = true) => { const k = `${name}${shadow ? '' : '-'},${Math.floor(x / PATCH)},${Math.floor(z / PATCH)}`; return patches.get(k) ?? patches.set(k, { name, shadow, p: [], n: [], u: [], c: name === 'walk' || name === 'earth' ? null : [], i: [] }).get(k); };
@@ -153,12 +153,14 @@ export function gardens(world, data, mats, greenery) {
       for (let k = 0; k < n; k++) for (let j = 0; j < R.length - 1; j++) { const q = base + k * R.length + j; o.i.push(q, q + 1, q + R.length, q + 1, q + R.length + 1, q + R.length); }
       run += l; }
   };
+  const doors = []; for (let g = garages ?? [], i = 0; i < g.length; i += 6) doors.push([g[i] / 100, g[i + 1] / 100, Math.sin(g[i + 2] / 1000), Math.cos(g[i + 2] / 1000), g[i + 3] / 200]);
+  const blocks = (x, z, r) => doors.some(([a, b, nx, nz, half]) => { const u = x - a, v = z - b, out = u * nx + v * nz; return out > -.5 && out < 5.5 && Math.abs(u * nz - v * nx) < half + r; }); // a car has to get out
   const grow = () => {
     for (const d of data.paths) strip('walk', steps(d), 1.15, .06, 3.2); for (const [a, b, wide] of world.terraces ?? []) strip('walk', [a, b].map((p) => [p[0], p[1]]), wide, .07, 3.2); // terraces, from homely.js
     const r = chance(77);
     for (const [k, d] of data.beds) { const pts = steps(d); strip('earth', pts, .85, 0, 1.4, true);
       for (let i = 0; i + 1 < pts.length; i++) { const [a, b] = [pts[i], pts[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), hues = BEDS[k][1]; for (let s = .15; s < l; s += .24) { const e = (r() - .5) * .55, x = lerp(a[0], b[0], s / l) + (b[1] - a[1]) / l * e, z = lerp(a[1], b[1], s / l) - (b[0] - a[0]) / l * e; cell(x, z).plants.push({ x, z, kind: k, size: lerp(.28, .6, r()), turn: r() * TAU, tone: toneOf(hues[Math.floor(r() * hues.length)]) }); } } }
-    for (let i = 0; i < data.shrubs.length; i += 5) { const [x, z, size] = data.shrubs.slice(i, i + 3); cell(x / 10, z / 10).shrubs.push(i); if (size > 9) world.trunk(x / 10, z / 10, size / 10 * .3); }
+    for (let i = 0; i < data.shrubs.length; i += 5) { const [x, z, size] = data.shrubs.slice(i, i + 3); if (blocks(x / 10, z / 10, size / 20)) continue; cell(x / 10, z / 10).shrubs.push(i); if (size > 9) world.trunk(x / 10, z / 10, size / 10 * .3); }
   };
 
   const plain = () => { for (const o of patches.values()) { const m = new THREE.Mesh(shape(o), mats[o.name]); m.castShadow = o.shadow && o.name !== 'walk' && o.name !== 'earth'; m.receiveShadow = true; group.add(m); } group.add(walls.meshes(mats)); };
