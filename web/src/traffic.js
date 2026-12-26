@@ -116,7 +116,7 @@ export class Traffic {
     // The body ahead: the first point of the way that something stands on.
     const look = Math.min(60, v * v / 3.2 + 9), r = m.wide + .22; if (!m.bike) this.#pass(c);
     for (const b of this.bodies) {
-      if (b.car === c || c.ghost && b.car) continue; const ex = b.x - c.x, ez = b.z - c.z; if (Math.hypot(ex, ez) > look + b.half + c.half) continue;
+      if (b.car === c || c.ghost && b.car) continue; const ex = b.x - c.x, ez = b.z - c.z; if (Math.hypot(ex, ez) > look + b.half + c.half) continue; if (!b.car && !b.you && ex * c.dx + ez * c.dz < front - c.s + .3 && Math.abs(ex * c.dz - ez * c.dx) > m.wide + .1) continue; // beside it, not in front
       const tight = b.car && c.stood > 2 && b.car.by === c && b.car.why === 'car'; // two that wait for each other squeeze past
       for (let s = front + .2; s < front + look; s += .9) { path.at(s, P); if (c.wish || c.left > .1) { const out = c.wish ? Math.min(c.wish, c.left + (s - front) * .13) : Math.max(0, c.left - (s - front) * .13); P.x += P.dz * out; P.z -= P.dx * out; } if (!within(b, P.x, P.z, tight ? m.wide * .4 : r)) continue; const along = b.v * (b.dx * P.dx + b.dz * P.dz); least(follow(s - front, v, Math.max(0, along), b.you || !b.car ? 1.6 : GAP), b.car ? 'car' : b.you ? 'you' : 'people', 0, b.car); break; }
     }
@@ -178,7 +178,7 @@ export class Traffic {
   #touches(c, k, x, z) { const a = this.#along(k, c.path); for (let i = 0; i < a.length; i += 2) if (Math.hypot(a[i] - x, a[i + 1] - z) < c.shape.wide + 1.4) return true; return false; }
 
   aside(o) { // somebody walks where a bus or car wants to go, as on the market square: which way they step out of it
-    for (const c of this.list) { if (c.why !== 'people' && !(c.shape.bus && c.v > .3)) continue; const x = o.x - c.x, z = o.z - c.z, along = x * c.dx + z * c.dz, side = x * c.dz - z * c.dx; if (along < c.half - 1 || along > c.half + 11 || Math.abs(side) > c.shape.wide + .8 || o.line?.kind === 2) continue; const s = side < 0 ? -1 : 1; return { x: c.dz * s, z: -c.dx * s }; } return null;
+    for (const c of this.list) { if (c.why !== 'people' && !(c.shape.bus && c.v > .3)) continue; const x = o.x - c.x, z = o.z - c.z, along = x * c.dx + z * c.dz, side = x * c.dz - z * c.dx; if (along < c.half - 1 || along > c.half + 11 || Math.abs(side) > c.shape.wide + .8 || o.line?.kind === 2 && c.stood < 6) continue; const s = side < 0 ? -1 : 1; return { x: c.dz * s, z: -c.dx * s }; } return null;
   }
 
   coming(line) { // would somebody who steps on this crossing now walk in front of a car?
