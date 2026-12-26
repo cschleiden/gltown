@@ -3,8 +3,10 @@
 import * as THREE from 'three';
 import { kit, pictures } from './shapes.js';
 import { RATHAUS, rathaus } from './rathaus.js';
+import { loewe } from './loewe.js';
+import { villa } from './villa.js';
 
-const WHITE = '#f0ece3', STONE = '#b9b8b8', SAND = '#dccfb4', SLATE = '#3d4148', COPPER = '#7fa893', OXIDE = '#813d35', YELLOW = '#dfb35c', GREY = '#54565b', INN = '#8a4b43';
+const WHITE = '#f0ece3', STONE = '#b9b8b8', SAND = '#dccfb4', SLATE = '#3d4148', COPPER = '#7fa893', OXIDE = '#813d35', YELLOW = '#dfb35c', GREY = '#54565b', INN = '#77393a';
 
 // A picture from the sheet of openings on a wall that houses.js has just built.
 function opening(ctx, side, tile, s, y, w, h, out = .06) {
@@ -14,37 +16,13 @@ function opening(ctx, side, tile, s, y, w, h, out = .06) {
 const rows = (list, every) => (ctx) => { // the same windows all along each wall
   for (const side of ctx.sides) { const n = Math.floor((side.w - .5) / every); if (n < 1) continue; const step = side.w / n; for (let i = 0; i < n; i++) for (const [tile, y, w, h] of list) if (side.y0 < ctx.base + 2 && ctx.base + y + h < side.eave - .2) opening(ctx, side, tile, side.s0 + step * (i + .5), y, w, h); }
 };
-function modules(ctx) { // Böhm's facade: window boxes under metal awnings, over a tiled ground floor
-  const o = ctx.bin.at(ctx.hx, ctx.hz, 'panel'), red = new THREE.Color(OXIDE), dark = new THREE.Color('#5f2d27'), brick = new THREE.Color('#a35f3f');
-  const quad = (name, side, pts, n, c) => { const q = name === 'panel' ? o : ctx.bin.at(ctx.hx, ctx.hz, name); for (const i of [0, 1, 2, 0, 2, 3]) { const [s, y, z] = pts[i], p = side.at(s, ctx.base + y); ctx.bin.put(q, [p[0] + side.n[0] * z, p[1], p[2] + side.n[2] * z], n, s / 2.6, y / 2.6, c); } };
-  for (const side of ctx.sides) {
-    const m = side.at((side.s0 + side.s1) / 2, 0), u = (m[0] - 47) * .447 + (m[2] - 24.8) * .894;
-    if (u < -3.3) { quad('render', side, [[side.s0, -.5, .04], [side.s1, -.5, .04], [side.s1, side.y1 - ctx.base, .04], [side.s0, side.y1 - ctx.base, .04]], side.n, new THREE.Color(INN)); continue; }
-    if (u < 14.4 && side.y1 - ctx.base > 5) { // the old house: painted plaster with white windows
-      quad('render', side, [[side.s0, -.5, .04], [side.s1, -.5, .04], [side.s1, side.y1 - ctx.base, .04], [side.s0, side.y1 - ctx.base, .04]], side.n, new THREE.Color(INN)); const k = Math.floor(side.w / 2.9), h = side.eave - ctx.base;
-      for (let i = 0; i < k; i++) for (const [t, y, w, H] of [[1, 1, 1.5, 2.9], [0, 5.6, 1.4, 2.2], [0, 9.6, 1.4, 2]]) if (y + H < h - .3) opening(ctx, side, t, side.s0 + side.w * (i + .5) / k, y, w, H, .1); continue;
-    }
-    if (side.y1 - ctx.base < 9 || side.y0 > ctx.base + 2) continue; const { s0, s1, n, w } = side, t = [n[2], 0, -n[0]], back = t.map((v) => -v), up = [0, 1, 0], down = [0, -1, 0];
-    if (w > 1) quad('render', side, [[s0, -.5, .05], [s1, -.5, .05], [s1, 3.5, .05], [s0, 3.5, .05]], n, brick);
-    const k = Math.floor(w / 3.7); if (k < 1) continue; const step = w / k;
-    for (let i = 0; i < k; i++) {
-      const c = s0 + step * (i + .5); opening(ctx, side, (i + Math.round(w)) % 5 === 2 ? 10 : 7, c, .15, 2.5, 2.8, .1);
-      for (const y of [4.1, 7.8]) { const a = c - 1.25, b = c + 1.25, d = .95;
-        quad('panel', side, [[a, y, d], [b, y, d], [b, y + 3, d], [a, y + 3, d]], n, red); quad('panel', side, [[b, y, d], [b, y, 0], [b, y + 3, 0], [b, y + 3, d]], t, red); quad('panel', side, [[a, y, 0], [a, y, d], [a, y + 3, d], [a, y + 3, 0]], back, red);
-        quad('panel', side, [[a, y, 0], [b, y, 0], [b, y, d], [a, y, d]], down, dark); quad('panel', side, [[a, y + 3, d], [b, y + 3, d], [b, y + 3, 0], [a, y + 3, 0]], up, red);
-        const m = new THREE.Vector3(n[0], 1.2, n[2]).normalize().toArray(); quad('panel', side, [[a - .15, y + 2.35, d + .75], [b + .15, y + 2.35, d + .75], [b + .15, y + 3.05, d], [a - .15, y + 3.05, d]], m, dark); quad('panel', side, [[b + .15, y + 2.34, d + .75], [a - .15, y + 2.34, d + .75], [a - .15, y + 3, d], [b + .15, y + 3, d]], m.map((v) => -v), dark);
-        opening(ctx, side, 7, c, y + 1, 2.2, 1.45, d + .03); }
-    }
-  }
-}
 
 const near = (x, z, X, Z) => Math.hypot(x - X, z - Z) < 1.5;
 export const LOOKS = {
   'Altes Rathaus': RATHAUS,
   'St. Laurentius': (x, z, h) => ({ bald: h > 30, roof: SLATE, cloth: 'stone', wall: '#d6d5d2', scale: 4 }),
-  'Bergischer Löwe': (x, z) => ({ hidden: near(x, z, 53.3, 40.9), roof: '#a5806c', cloth: 'panel', wall: OXIDE, scale: 2.6, details: modules,
-    lower: (X, Z) => { const [u, v] = [(X - 47) * .447 + (Z - 24.8) * .894, (X - 47) * -.894 + (Z - 24.8) * .447]; return u < -3.3 ? 4.6 : u < 6 && v < -20 ? 9.5 : 99; } }),
-  'Villa Zanders': () => ({ roof: SLATE, cloth: 'band', wall: '#ffffff', scale: 4.6, details: rows([[2, 1.5, 1.5, 2.1], [2, 5.1, 1.8, 3.4], [2, 9.9, 1.6, 1.9]], 3.2) }),
+  'Bergischer Löwe': (x, z) => ({ hidden: !near(x, z, 70.2, 10.4) && !near(x, z, 87.2, 17.6), roof: '#a5806c', cloth: 'render', wall: INN }), // loewe.js and inn() build it; the survey keeps two small parts at the back
+  'Villa Zanders': () => ({ hidden: true, cloth: 'brickwall', wall: '#dcae74' }), // villa.js builds it whole
   Gnadenkirche: (x, z, h) => ({ hidden: near(x, z, 333.7, 48), roof: '#5a5c60', cloth: 'render', wall: YELLOW, scale: 5, bald: h > 20, details: h > 20 ? rows([[14, 11.6, 1, 1.4]], 3) : rows([[5, 2.4, 1.9, 3.6]], 4.2) }),
   'Alter Wasserturm': () => ({ roof: '#77726a', cloth: 'stone', wall: '#8d877b', scale: 4 }),
 };
@@ -66,17 +44,6 @@ function laurentius(world) {
   k.box('stone', '#d6d5d2', 5, 5.2, -.4, 6, 3.4, 8.7); k.open(3, 5, .1, 2.2, 3.4, 6, -H); // the survey leaves this porch open
   k.box('render', '#b57a66', 28.6, 31.3, .1, 3.4, 10.35, 10.5); for (const x of [29.25, 30.65]) k.open(3, x, .1, 1.2, 2.9, 10.5);
   return k;
-}
-
-function loewe(world) {
-  const k = kit(world, [47, 24.8], [-.9, .45], 86.1), X = 18, Z = .22, R = 1.6;
-  k.round('panel', OXIDE, X, Z, [[R, -.5], [R, 15.4]], 28); k.round('panel', '#5f2d27', X, Z, [[R + .12, 15.4], [R + .12, 15.8], [0, 16.5]], 28); for (let f = 0; f < 4; f++) for (let i = 0; i < 9; i++) { const a = -1.9 + i * .47; k.open(7, X + Math.sin(a) * R, 2 + f * 3.4, .7, 1.9, Z + Math.cos(a) * R, a); }
-  k.box('panel', OXIDE, X - .9, X + .9, 8, 10.6, -4, -1); // the bridge to the house
-  for (let i = 0; i < 6; i++) { const x = 17.5 + i * 3.4; k.box('panel', OXIDE, x, x + 2.2, 12, 14.2, -6.5, -3.9); k.open(7, x + 1.1, 12.7, 1.9, 1.2, -3.9); }
-  k.round('render', INN, 2.3, -3.7, [[4.7, -.5], [4.7, 9.6]], 32); k.round('render', WHITE, 2.3, -3.7, [[4.7, 9.5], [5, 9.7], [5, 10.1], [0, 10.1]], 32); k.round('render', COPPER, 2.3, -3.7, [[4.65, 10.1], [4, 11.2], [2.7, 12.3], [1, 13], [.4, 13.1], [.35, 13.9], [0, 14.4]], 28);
-  for (let i = 0; i < 7; i++) { const a = -1.35 + i * .45, x = 2.3 + Math.sin(a) * 4.7, z = -3.7 + Math.cos(a) * 4.7; k.open(1, x, 1, 1.4, 2.9, z, a); k.open(0, x, 5.6, 1.3, 2.2, z, a); } // the round front of the old house
-  const c = document.createElement('canvas').getContext('2d'); c.canvas.width = 1024; c.canvas.height = 64; c.fillStyle = '#6d2a22'; c.fillRect(0, 0, 1024, 64); c.fillStyle = '#efe6dc'; c.font = '600 46px Barlow, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('BÜRGERHAUS BERGISCHER LÖWE', 512, 34, 980);
-  k.sign = [c.canvas, 26.6, 3.45, 11, .69, -2.55]; return k;
 }
 
 // The old inn at the corner of the square: arcade, first floor behind a terrace, steep tiled roof between curved gables.
@@ -101,19 +68,6 @@ function inn(world) {
   return k;
 }
 
-function villa(world) {
-  const k = kit(world, [23.9, 74.7], [-4.2, -8.8], 86.1);
-  const skirt = (a, b, z, top) => k.face('slates', SLATE, [[a, 13.2, z + .45], [b, 13.2, z + .45], [b, top, z + .05], [a, top, z + .05]], 3.4);
-  skirt(-.1, 9.7, 0, 17.4); skirt(17.2, 27.1, 0, 17.4); k.face('slates', SLATE, [[27.35, 13.2, .45], [27.35, 13.2, -8.3], [26.95, 17.4, -8.3], [26.95, 17.4, .05]], 3.4); k.box('render', SAND, 26.8, 27.45, 12.8, 13.25, -8.3, .5);
-  for (const [a, b] of [[-.2, 9.7], [17.2, 27.1]]) { // the two pavilions under their slate roofs
-    const lo = [[a, 16.6, .1], [b, 16.6, .1], [b, 16.6, -8], [a, 16.6, -8]], hi = [[a + 1.2, 18.7, -1.1], [b - 1.2, 18.7, -1.1], [b - 1.2, 18.7, -6.8], [a + 1.2, 18.7, -6.8]]; for (let i = 0; i < 4; i++) k.face('slates', SLATE, [lo[i], lo[(i + 1) % 4], hi[(i + 1) % 4], hi[i]], 3.4); k.face('render', '#55585e', hi);
-    k.box('render', SAND, a - .1, b + .1, 12.8, 13.25, -.1, .6); for (const d of [-2.6, 0, 2.6]) { const c = (a + b) / 2 + d; k.box('render', SAND, c - .7, c + .7, 13.5, 15.6, -.5, .6); k.open(2, c, 13.7, 1.15, 1.7, .6); k.ridge(SLATE, c - .9, c + .9, 15.5, 16.3, -.6, .85); k.gable('render', SAND, c - .85, c + .85, 15.55, 16.25, -.6, .75); }
-  }
-  k.gable('band', '#ffffff', 9.7, 17.2, 16.9, 19.6, -2.5, 2.35); k.ridge(SLATE, 9.4, 17.5, 16.7, 19.8, -2.5, 2.6); k.open(1, 13.45, 13.6, 2, 2.6, 2.3); // the raised middle with its gable
-  k.box('render', SAND, 9.6, 17.3, 12.8, 13.2, 1.5, 2.7); k.box('render', SAND, 10.3, 16.6, 0, 6.6, 2.3, 3.2); k.gable('render', SAND, 9.8, 17.1, 6.8, 8.6, 2.3, 3.5); k.ridge('#b9ad95', 9.7, 17.2, 6.75, 8.7, 2.3, 3.6, 'render'); k.box('render', '#c9bda4', 9.8, 17.1, 6.5, 6.85, 2.3, 3.5); k.open(3, 13.45, .5, 3.1, 5.6, 3.2); k.box('render', '#b5aa95', 11.4, 15.5, -.3, .5, 2.3, 4.6);
-  return k;
-}
-
 function gnadenkirche(world) {
   const k = kit(world, [336.7, 50.4], [-.04, -1], 90.1);
   k.round('render', GREY, -.2, -21.8, [[3.7, 14.5], [2.7, 15.5], [1.9, 16], [2.35, 16.9], [2.45, 17.6], [1.9, 18.5], [1, 19.1], [.95, 19.3]], 16); k.round('render', '#efece4', -.2, -21.8, [[.8, 19.3], [.8, 20.6]], 8); k.round('render', GREY, -.2, -21.8, [[1.05, 20.6], [1.3, 21.1], [1, 21.7], [.5, 22], [.3, 23], [.08, 25.8], [0, 27]], 14);
@@ -135,7 +89,7 @@ export function landmarks(world, mats) {
   const group = new THREE.Group();
   for (const [make, x, z] of PLACES) {
     if (!world.has(x, z)) continue;
-    const k = make(world); if (k.sign) { const [canvas, x, y, w, h, z] = k.sign, t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; const g = new THREE.PlaneGeometry(w, h).translate(x, y + h / 2, z); mats.sign = new THREE.MeshStandardMaterial({ map: t, roughness: .7, vertexColors: true }); k.add('sign', g, '#fff', 0); }
+    const k = make(world);
     for (const part of [k].flat()) group.add(part.done(mats));
   }
   return group;

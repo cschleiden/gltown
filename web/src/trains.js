@@ -6,7 +6,7 @@ import { fit } from './thrift.js';
 import { SEA } from './pieces.js';
 import { Shape, placed } from './shape.js';
 import { Tracks } from './track.js';
-import { carriage, leaf, lining } from './carriage.js';
+import { carriage, leaf, lining, Display } from './carriage.js';
 
 export const UNIT = 67.4, GAP = .7, HALF = 1.51, FLOOR = 1; const END = 17.2, MID = 16.5; // metres: a unit of four cars, between two units, half the width, the floor over the rail; its cars
 const LONG = UNIT * 2 + GAP, GO = .85, STOP = .75, WAIT = 30; // how a train speeds up and brakes, m/s², and how long it stands at a stop on the way, s
@@ -110,7 +110,8 @@ function plate(z, way) { // the end of a car
 const wheels = (z) => [-1, 1].flatMap((s) => [plain(new THREE.CylinderGeometry(.42, .42, .12, 18).rotateZ(Math.PI / 2).translate(s * .75, .42, z), 'metal'), plain(new THREE.CylinderGeometry(.1, .1, .22, 8).rotateZ(Math.PI / 2).translate(s * 1.1, .42, z), 'black')]);
 
 class Train { // everything of one train that is drawn, moved as a whole
-  constructor(material) {
+  constructor(material, anisotropy) {
+    this.anisotropy = anisotropy;
     this.group = new THREE.Group(); this.set = (geo, n, mat = material) => { const o = new THREE.InstancedMesh(geo, mat, n); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; this.group.add(o); return o; };
     this.ends = this.set(shell(true), 4); this.mids = this.set(shell(false), 4);
     this.bogies = this.set(join([...wheels(-1.1), ...wheels(1.1), ...[-1, 1].map((s) => block(.16, .24, 3.1, s * 1.1, .52, 0, 'dark')), block(2, .22, .5, 0, .6, 0, 'dark')]), 10);
@@ -122,34 +123,35 @@ class Train { // everything of one train that is drawn, moved as a whole
     this.box = new THREE.Object3D(); this.half = new THREE.Vector3(1.75, 2.7, LONG / 2 + .4);
   }
 
-  #inside() { // made when somebody first looks into a doorway
-    const [mat, light] = lining(), add = (geo, n, m = mat) => { const o = this.set(geo, n, m); o.castShadow = false; return o; }, [e, m] = [carriage(END, DOORS.map((d) => d - .9), FLOOR, true), carriage(MID, DOORS, FLOOR, false)];
-    this.inner = { ends: add(e.body, 4), mids: add(m.body, 4), endLights: add(e.light, 4, light), midLights: add(m.light, 4, light), leaves: add(leaf(FLOOR), 48) }; return this.inner;
+  #inside() { // made when somebody first looks into a doorway. The cars nearest to whoever looks have everything, the others (far...) only the large parts
+    const mat = lining(this.anisotropy), add = (geo, n, m = mat.body) => { const o = this.set(geo, n, m); o.castShadow = false; return o; }, ends = DOORS.map((d) => d - .9), [e, m, E, C] = [carriage(END, ends, FLOOR, true), carriage(MID, DOORS, FLOOR, false), carriage(END, ends, FLOOR, true, true), carriage(MID, DOORS, FLOOR, false, true)]; this.display = new Display();
+    const kinds = { ends: e, mids: m, farEnds: E, farMids: C }; this.parts = {}; this.inner = {}; for (const k in kinds) this.parts[k] = Object.entries(kinds[k]).map(([p, geo]) => { const o = this.inner[`${k} ${p}`] = add(geo, 4, p === 'text' ? this.display.material : mat[p]); if (p !== 'body') o.receiveShadow = false; if (p === 'glass') o.renderOrder = 3; return o; });
+    this.inner.leaves = add(leaf(FLOOR), 48); return this.inner;
   }
 
-  place(line, { s, way, doors, stop }, inside = 0, near = false) { // inside: the unit that is seen from within, -1 or 1; near: close enough to look in at an open door
-    const deep = !!inside || near && doors > 0, inner = deep ? this.inner ?? this.#inside() : this.inner, k2 = { ends: 0, mids: 0, leaves: 0 }; if (inner) for (const k in inner) inner[k].visible = deep && (k !== 'leaves' || !!inside);
+  place(line, { s, way, doors, stop }, inside = 0, near = null) { // inside: the unit that is seen from within, -1 or 1; near: who looks, if close enough to see in at an open door
+    const deep = !!inside || !!near && doors > 0, inner = deep ? this.inner ?? this.#inside() : this.inner, k2 = { ends: 0, mids: 0, farEnds: 0, farMids: 0, leaves: 0 }; if (inner) for (const k in inner) inner[k].visible = deep && (k !== 'leaves' || !!inside);
     const M = new THREE.Matrix4(), L = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), a = {}, b = {}, count = { ends: 0, mids: 0, bogies: 0, bellows: 0, arms: 0, leaves: 0, lamps: 0 }, put = (k, m) => this[k].setMatrixAt(count[k]++, m); this.cars.length = 0;
     const frame = (p, q, mid) => { line.point(p, a); line.point(q, b); Z.set(b.x - a.x, b.y - a.y, b.z - a.z); const l = Z.length(); Z.divideScalar(l); X.set(0, 1, 0).cross(Z).normalize(); Y.crossVectors(Z, X); const t = (mid - p) / (q - p) * l; return M.makeBasis(X, Y, Z).setPosition(a.x + Z.x * t, a.y + Z.y * t, a.z + Z.z * t); }; // stands on the track at p and q
     for (const u of [-1, 1]) {
       const c = s + u * (UNIT + GAP) / 2, J = [-UNIT / 2, -MID, 0, MID, UNIT / 2].map((v) => c + v), B = [J[0] + 3, J[1], J[2], J[3], J[4] - 3];
       for (let i = 0; i < 4; i++) {
         const cab = i === 0 || i === 3, turn = i === 0, mid = (J[i] + J[i + 1]) / 2; frame(B[i], B[i + 1], mid).elements; const own = M.clone(); this.cars.push({ x: own.elements[12], y: own.elements[13], z: own.elements[14], sin: Z.x, cos: Z.z, m: own, half: (cab ? END : MID) / 2 });
-        if (turn) L.makeRotationY(Math.PI).premultiply(own); put(cab ? 'ends' : 'mids', turn ? L : own); if (inside === u || (deep && !inside)) { const k = cab ? 'ends' : 'mids', n = k2[k]++; inner[k].setMatrixAt(n, turn ? L : own); inner[cab ? 'endLights' : 'midLights'].setMatrixAt(n, turn ? L : own); } if (i === 1) put('arms', own);
+        if (turn) L.makeRotationY(Math.PI).premultiply(own); put(cab ? 'ends' : 'mids', turn ? L : own); if (inside === u || (deep && !inside)) { const e = own.elements, far = near && Math.hypot(e[12] - near.x, e[14] - near.z) > 26, k = far ? (cab ? 'farEnds' : 'farMids') : cab ? 'ends' : 'mids', n = k2[k]++; for (const o of this.parts[k]) o.setMatrixAt(n, turn ? L : own); } if (i === 1) put('arms', own);
         for (const d of DOORS) for (const e of [-1, 1]) { const open = stop && e === (stop.side > 0 ? -1 : 1) ? doors : 0, z = (d - (cab ? .9 : 0)) * (turn ? -1 : 1); for (const f of [-1, 1]) { const x = e * (HALF - .004 + Math.min(1, open * 6) * .045), Z1 = z + f * (WIDE / 4 + open * WIDE * .49); if (inside === u) { inner.leaves.setMatrixAt(k2.leaves++, L.makeTranslation(x - e * .02, 0, Z1).premultiply(own)); put('leaves', NONE); } else put('leaves', L.makeTranslation(x, 1.96, Z1).premultiply(own)); } }
         if (cab) { const w = i === 0 ? -1 : 1, first = u === w; L.makeRotationY(w < 0 ? Math.PI : 0).setPosition(0, 0, w * (END / 2 + .015)).premultiply(own); this.lamps.setColorAt(count.lamps, LAMP.set(!first ? '#120d0c' : w === way ? '#fff6da' : '#ff2414').multiplyScalar(first ? 2.2 : 1)); put('lamps', L); }
       }
       for (let i = 0; i < 5; i++) { put('bogies', frame(B[i] - 1, B[i] + 1, B[i])); if (i && i < 4) put('bellows', inside === u ? NONE : frame(J[i] - 1, J[i] + 1, J[i])); }
     }
-    for (const k in count) this[k].instanceMatrix.needsUpdate = true; if (deep) { for (const k in inner) inner[k].instanceMatrix.needsUpdate = true; inner.ends.count = inner.endLights.count = k2.ends; inner.mids.count = inner.midLights.count = k2.mids; } this.lamps.instanceColor.needsUpdate = true; frame(s - 30, s + 30, s); this.box.matrixAutoUpdate = false; this.box.matrix.copy(M); this.box.matrixWorld.copy(M);
+    for (const k in count) this[k].instanceMatrix.needsUpdate = true; if (deep) { for (const k in inner) inner[k].instanceMatrix.needsUpdate = true; for (const k in this.parts) for (const o of this.parts[k]) { o.count = k2[k]; if (!k2[k]) o.visible = false; } const next = stop?.name ?? line.after({ s, way, stop }), to = way > 0 ? line.stops.at(-1).name : line.to; this.display.say(stop ? (way > 0 && stop === line.stops.at(-1) ? `${stop.name}. Endstation` : `${line.name}  ${to}`) : `Nächster Halt: ${next ?? to}`); } this.lamps.instanceColor.needsUpdate = true; frame(s - 30, s + 30, s); this.box.matrixAutoUpdate = false; this.box.matrix.copy(M); this.box.matrixWorld.copy(M);
   }
 }
-const LAMP = new THREE.Color(), NONE = new THREE.Matrix4().makeScale(0, 0, 0);
+const NEAR = { x: 0, z: 0 }, LAMP = new THREE.Color(), NONE = new THREE.Matrix4().makeScale(0, 0, 0);
 
 export class Trains {
   #boards = new Map(); #barriers = []; #late = 9; guest = null; inside = false; called = null; // guest: who rides, see passenger.js; inside: seen from within; called: { line, stop, way, left, waits }
   constructor(world, lines) {
-    this.world = world; this.group = new THREE.Group(); this.lines = lines.map((l) => new Line(l)); this.material = pictures(world.anisotropy); this.trains = this.lines.map(() => { const t = new Train(this.material); t.group.visible = false; this.group.add(t.group); return t; });
+    this.world = world; this.group = new THREE.Group(); this.lines = lines.map((l) => new Line(l)); this.material = pictures(world.anisotropy); this.trains = this.lines.map(() => { const t = new Train(this.material, world.anisotropy); t.group.visible = false; this.group.add(t.group); return t; });
     this.time = () => Date.now() / 1000; this.crossings(); this.beyond(); this.walls = { near: (x, z, r, visit) => this.#near(x, z, r, visit) }; this.solids = { near() {} };
   }
 
@@ -198,8 +200,8 @@ export class Trains {
 
   // Once a frame. me: the player on foot, or their car; pushes them out of the train's way.
   step(dt, me, car) {
-    const now = this.time(); this.at = null; this.#calls(now, me); this.lines.forEach((l, i) => { const t = this.trains[i], st = l.state(now), p = l.point(st.s), d = Math.hypot(p.x - me.x, p.z - me.z); st.x = p.x; st.z = p.z; t.now = st; t.speed = Math.abs(l.state(now + .05).s - st.s) / .05; t.group.visible = !st.away && st.s > LONG && d < 2200; // it turns round out of sight
-      if (!t.group.visible) { t.cars.length = 0; return; } t.place(l, st, this.inside && this.guest?.train === t ? this.guest.unit : 0, d < LONG / 2 + 45); if (d < 260) { this.at = t; } });
+    const now = this.time(); this.at = null; NEAR.x = me.x; NEAR.z = me.z; this.#calls(now, me); this.lines.forEach((l, i) => { const t = this.trains[i], st = l.state(now), p = l.point(st.s), d = Math.hypot(p.x - me.x, p.z - me.z); st.x = p.x; st.z = p.z; t.now = st; t.speed = Math.abs(l.state(now + .05).s - st.s) / .05; t.group.visible = !st.away && st.s > LONG && d < 2200; // it turns round out of sight
+      if (!t.group.visible) { t.cars.length = 0; return; } t.place(l, st, this.inside && this.guest?.train === t ? this.guest.unit : 0, d < LONG / 2 + 45 || this.inside ? NEAR : null); if (d < 260) { this.at = t; } });
     if (this.at && !this.guest) for (const c of this.at.cars) { const o = car ?? me, r = car ? 1.05 : .38, dx = o.x - c.x, dz = o.z - c.z, along = dx * c.sin + dz * c.cos, side = dx * c.cos - dz * c.sin; if (Math.abs(along) < c.half + r && Math.abs(side) < HALF + r && Math.abs(o.y - c.y) < 2.2) { const by = (Math.sign(side) || 1) * (HALF + r) - side; o.x += c.cos * by; o.z -= c.sin * by; } }
     for (const b of this.#barriers) { // they close half a minute before the train and open when it is through
       const ahead = [0, 4, 8, 12, 16, 20, 24, 28].some((k) => { const s = b.line.state(now + k); return !s.away && Math.abs(s.s - b.c.s) < LONG / 2 + 12; }), was = b.shut; b.shut = clamp(b.shut + (ahead ? 1 : -1) * dt / 7, 0, 1); if ((was > .75) !== (b.shut > .75)) this.world.version = (this.world.version ?? 0) + 1;
