@@ -13,7 +13,7 @@ from .ground import houses, thirties
 from . import outline
 from .roads import clear_of, road_shapes, ways
 
-rnd = random.Random(3); corner = set(); cars, bays, pocketed = [], [], 0  # bays: how long each parking place is
+rnd = random.Random(3); corner = set(); cars, bays, pocketed, narrow = [], [], 0, 0; PAST = 2.9  # bays: how long each parking place is; PAST: metres left for others beside a car at the kerb
 houses = shapely.union_all([houses, clear_of]); shapely.prepare(houses)
 for r in layer("infra"):
     g, c = r["g"], r["class"]
@@ -48,6 +48,7 @@ for n, (l, w, c) in enumerate(road_shapes):
     if c in ("residential", "living_street"):
         for t in np.arange(12, l.length - 12, 6.4):
             if near(pockets[1], t, 3.5).any(): continue
+            if (near(kerbs[0], t, 3).min() + near(kerbs[1], t, 3).min() if kerbs else w) < 2.1 + PAST: narrow += 1; continue
             x, z, a = beside(t, (min(near(kerbs[1], t, 2.4).min(), w / 2 + 1.5) if kerbs else w / 2) - 1.05)
             if rnd.random() < (.68 if len(flats.query(shapely.Point(x, z), predicate="dwithin", distance=32)) else .36):
                 if not clear(x, z, 1.3, True) or way_in(x, z, a, 4.6, 3.4) or thirties.dwithin(shapely.Point(x, z), 5): continue
@@ -68,5 +69,5 @@ def standing(c, free):
     return (*c, k, l, w, h)
 parked = [s for s, c in [(standing(c, r), c) for c, r in zip(cars, room)] if c not in corner]
 print("cars by model", {m["id"]: sum(c[3] == i for c in parked) for i, m in enumerate(MODELS)})
-print("cars", len(parked), "in pockets", pocketed, "left out in bends", len(corner))
+print("cars", len(parked), "in pockets", pocketed, "left out in bends", len(corner), "places in narrow streets left free", narrow)
 dump("props.json", {k: [round(v * 100) for p in l for v in p] for k, l in dict(cars=parked).items()})
