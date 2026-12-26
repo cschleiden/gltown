@@ -6,7 +6,7 @@ import shapely
 import shapely.affinity
 import zlib
 from pathlib import Path
-from . import passages
+from . import lowered, passages
 from .base import E0, N0, SRC, area, dump, inside, layer, name_of, survey as surveyed_near, wide
 from .railway import HIGH, LINES
 from .heights import GUESSED, known_height
@@ -37,7 +37,7 @@ def use_of(kind, g, h):
     if kind in ("retail", "commercial") or walks.intersects(g): return 3
     return 0
 # The surveyed buildings: every wall and roof as it is. File: tools/pack_lod2.py
-LOD2, function = surveyed_near(); LOD2 = passages.open_up([b for b in LOD2 if not (b[1] or "").startswith("53001")])  # without the bridges, which levels.py looks after
+LOD2, function = surveyed_near(); LOD2 = passages.open_up(lowered.lower([b for b in LOD2 if not (b[1] or "").startswith("53001")]))  # without the bridges, which levels.py looks after
 NUMBERS = {f"{r['street']} {r['number']}": r["g"] for r in layer("addresses")}
 FACADES = {k: v for f in sorted((Path(__file__).parents[2] / "facades").glob("*.json")) for k, v in json.loads(f.read_text()).items()}
 PICTURED = [n for n in FACADES if n in NUMBERS and "tower" not in FACADES[n]]  # houses here with a written-out front, by address
