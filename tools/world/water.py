@@ -108,13 +108,14 @@ def build():
     """What the game gets for one tile."""
     import random
     from .terrain import ground_around
+    from .sites import own  # basins there are drawn by hand: no reeds in a fountain
     v, tris, reeds, stones, n = [], [], [], [], 0
     for zone in PARTS:
         if not zone.intersects(base.area.buffer(1)): continue
         p, y, deep, flow, kind, d, tri = mesh(zone, ground_around(zone), base.area)
         if not len(tri): continue
         v.append(np.c_[np.round(p * 100), np.round(y * 100), np.round(deep * 100), np.round(flow * 100), kind == "tank"].astype(int)); tris.append(tri + n); n += len(p); r = random.Random(round(zone.area))
-        here = [i for i in range(len(p)) if base.inside(*p[i]) and d[i] > .2 and kind[i] != "tank"]; swell = np.sin(p[:, 0] / 4.1 + np.sin(p[:, 1] / 9)) + np.sin(p[:, 1] / 5.3)  # they stand in groups
+        here = [i for i in range(len(p)) if base.inside(*p[i]) and d[i] > .2 and kind[i] != "tank" and not own.contains(shapely.Point(p[i]))]; swell = np.sin(p[:, 0] / 4.1 + np.sin(p[:, 1] / 9)) + np.sin(p[:, 1] / 5.3)  # they stand in groups
         for i in here:
             if kind[i] == "pond" and -.06 < deep[i] < .3 and swell[i] > .35 and r.random() < .5: reeds += [p[i][0], p[i][1], y[i], r.uniform(.8, 1.5)]
             elif kind[i] == "stream" and -.12 < deep[i] < .06 and swell[i] > .9 and r.random() < .16: reeds += [p[i][0], p[i][1], y[i], r.uniform(.35, .7)]
