@@ -4,7 +4,8 @@ import * as THREE from 'three';
 
 const CELL = 2.5, N = 1280, STEP = 5, M = 640, REACH = (N * CELL) / 2; // both pictures cover 3.2 km
 const light = new THREE.DataTexture(new Uint8Array(N * N * 16), N * 2, N * 2), lie = new THREE.DataTexture(new Uint16Array(M * M), M, M, THREE.RedFormat, THREE.HalfFloatType);
-for (const t of [light, lie]) { t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; } lie.wrapS = lie.wrapT = THREE.RepeatWrapping;
+for (const t of [light, lie]) { t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; t.clone = () => t; } lie.wrapS = lie.wrapT = THREE.RepeatWrapping;
+// clone: three.js would copy them for every new material, and send all 26 MB to the graphics card again for each copy
 const from = new Map([light, lie].map((t) => [t, new THREE.DataTexture(t.image.data, t.image.width, t.image.height, t.format, t.type)])); // the same numbers, never sent to the graphics card: three.js copies a texture it already sent within the card, not from here
 const PLAIN = [[255, 255, 255], [150, 150, 150], [0, 0, 0], [245, 255, 180]]; // open country: all sky, sunlit ground, no walls
 const mod = (a, n) => ((a % n) + n) % n;
