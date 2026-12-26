@@ -7,7 +7,7 @@ import { CUT, fuller } from './plants.js';
 
 const TAU = Math.PI * 2, SIDE = 512;
 function clipped(scan, squares, dark, layers, size) { // twigs from the leaf sheet laid thickly over each other, dark ones first; the same on both sides of the seams
-  const c = sheet(SIDE, SIDE, dark), w = scan.width / 4, h = scan.height / 3, stamp = squares.map((q) => [1, .8, .6].map((l) => { const s = document.createElement('canvas'); s.width = s.height = 160; const g = s.getContext('2d'); g.drawImage(scan, q % 4 * w, (2 - Math.floor(q / 4)) * h, w, h, 0, 0, 160, 160); g.globalCompositeOperation = 'source-atop'; g.fillStyle = `rgba(8,14,4,${1 - l})`; g.fillRect(0, 0, 160, 160); return s; }));
+  const c = sheet(SIDE, SIDE, dark), w = scan.width / 4, h = scan.height / 3, stamp = squares.map((q) => [1, .62, .34].map((l) => { const s = document.createElement('canvas'); s.width = s.height = 160; const g = s.getContext('2d'); g.drawImage(scan, q % 4 * w, (2 - Math.floor(q / 4)) * h, w, h, 0, 0, 160, 160); g.globalCompositeOperation = 'source-atop'; g.fillStyle = `rgba(8,14,4,${1 - l})`; g.fillRect(0, 0, 160, 160); return s; }));
   for (let l = 0; l < 3; l++) for (let i = 0; i < layers; i++) {
     const x = rnd() * SIDE, y = rnd() * SIDE, a = rnd() * TAU, s = size * between(.75, 1.2), p = stamp[Math.floor(rnd() * stamp.length)][2 - l];
     for (const dx of [-SIDE, 0, SIDE]) for (const dy of [-SIDE, 0, SIDE]) { if (x + dx < -s || x + dx > SIDE + s || y + dy < -s || y + dy > SIDE + s) continue; c.setTransform(Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), x + dx, y + dy); c.drawImage(p, -s / 2, -s / 2, s, s); }

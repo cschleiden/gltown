@@ -10,7 +10,7 @@ vec3 film(vec3 c) {
   float l = dot(c, W); c = pow(max(mix(c, vec3(l), .2 * l / (l + 1.)), 0.), vec3(${BEND}));
   c /= c + ${HALF.toFixed(5)}; c *= c / (c + .0035);
   float leaf = smoothstep(.04, .3, 1. - max(c.r, c.b) / max(c.g, 1e-4)) * smoothstep(.35, .55, c.r / max(c.g, 1e-4)), was = dot(c, W);
-  vec3 olive = vec3(mix(c.r, c.g, .3), c.g, c.b * .92); olive *= was / max(dot(olive, W), 1e-4);
+  vec3 olive = vec3(mix(c.r, c.g, .2), c.g, c.b * .92); olive *= was / max(dot(olive, W), 1e-4);
   c = mix(c, olive, leaf);
   return c;
 }`;

@@ -39,7 +39,7 @@ async function start() {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .15, 9000), heaven = sky(renderer, scene, data.sky, touch);
   scene.environmentIntensity = .88;
   let busy = false; // the wide shadows are drawn in this frame
-  const signs = new THREE.Scene(), picture = touch ? null : finish(renderer, scene, camera, signs), reflect = touch ? null : mirror(renderer, scene), paint = () => { const plan = world.lawn.move(camera, me.x, me.z); reflect?.(ride.car ? ride : me, busy || plan); if (picture) { const train = world.trains.at, { box } = trips; if (box) picture.follow(box, traffic.buses.half); else if (ride.car || !train) picture.follow(ride.car && ride.object, ride.half); else picture.follow(train.box, train.half); picture.draw(); } else renderer.render(scene, camera); };
+  const signs = new THREE.Scene(), picture = touch ? null : finish(renderer, scene, camera, signs), reflect = touch ? null : mirror(renderer, scene), paint = () => { const plan = world.lawn.move(camera, me.x, me.z); reflect?.(ride.car ? ride : me, busy || plan, paced.driving); if (picture) { const train = world.trains.at, { box } = trips; if (box) picture.follow(box, traffic.buses.half); else if (ride.car || !train) picture.follow(ride.car && ride.parts.body, ride.half); else picture.follow(train.box, train.half); picture.draw(); } else renderer.render(scene, camera); };
   const world = new World(data, { small: touch, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), renderer }); scene.add(world.group); world.warm = warm(renderer, scene, camera, picture?.target ?? null);
   const me = new Walker(world), map = new CityMap(world, $, { jump: (p) => jump(p), close: () => show(false) }), input = new Input($('view'), $('stick'), document.querySelectorAll('[data-do]')); const crowd = new Crowd(world, touch); scene.add(me.object, crowd.group); me.dress('Male_Adult_20'); const ride = new Driving(world, me, scene, $), rail = new Passenger(world, me, $), bus = new BusRide(world, me, $), trips = new Trips(rail, bus), traffic = world.traffic = new Traffic(world, touch), birds = new Birds(world, touch), sound = new Sound(world, $), chase = new Chase(world), hud = new Hud($); scene.add(traffic.group, birds.mesh);
   for (const p of world.places) { // signs over the landmarks
@@ -78,7 +78,7 @@ async function start() {
   let told = 1, drawn = 1;
   function tick(dt, i) {
     if (i.map) show(!open); if (i.close && open) show(false); if (i.swap && !open) { own = !own; tilt = level(); if (trips.on && !own) yaw += 1.2; jumpCamera = true; }
-    if (open) i = { ...i, enter: false, call: false, gas: 0, brake: 0, hand: !!ride.car, right: 0, up: 0, reset: false, jump: false, lookX: 0, lookY: 0, zoom: 0 }; if (i.reset) go(me.x, me.z);
+    if (open) i = { ...i, enter: false, call: false, gas: 0, brake: 0, hand: !!ride.car, right: 0, steer: 0, up: 0, reset: false, jump: false, lookX: 0, lookY: 0, zoom: 0 }; if (i.reset) go(me.x, me.z);
     if (i.pick >= 0 && !ride.car && !open) bus.pick(i.pick); if (i.close) bus.close(); if (i.help) hud.help(); else if (i.close) hud.help(false); if (i.info) hud.numbers();
     if (i.call && !ride.car) { trips.call(); if (bus.faced) { bus.faced = false; yaw = me.heading; tilt = .05; } }
     if (i.enter && trips.on) { if (trips.leave()) { own = walked; yaw = me.heading; tilt = level(); jumpCamera = true; } } else if (i.enter && !ride.car && trips.enter()) { walked = own; own = true; yaw = me.heading; tilt = 0; zoom = 1; jumpCamera = true; }
@@ -92,7 +92,7 @@ async function start() {
     if (!open && (drawn += dt) > (touch ? .1 : .03)) { map.drawMini(me, yaw, ride.car?.speed ?? me.pace, drawn); drawn = 0; }
     if (open) map.step(dt, me);
   }
-  const paced = pace(ratio, touch ? .75 : Math.min(1, ratio));
+  const paced = touch ? pace(ratio, .75, Math.min(1.2, ratio)) : pace(ratio, Math.min(1, ratio)); // phones show the drawn pixels as they are, without the blend of frames that makes up for fewer of them on computers
   function sharpen() { ratio = paced.ratio; if (picture) picture.resize(ratio / shown); else renderer.setPixelRatio(ratio); } // leaves the canvas alone where it can, since setting its size empties it
   function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(picture ? shown : ratio); renderer.setSize(w, h, false); picture?.resize(ratio / shown); camera.aspect = w / h; camera.fov = lens(); camera.updateProjectionMatrix(); if (open) map.redraw(); }
   addEventListener('resize', resize); resize();
@@ -117,7 +117,7 @@ async function start() {
     if (paced.early((now - then) / 1000)) return; const took = (now - then) / 1000, dt = clamp(took, .001, .1); then = now; if (!open && !document.hidden && paced.step(dt, ride.car?.speed ?? null)) sharpen(); if ((roamed += dt) > .25) { roamed = 0; const v = ride.car ?? trips.motion(), s = v ? Math.min(4, 130 / (v.speed + 1)) : 0; world.roam(me.x + (v?.vx ?? 0) * s, me.z + (v?.vz ?? 0) * s); } world.build(paced.driving ? 3 : 5); tick(dt, input.read()); if (!open) paint(); // the map covers everything
     rate.n++; rate.t += took; rate.most = Math.max(rate.most, took); if (rate.t > 1) { if (hud.info) $('fps').textContent = `${Math.round(rate.n / rate.t)} fps, slowest ${Math.round(rate.most * 1000)} ms, ${picture ? `${shown.toFixed(2)} from ` : ''}${ratio.toFixed(2)}${paced.driving ? `, ${Math.round(paced.late * 100)} % late` : ''}`; rate.n = rate.t = rate.most = 0; }
   };
-  window.game = { traffic, birds, sound, crowd, map, me, ride, rail, bus, trips, world, paced, camera, renderer, scene, tick, go, show, draw: () => { world.thin(camera.position); paint(); }, look: (y, t, z = 1, first = own) => { yaw = y; tilt = t; zoom = z; own = first; jumpCamera = true; } };
+  window.game = { input, traffic, birds, sound, crowd, map, me, ride, rail, bus, trips, world, paced, camera, renderer, scene, tick, go, show, draw: () => { world.thin(camera.position); paint(); }, look: (y, t, z = 1, first = own) => { yaw = y; tilt = t; zoom = z; own = first; jumpCamera = true; } };
   renderer.compile(scene, camera); if (!window.__still) { world.running = true; renderer.setAnimationLoop(frame); }
   requestAnimationFrame(() => requestAnimationFrame(() => { $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 800); })); /* once the city is drawn below */ document.body.classList.add('ready'); map.load().then(() => map.router && traffic.start(map.router));
 }

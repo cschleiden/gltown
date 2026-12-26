@@ -9,7 +9,7 @@ import { box, tint } from './pieces.js';
 const [HEDGE, BARS, LATTICE, PICKETS, SCREEN, WALL] = [0, 1, 2, 3, 4, 5], TAU = Math.PI * 2, UP = new THREE.Vector3(0, 1, 0), CELL = 12, PATCH = 250, LOT = 80; // LOT: how many hedges and fences are built in one go
 const chance = (s) => () => (s = s * 16807 % 2147483647) / 2147483647, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const GREENS = [ // one line per kind of hedge: square of the leaf sheet, size of its twigs in metres, how wide it is cut, its colour near and from afar, conifer or not
-  { square: 3, card: .3, wide: .62, tone: '#e8f0d8' }, { square: 10, card: .24, wide: .55, tone: '#c4d6b4' }, { square: 6, card: .36, wide: .8, tone: '#cfe0bb' }, { square: 8, card: .34, wide: .7, tone: '#d9e8b0', conifer: true }, { square: 11, card: .3, wide: .62, tone: '#dcd9b0' }];
+  { square: 3, card: .3, wide: .62, tone: '#bcd8c0' }, { square: 10, card: .24, wide: .55, tone: '#b0cbb4' }, { square: 6, card: .36, wide: .8, tone: '#bcd4ba' }, { square: 8, card: .34, wide: .7, tone: '#c0d8b8', conifer: true }, { square: 11, card: .3, wide: .62, tone: '#bccbb4' }];
 const WOOD = ['#9a7650', '#7d5a3c', '#b89b78', '#8d8a82', '#e9e6de', '#6b4a35', '#a58a68', '#5d6b52'], STEEL = ['#3f4a45', '#4c5054', '#2f5a41', '#8b9194'], STONES = [['stone', '#d8d0c2', 2.4], ['brickwall', '#c08a74', 5], ['render', '#e6e1d6', 2], ['stone', '#b9b4aa', 2.4], ['render', '#cfcac0', 2]];
 const SHRUBS = [ // leaves, how round, blossoms: picture and colours
   { square: 11, tall: .95 }, { square: 10, tall: .85, bloom: 6, colours: ['#d9629a', '#b04a8c', '#e8a6c4', '#d84a5a'] }, { square: 3, tall: 1 }, { square: 8, tall: 1.45, conifer: true },
@@ -37,21 +37,33 @@ function metre({ square, card }, n, larger, seed) { // twigs on a metre of hedge
   for (let k = 0; k < n; k++) {
     const z = (k + r()) / n - .5, t = k * .618 % 1 * 2.55, top = t > 1.0 && t < 1.55, side = t < 1 ? -1 : 1, y = t < 1 ? t : t - 1.55, across = top ? (t - 1.275) / .55 : side * .5;
     const out = top ? V(across * .5, 1, 0) : V(side, .15 + .3 * y, 0), up = V((r() - .5) * .9, top ? .35 : 1, (r() - .5) * 1.3), face = out.clone().add(V((r() - .5) * .7, (r() - .5) * .5, (r() - .5) * .9)).normalize(); up.addScaledVector(face, -up.dot(face)).normalize();
-    const deep = r(); l.push([V(across * (.98 + .1 * deep), top ? .97 + .06 * deep : .04 + y * .95, z), up, face, card * larger * lerp(.8, 1.2, r()), lerp(.5, .98, (top ? 1 : .35 + .6 * y) * (.55 + .45 * deep)), out.normalize()]);
+    const deep = r(); l.push([V(across * (.94 + .2 * deep), top ? .94 + .12 * deep : .04 + y * .95, z), up, face, card * larger * lerp(.6, 1.15, r()), lerp(larger > 1.5 ? .5 : .1, 1.05, (top ? 1 : .62 + .33 * y) * deep ** 1.3), out.normalize().addScaledVector(face, .8).normalize()]); // deep: how far out a twig reaches; those behind get little light, and each is turned a little differently
   }
   return cards(l, square, 4, 3);
 }
 
-function bush({ square, bloom }, n) { // a round shrub, one metre across and one high
-  const r = chance(square * 31 + 7), leaves = [], flowers = [], at = (k, m, d) => { const y = 1 - (k + .5) / m * 1.45, q = Math.sqrt(Math.max(0, 1 - y * y)), a = k * 2.39996 + r() * .5; return new THREE.Vector3(Math.cos(a) * q, y, Math.sin(a) * q).multiplyScalar(d); };
-  for (let k = 0; k < n; k++) { const d = lerp(.72, 1.12, r() ** .8), o = at(k, n, 1), p = o.clone().multiplyScalar(d * .43); p.y = .08 + (o.y + .45) / 1.45 * .86 * d; const face = o.clone().add(new THREE.Vector3(r() - .5, r() - .5, r() - .5).multiplyScalar(1.7)).normalize(), up = new THREE.Vector3(o.x * .5 + r() - .5, 1, o.z * .5 + r() - .5); up.addScaledVector(face, -up.dot(face)).normalize(); leaves.push([p, up, face, lerp(.26, .42, r()), clamp((.35 + .65 * d) * (.55 + .5 * p.y), .25, 1), o.clone().add(new THREE.Vector3(0, .25, 0)).normalize()]); }
-  if (bloom) for (let k = 0; k < 13; k++) { const o = at(k, 13, 1), p = o.clone().multiplyScalar(.49); p.y = .12 + (o.y + .45) / 1.45 * .88; if (p.y < .3) continue; const up = new THREE.Vector3(0, 1, 0).addScaledVector(o, -o.y * .9).normalize(); flowers.push([p, up, o, lerp(.26, .36, r()), .95]); }
+const LOBES = [[0, .5, 0, .36], [.21, .34, .08, .27], [-.2, .37, .12, .27], [.04, .33, -.23, .26], [-.12, .3, -.2, .24], [.1, .3, .25, .24], [.1, .7, -.05, .23], [-.13, .64, .06, .23]]; // a shrub is several round clumps grown into each other: middle and radius of each, in a shrub one metre wide and high
+const buried = (p, but) => LOBES.some(([x, y, z, r], i) => i !== but && Math.hypot(p.x - x, p.y - y, p.z - z) < r * .8);
+function bush({ square, bloom }, n) { // a shrub, one metre across and one high
+  const r = chance(square * 31 + 7), leaves = [], flowers = [], V = (x, y, z) => new THREE.Vector3(x, y, z);
+  for (let k = 0, tries = 0; k < n && tries < n * 9; tries++) { // twigs all over the clumps, the lower and the deeper the darker
+    const i = tries % LOBES.length, [x, y, z, R] = LOBES[i], v = r() * 1.7 - .7, a = r() * TAU, q = Math.sqrt(Math.max(0, 1 - v * v)), o = V(Math.cos(a) * q, v, Math.sin(a) * q), out = r() ** .7, p = o.clone().multiplyScalar(R * (.78 + .36 * out)).add(V(x, y, z)); if (p.y < .05 || buried(p, i)) continue; k++;
+    const face = o.clone().add(V(r() - .5, r() - .5, r() - .5).multiplyScalar(1.7)).normalize(), up = o.clone().multiplyScalar(.7).add(V(r() - .5, 1, r() - .5)), whole = V(p.x, p.y - .3, p.z).normalize(); up.addScaledVector(face, -up.dot(face)).normalize();
+    leaves.push([p, up, face, lerp(.2, .34, r()), clamp((.3 + .7 * out) * (.4 + .4 * p.y + .25 * v) + .1, .28, 1), o.clone().multiplyScalar(.8).add(whole).add(V(0, .2, 0)).addScaledVector(face, .6).normalize()]);
+  }
+  if (bloom) for (let k = 0, tries = 0; k < 18 && tries < 200; tries++) { // blossoms on the sunny skin of the clumps
+    const i = tries % LOBES.length, [x, y, z, R] = LOBES[i], v = r() * 1.1 - .1, a = r() * TAU, q = Math.sqrt(Math.max(0, 1 - v * v)), o = V(Math.cos(a) * q, v, Math.sin(a) * q), p = o.clone().multiplyScalar(R * 1.12).add(V(x, y, z)); if (p.y < .3 || buried(p, i)) continue; k++;
+    flowers.push([p, V(0, 1, 0).addScaledVector(o, -o.y * .9).normalize(), o, lerp(.18, .28, r()), .95]);
+  }
   return [cards(leaves, square, 4, 3), flowers.length ? cards(flowers, bloom, 4, 2) : null];
 }
 
 function lump() { // the dark body inside a shrub
-  const g = new THREE.IcosahedronGeometry(.39, 1), p = g.attributes.position, c = [], u = []; g.computeVertexNormals(); const n = g.attributes.normal;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), l = Math.hypot(x, y, z), k = 1 + .16 * Math.sin(x * 17 + y * 9) * Math.sin(z * 15 + y * 13); n.setXYZ(i, x / l, y / l, z / l); p.setXYZ(i, x * k, Math.max(-.1, y * k * 1.12 + .38), z * k); const v = .45 + .5 * clamp(y / .8 + .5, 0, 1); c.push(v, v, v); u.push((Math.atan2(z, x) / TAU) * 3, y * 1.4); }
+  const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position, c = [], u = [], o = new THREE.Vector3(), to = new THREE.Vector3(), n = g.attributes.normal;
+  for (let i = 0; i < p.count; i++) { // from the middle out to the skin of the clumps
+    o.fromBufferAttribute(p, i).normalize(); let far = .1; for (const [x, y, z, r] of LOBES) { to.set(x, y - .4, z); const b = to.dot(o), d = b * b - to.lengthSq() + r * r * .55; if (d > 0) far = Math.max(far, b + Math.sqrt(d)); }
+    n.setXYZ(i, o.x, o.y, o.z); p.setXYZ(i, o.x * far, Math.max(-.1, o.y * far + .4), o.z * far); const v = .35 + .6 * clamp(p.getY(i) / .9, 0, 1) * clamp(far / .42, .5, 1); c.push(v, v, v); u.push((Math.atan2(o.z, o.x) / TAU) * 3, p.getY(i) * 1.4);
+  }
   g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); return g;
 }
 
@@ -70,7 +82,7 @@ export function gardens(world, data, mats, greenery) {
   const runs = [], colour = new THREE.Color(), other = new THREE.Color();
 
   function hedge(pts, look, high) {
-    const kind = GREENS[Math.floor(look / 100)], half = kind.wide / 2 * .92, o = patch(kind.conifer ? 'conifer' : 'hedge', ...pts[0]), t = .88 + look % 100 / 100 * .22; colour.copy(toneOf(kind.tone)).multiplyScalar(t * 1.15); let run = look % 7;
+    const kind = GREENS[Math.floor(look / 100)], half = kind.wide / 2 * .92, o = patch(kind.conifer ? 'conifer' : 'hedge', ...pts[0]), t = .88 + look % 100 / 100 * .22; colour.copy(toneOf(kind.tone)).multiplyScalar(t * .95); let run = look % 7;
     const row = []; pts.forEach((a, i) => { const b = pts[i + 1]; if (!b) { row.push([...a, 1]); return; } const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / 2.6)); for (let k = 0; k < n; k++) row.push([lerp(a[0], b[0], k / n), lerp(a[1], b[1], k / n), k ? 0 : 1]); });
     const base = o.p.length / 3, last = row.length - 1;
     row.forEach(([x, z], i) => {
@@ -147,13 +159,13 @@ export function greenery(mats, small) {
   const group = new THREE.Group(), lots = new Map(), colour = new THREE.Color(), last = new THREE.Vector3(1e9, 0, 0);
   const REACH = small ? { full: 9, less: 24, panel: 14, shrub: 20, lump: 90, plant: 14 } : { full: 17, less: 48, panel: 30, shrub: 34, lump: 140, plant: 32 };
   const copies = (geo, mat, most, { shadow = false, tinted = true } = {}) => { const o = new THREE.InstancedMesh(geo, mat, most); o.count = 0; o.visible = false; o.frustumCulled = false; o.castShadow = shadow; o.receiveShadow = true; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (tinted) o.setColorAt(0, new THREE.Color('#fff')); group.add(o); return o; };
-  const full = GREENS.map((g, k) => copies(metre(g, small ? 60 : 110, 1.08, 11 + k), mats.leaves, 260)), less = GREENS.map((g, k) => copies(metre(g, 24, 2, 31 + k), mats.leaves, 700));
+  const full = GREENS.map((g, k) => copies(metre(g, small ? 60 : 110, 1.08, 11 + k), mats.leaves, 480)), less = GREENS.map((g, k) => copies(metre(g, 24, 2, 31 + k), mats.leaves, 1300));
   const panels = Object.fromEntries(Object.entries(PANELS).map(([k, f]) => [k, copies(mergeGeometries(f().map((g) => (g.index ? g.toNonIndexed() : g))), mats.laths, 260)]));
-  const bushes = SHRUBS.map((s) => bush(s, small ? 40 : 80)), leafy = bushes.map(([g]) => copies(g, mats.leaves, 160)), blooms = bushes.map(([, g]) => g && copies(g, mats.flora, 160)), body = lump(), lumps = [false, true].map((c) => copies(body, mats[c ? 'conifer' : 'hedge'], 2600, { shadow: true }));
+  const bushes = SHRUBS.map((s) => bush(s, small ? 60 : 150)), leafy = bushes.map(([g]) => copies(g, mats.leaves, 160)), blooms = bushes.map(([, g]) => g && copies(g, mats.flora, 160)), body = lump(), lumps = [false, true].map((c) => copies(body, mats[c ? 'conifer' : 'hedge'], 2600, { shadow: true }));
   const quad = (square, n, wide, lift = 0) => cards(Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI; return [new THREE.Vector3(0, .5 + lift, 0), UP, new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), 1, 1, new THREE.Vector3(Math.sin(a) * .3, 1, Math.cos(a) * .3).normalize()]; }), square, 4, 2);
   const plants = [4, 5, 6, 7].map((q) => copies(mergeGeometries([quad(3, 2), quad(q, 2, 1, .06)]), mats.flora, 420)), wild = [1, 2].map((q) => copies(quad(q, 2), mats.flora, 900));
 
-  const m = new THREE.Matrix4(), white = toneOf('#ffffff'), all = [...full, ...less, ...Object.values(panels), ...leafy, ...blooms.filter(Boolean), ...lumps, ...plants, ...wild], every = full.concat(leafy, plants, wild); for (const o of every) o.onBeforeRender = () => { mats.trees.tick(); mats.gardenTick(); };
+  const m = new THREE.Matrix4(), white = toneOf('#ffffff'), dim = new THREE.Color(), all = [...full, ...less, ...Object.values(panels), ...leafy, ...blooms.filter(Boolean), ...lumps, ...plants, ...wild], every = full.concat(leafy, plants, wild); for (const o of every) o.onBeforeRender = () => { mats.trees.tick(); mats.gardenTick(); };
   const put = (o, tone) => { if (o.count >= o.instanceMatrix.count) return; o.setMatrixAt(o.count, m); if (tone) o.setColorAt(o.count, tone); o.count++; }, spin = (x, h, z, turn, w, t) => { const c = Math.cos(turn) * w, s = Math.sin(turn) * w; m.set(c, 0, s, x, 0, t, 0, h, -s, 0, c, z, 0, 0, 0, 1); }, dice = (i, j, k) => { const s = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
   group.userData.look = (p) => { // called a few times a second with the viewer's place
     if (last.distanceTo(p) < 1) return; last.copy(p); for (const o of all) o.count = 0; const c = new THREE.Color(), R = REACH.lump, by = [...lots].filter(([t]) => p.x + R > t.x0 && p.x - R < t.x1 && p.z + R > t.z0 && p.z - R < t.z1);
@@ -164,12 +176,13 @@ export function greenery(mats, small) {
       if (reach < REACH.less) for (const u of units) {
         const [what, look, high, n, ax, az, bx, bz] = runs[Math.floor(u / 256)], end = u % 256 - 254, k = end < 0 ? u % 256 : end * (n - 1), hedge = what === HEDGE, x = lerp(ax, bx, (k + .5) / n), z = lerp(az, bz, (k + .5) / n), d = Math.hypot(x - p.x, z - p.z); if (d > (hedge ? REACH.less : REACH.panel)) continue;
         const dx = (bx - ax) / n, dz = (bz - az) / n, l = Math.hypot(dx, dz), g0 = y(ax + dx * k, az + dz * k), g1 = y(ax + dx * (k + 1), az + dz * (k + 1)), kind = Math.floor(look / 100), w = hedge ? GREENS[kind].wide : 1, h = high * (hedge ? 1 + .045 * wave(x, z) : 1);
-        if (end >= 0) { const [X, Z, g] = end ? [bx, bz, g1] : [ax, az, g0], e = w * .74; m.set(-dx / l * .16, 0, dz / l * e, X, 0, h, 0, g, -dz / l * .16, 0, -dx / l * e, Z, 0, 0, 0, 1); } else m.set(dz / l * w, 0, dx, x, 0, h, g1 - g0, (g0 + g1) / 2 + (hedge ? 0 : .03), -dx / l * w, 0, dz, z, 0, 0, 0, 1);
-        if (hedge) put((d < REACH.full ? full : less)[kind], c.copy(toneOf(GREENS[kind].tone)).multiplyScalar(.82 + look % 100 / 100 * .28)); else put(panels[what], toneOf(what === BARS ? STEEL[look % 100 % 4] : WOOD[look % 100 % 8]));
+        const rows = hedge ? Math.max(1, Math.round(h / 1.15)) : 1; for (let row = 0; row < rows; row++) { const low = h * row / rows, tall = h / rows; // a high hedge is several rows of twigs, or they would be drawn out into stripes
+        if (end >= 0) { const [X, Z, g] = end ? [bx, bz, g1] : [ax, az, g0], e = w * .74; m.set(-dx / l * .16, 0, dz / l * e, X, 0, tall, 0, g + low, -dz / l * .16, 0, -dx / l * e, Z, 0, 0, 0, 1); } else m.set(dz / l * w, 0, dx, x, 0, tall, g1 - g0, (g0 + g1) / 2 + low + (hedge ? 0 : .03), -dx / l * w, 0, dz, z, 0, 0, 0, 1);
+        if (hedge) put((d < REACH.full ? full : less)[kind], c.copy(toneOf(GREENS[kind].tone)).multiplyScalar(.82 + look % 100 / 100 * .28)); else put(panels[what], toneOf(what === BARS ? STEEL[look % 100 % 4] : WOOD[look % 100 % 8])); }
       }
       if (reach < REACH.lump) for (const i of shrubs) {
         const x = q[i] / 10, z = q[i + 1] / 10, size = q[i + 2] / 10, k = SHRUBS[q[i + 3]], tone = q[i + 4], d = Math.hypot(x - p.x, z - p.z), v = .85 + tone / 100 * .25; if (d > REACH.lump) continue;
-        spin(x, y(x, z) - .04, z, tone, size, size * k.tall); c.setRGB(v * 1.02, v, v * .95); put(lumps[k.conifer ? 1 : 0], c); if (d < REACH.shrub) { put(leafy[q[i + 3]], c); if (k.bloom) put(blooms[q[i + 3]], toneOf(k.colours[tone % k.colours.length])); }
+        spin(x, y(x, z) - .04, z, tone, size, size * k.tall); c.setRGB(v * .74, v * .86, v); const bare = d > REACH.shrub ? 1 : lerp(.55, 1, clamp(d / REACH.shrub * 2 - 1, 0, 1)); put(lumps[k.conifer ? 1 : 0], dim.copy(c).multiplyScalar(bare)); if (d < REACH.shrub) { put(leafy[q[i + 3]], c); if (k.bloom) put(blooms[q[i + 3]], toneOf(k.colours[tone % k.colours.length])); }
       }
       if (reach < REACH.plant) for (const f of grown) { if (Math.hypot(f.x - p.x, f.z - p.z) > REACH.plant) continue; f.y ??= y(f.x, f.z); spin(f.x, f.y + .04, f.z, f.turn, f.size * .8, f.size); put(plants[BEDS[f.kind][0] - 4], f.tone); }
     }

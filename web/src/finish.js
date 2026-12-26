@@ -93,8 +93,8 @@ export function finish(renderer, scene, camera, signs) { let share = 1, drawn = 
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shading), stage = new THREE.Scene(), eye = new THREE.Camera(); quad.frustumCulled = false; stage.add(quad);
   const carWas = new THREE.Matrix4(); let followed = null, looked = performance.now();
   return { target,
-    follow(o, half) { // the car that is driven (or null), once a frame before draw()
-      then.carHalf.value.set(0, 0, 0); if (o) { o.updateMatrixWorld(); then.carIn.value.copy(o.matrixWorld).invert(); then.carMove.value.multiplyMatrices(o === followed ? carWas : o.matrixWorld, then.carIn.value); carWas.copy(o.matrixWorld); then.carHalf.value.copy(half); } followed = o;
+    follow(o, half) { // the body of the car that is driven, which leans on its springs when it pulls away (or null), once a frame before draw()
+      then.carHalf.value.set(0, 0, 0); if (o) { o.updateWorldMatrix(true, false); then.carIn.value.copy(o.matrixWorld).invert(); then.carMove.value.multiplyMatrices(o === followed ? carWas : o.matrixWorld, then.carIn.value); carWas.copy(o.matrixWorld); then.carHalf.value.copy(half); } followed = o;
     },
     resize(of = share) { share = of; renderer.getDrawingBufferSize(size); drawn.set(Math.max(1, Math.round(size.x * share)), Math.max(1, Math.round(size.y * share)));
       for (const t of [target, mixed]) t.setSize(drawn.x, drawn.y); for (const t of past) if (t.width !== size.x || t.height !== size.y) { t.setSize(size.x, size.y); fresh = true; } then.dot_.value.set(1 / size.x, 1 / size.y); then.few.value.set(1 / drawn.x, 1 / drawn.y); const w = Math.max(1, drawn.x >> 1), h = Math.max(1, drawn.y >> 1); shade.setSize(w, h); for (const g of glow) g.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); shared.texel.value.set(1 / w, 1 / h); },

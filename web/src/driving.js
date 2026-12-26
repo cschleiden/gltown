@@ -58,7 +58,7 @@ export class Driving {
   #follow() { Object.assign(this.me, { x: this.car.x, z: this.car.z, y: this.car.y, heading: this.car.heading, pace: 0, vy: 0, air: false }); }
 
   step(dt, i) { // once a frame
-    const { car } = this, n = Math.max(1, Math.ceil(Math.min(dt, .1) / TICK - 1e-6)), wish = { gas: i.gas, brake: i.brake, steer: -i.right, hand: i.hand }; for (let k = 0; k < n; k++) car.step(wish, Math.min(dt, .1) / n); // the steps fill the frame exactly: what is left over would show as a jerk of 13 cm at 110 km/h
+    const { car } = this, n = Math.max(1, Math.ceil(Math.min(dt, .1) / TICK - 1e-6)), wish = { gas: i.gas, brake: i.brake, steer: -(i.steer ?? i.right), hand: i.hand }; for (let k = 0; k < n; k++) car.step(wish, Math.min(dt, .1) / n); // the steps fill the frame exactly: what is left over would show as a jerk of 13 cm at 110 km/h
     this.#follow(); this.stop.value += ((car.brake > .05 || i.hand ? 1 : 0) - this.stop.value) * Math.min(1, dt * 20);
   }
 
