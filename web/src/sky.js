@@ -1,6 +1,7 @@
 // The sky, the sun in it, the shadows it throws, and the haze in the air. The sky is a photograph (tools/pack_sky.py prints the numbers here).
 import * as THREE from 'three';
 import { SUN_AT } from './pieces.js';
+import './materials/depth.js';
 import './materials/weather.js'; // its noise shapes the clouds' shadows
 
 const PHOTO = { top: 4, below: 4, sunAt: .60046 }, BRIGHT = 1.25; // BRIGHT: how the photo's light is scaled to the city's
@@ -24,7 +25,7 @@ Object.assign(THREE.ShaderChunk, {
   THREE.ShaderChunk.lights_fragment_begin = all.slice(0, from) + `#if (NUM_DIR_LIGHTS > 0) && defined(RE_Direct)
     getDirectionalLightInfo(directionalLights[0], directLight);
     #if defined(STANDARD) && defined(USE_FOG)
-    directLight.color *= underClouds(cameraPosition + vFar);
+    directLight.color *= underClouds(cameraPosition + vFar) * deepSun;
     #endif
     #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
     if (directLight.visible && receiveShadow) {
