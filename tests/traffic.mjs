@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 const [url, out, long = 60, only] = process.argv.slice(2), b = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const p = await b.newPage({ viewport: { width: 1000, height: 600 } }); let failed = 0; p.on('pageerror', (e) => { failed = 1; console.log('pageerror', e.stack); }); p.on('console', (m) => m.type() === 'error' && !/ERR_/.test(m.text()) && console.log(m.text().slice(0, 900)));
 await p.route(/googleapis/, (r) => r.abort()); await p.addInitScript(() => { window.__still = true; const at = Date.now(); window.ahead = 0; Date.now = () => at + window.ahead; }); await p.goto(url); await p.waitForFunction(() => window.game?.traffic.lanes, null, { timeout: 60000 });
-const PLACES = { station: [-330, 60], market: [-30, 60], gohrsmuehle: [-60, 190], paffrather: [-900, -330], odenthaler: [60, -780], home: [-2110, -640], bensberger: [150, 500] };
+const PLACES = { station: [-330, 60], market: [-30, 60], gohrsmuehle: [-60, 190], paffrather: [-900, -330], odenthaler: [60, -780], home: [-2110, -640], bensberger: [150, 500], bensberg: [2085, 3160], schildgen: [-3352, -2870], schloss: [2100, 2800], koelner: [1379, 3181] };
 for (const [name, [x, z]] of Object.entries(PLACES)) { if (only && !only.split(',').includes(name)) continue;
   const r = await p.evaluate(async ([x, z, long]) => {
     const { go, tick, traffic, world, me } = game, none = { right: 0, up: 0, lookX: 0, lookY: 0, zoom: 0 }; await go(x, z, 320); const here = [me.x, me.z]; me.place(-28, -30, 0); me.place(...here, 0);

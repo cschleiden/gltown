@@ -22,13 +22,14 @@ The cloud machine can fetch these; each script gets the box around all areas (`t
 
 The state's servers only answer from Germany. This needs a browser with a German address, so ask for all of it at once:
 
-- [ ] Buildings with their roofs (LoD2), one file per square kilometre; then `pack_lod2.py OUT OLD.json.gz NEW/*.gml.gz` adds them to the old ones.
-- [ ] Aerial photos: `fetch_aerial.js`; then `fetch_aerial.py` for the colours of roofs and ground.
-- [ ] Heights of hedges and trees: `fetch_heights.js`.
-- [ ] Widths of streets out of the aerial photos: `measure_roads.py`.
+- [ ] Buildings with their roofs (LoD2), heights of hedges and trees, aerial photos and the street tags of OpenStreetMap: `fetch_state.js` gets all of it as one file (337 MB for Bensberg and Schildgen, about 5 minutes). Christopher answers the save dialog.
+- [ ] `unpack_state.py DATA FILE` puts it where it belongs and adds the buildings to those that are there.
+- [ ] `fetch_aerial.py` for the colours of roofs and ground, once for each rectangle of `areas.json`, one after the other.
+- [ ] Widths of streets out of the aerial photos: `measure_roads.py` with the photos of all areas.
 
 ## 3. Fill in what is listed by name
 
+- [ ] Look once at every street that runs under a house (`world/passages.py` opens the house): walk and drive through it.
 - [ ] Landmarks: `LANDMARKS` in `tools/world/buildings.py`, fronts after free photos in `facades/` (`facades/README.md`; no Google Street View). `tools/list_photos.py` finds photos.
 - [ ] Places that have to be modelled as a whole, such as a pool: `sites/NAME.json`.
 - [ ] Railway or tram: `tools/lines.json`, one entry per line; the stations then come from the map.

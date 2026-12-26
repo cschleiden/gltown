@@ -15,7 +15,7 @@ def cut(name, mode, empty):  # a picture of the whole city, and what of it lies 
     whole = np.asarray(Image.open(p).convert(mode)); dx, dz = X0 - GREEN_AT[0], Z0 - GREEN_AT[1]; x0, z0, x1, z1 = max(0, dx), max(0, dz), min(whole.shape[1], dx + size[1]), min(whole.shape[0], dz + size[0])
     if x1 > x0 and z1 > z0: out[z0 - dz:z1 - dz, x0 - dx:x1 - dx] = whole[z0:z1, x0:x1]
     return out, whole[::9, ::9]
-green, green_all = cut("green.png", "L", 128)
+green, green_all = cut("plants.png", "L", 128)
 def painted(shapes): l = [(g, 1) for g in shapes if not g.is_empty]; return rasterize(l, size, transform=Affine(1, 0, X0, 0, 1, Z0), dtype=np.uint8).astype(bool) if l else np.zeros(size, bool)
 
 hard = painted([r["g"] for r in layer("land_use") if r["class"] in ("commercial", "retail", "industrial", "works", "railway", "pedestrian", "plaza") and "Polygon" in r["g"].geom_type])
@@ -26,7 +26,7 @@ lush = np.where(seen, green > 190, guess).astype(np.float32); lush = soft(lush, 
 def cell_green(x, z):  # 0 to 255 at points in metres
     return ndimage.map_coordinates(lush, [np.asarray(z, float) - Z0 - .5, np.asarray(x, float) - X0 - .5], order=1, mode="nearest") * 255
 
-tone, tone_all = cut("ground.webp", "RGB", 128); lit = lambda c: np.where((v := c.astype(np.float32) / 255) <= .04045, v / 12.92, ((v + .055) / 1.055) ** 2.4); light = lit(tone)
+tone, tone_all = cut("soil.webp", "RGB", 128); lit = lambda c: np.where((v := c.astype(np.float32) / 255) <= .04045, v / 12.92, ((v + .055) / 1.055) ** 2.4); light = lit(tone)
 def relative(kind, spread):  # each place's colour against the usual one of its kind in the whole city, softened; 1 where nothing was seen
     if not kind(green_all).any(): return np.ones_like(light)
     m = kind(green); usual = np.median(lit(tone_all)[kind(green_all)], 0); w = soft(m, spread); return (np.stack([soft(light[..., k] * m, spread) for k in range(3)], -1) / usual + .08) / (w[..., None] + .08)

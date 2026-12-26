@@ -14,7 +14,7 @@ import { townhall } from './materials/townhall.js';
 
 export const SURFACES = ['asphalt', 'setts', 'slabs', 'pavers', 'tiles', 'slates', 'plaster', 'brick', 'stone', 'rubble', 'gravel', 'bark', 'trail', 'litter']; // scanned, from Poly Haven (tools/fetch_materials.py)
 
-const WEAR = { plaster: ['oldhome', 'newhome', 'widehome', 'home', 'plain', 'render', 'shop', 'roughcast'], wall: ['brickhome', 'brickwall', 'slatehome', 'slatewall', 'hall', 'church', 'stone', 'rubble', 'ashlar', 'band', 'enamel', 'ceramic', 'steelwork', 'cladding'], roof: ['tiles', 'slates', 'gravel'], asphalt: ['parking', 'lane', 'yard'], paving: ['square', 'zone', 'town', 'band_', 'platform', 'platformtop', 'stand', 'darkpaving', 'bedding'] };
+const WEAR = { plaster: ['oldhome', 'newhome', 'widehome', 'home', 'plain', 'render', 'shop', 'roughcast', 'boards'], wall: ['brickhome', 'brickwall', 'slatehome', 'slatewall', 'hall', 'church', 'stone', 'rubble', 'ashlar', 'band', 'enamel', 'ceramic', 'steelwork', 'cladding'], roof: ['tiles', 'slates', 'gravel'], asphalt: ['parking', 'lane', 'yard'], paving: ['square', 'zone', 'town', 'band_', 'platform', 'platformtop', 'stand', 'darkpaving', 'bedding'] };
 
 const ROAD = { asphalt: ['street', 'mended'], paving: ['walk', 'setts_', 'guide'], gutter: ['gutter'], kerb: ['kerb'], line: ['line'] }; // beside a carriageway and on it
 
