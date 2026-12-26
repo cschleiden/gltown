@@ -21,7 +21,7 @@ const noise = (() => { // three layers of soft noise, the same on both sides of 
 THREE.ShaderLib.physical.uniforms.wearNoise = { value: noise };
 // Houses say how weathered they are and how far below the eaves a point lies (bins in houses.js); vOld is 0 on everything else.
 THREE.ShaderChunk.color_pars_vertex += '\n#ifdef AGES\nattribute vec2 old; varying vec2 vOld;\n#endif';
-THREE.ShaderChunk.color_vertex += '\n#ifdef AGES\nvOld = old;\n#endif';
+THREE.ShaderChunk.color_vertex += '\n#ifdef AGES\nvOld = old * vec2(.001, .01); // packed in gather.js\n#endif';
 THREE.ShaderChunk.lights_physical_pars_fragment += `
   #ifdef USE_FOG
   uniform sampler2D wearNoise;
