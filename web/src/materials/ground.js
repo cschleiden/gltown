@@ -7,13 +7,14 @@ const kerbs = () => { const c = sheet(1024, 128, '#a3a29e'); for (let i = 0; i <
 
 const knobs = () => { const c = sheet(256, 256, '#dedcd4'); speckle(c, 16, 2); for (let i = 0; i < 2; i++) { c.fillStyle = 'rgba(70,68,62,.55)'; c.fillRect(i * 128, 0, 3, 256); c.fillRect(0, i * 128, 256, 3); } for (let y = 0; y < 10; y++) for (let x = 0; x < 10; x++) { const X = x * 25.6 + 13, Y = y * 25.6 + 13; c.fillStyle = 'rgba(80,78,72,.5)'; c.beginPath(); c.arc(X + 1.5, Y + 2, 8, 0, 7); c.fill(); c.fillStyle = '#f0eee7'; c.beginPath(); c.arc(X, Y, 7, 0, 7); c.fill(); } return { map: c }; }; // white slabs that a stick can feel, four of 30 cm
 
+const grain = () => ({ defines: { STANDARD: '', GRAIN: '' } }); // single stones in the asphalt (depth.js)
 export function ground(anisotropy, scans) {
   const { picture, scan, std, flat, make } = maker(anisotropy, scans, 2);
   return {
     grass: std({}, flat(1)), // only a name: lawns wear the painted ground (streets.js)
     litter: std({ map: picture('litter') }), // leaves on the floor of a wood, for the painted ground
     water: std({}, { color: '#5b7a80', roughness: .08, metalness: .25, ...flat(2) }),
-    parking: overgrown(std(scan('asphalt', 1.75), { color: '#b9b8b6', ...flat(3) }), .8),
+    parking: overgrown(std(scan('asphalt', 1.75, 1.7), { ...grain(), color: '#b9b8b6', ...flat(3) }), .8),
     square: std(scan('setts', 1), { color: '#f1e9e2', ...flat(4) }),
     walk: std(scan('slabs', 1.78), flat(5)),
     path: overgrown(std(scan('trail', 2.8), { color: '#bdbab4', ...flat(6) }), .6),
@@ -22,10 +23,10 @@ export function ground(anisotropy, scans) {
     bedding: std(scan('gravel', 1.6), { color: '#54402d', ...flat(9) }), // the soil of its flower bed, where the city has a sidewalk
     town: overgrown(std(scan('pavers', 1), { color: '#b9bab8', ...flat(2) }), .6),
     band_: std(scan('pavers', 1), { color: '#a9897f', ...flat(7) }),
-    street: std(scan('asphalt', 2), { color: '#9da0a4', ...flat(8) }),
-    lane: overgrown(std(scan('asphalt', 2), { color: '#aeadad', ...flat(6) })),
+    street: std(scan('asphalt', 2, 1.7), { ...grain(), color: '#9da0a4', ...flat(8) }),
+    lane: overgrown(std(scan('asphalt', 2, 1.7), { ...grain(), color: '#aeadad', ...flat(6) })),
     gutter: std(scan('setts', 1), { color: '#a3aeba', ...flat(1) }),
-    mended: std(scan('asphalt', 1.4), { color: '#9da0a4', vertexColors: true, ...flat(9) }), // patches, trenches and tar; streets.js gives the shade
+    mended: std(scan('asphalt', 1.4, 1.7), { ...grain(), color: '#9da0a4', vertexColors: true, ...flat(9) }), // patches, trenches and tar; streets.js gives the shade
     setts_: std(scan('setts', 1), { color: new THREE.Color('#a9b9cc').multiplyScalar(1.7), ...flat(6) }),
     guide: std(make(knobs()), flat(7)),
     kerb: std(make(kerbs()), flat(9)),
