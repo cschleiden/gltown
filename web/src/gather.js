@@ -2,6 +2,9 @@
 // inside, so what is behind you or in nobody's shadow is still left out.
 import * as THREE from 'three';
 
+// How weathered a wall is and how far below the eaves (weather.js), in thousandths and centimetres: 4 bytes instead of 8.
+const wear = (g) => { const a = g.attributes.old; if (a?.array instanceof Float32Array) g.setAttribute('old', new THREE.BufferAttribute(Uint16Array.from(a.array, (v, i) => Math.max(0, Math.round(v * (i % 2 ? 100 : 1000)))), 2)); };
+
 // Which way a corner faces needs no more than a byte each way: 4 bytes instead of 12.
 export function slim(g) {
   const n = g.attributes.normal; if (!n || n.itemSize !== 3 || !(n.array instanceof Float32Array) || n.isInterleavedBufferAttribute) return false;
@@ -11,10 +14,10 @@ export function slim(g) {
 
 export function* gather(group) { // a little at a time
   const sets = new Map(); group.updateMatrixWorld(true); const still = new THREE.Matrix4();
-  const all = []; group.traverse((o) => all.push(o)); let done = 0; for (const o of all) if (o.isMesh && !o.isBatchedMesh && !o.material.userData?.shared && slim(o.geometry) && (done += o.geometry.attributes.position.count) > 20000) { done = 0; yield; }
+  const all = []; group.traverse((o) => all.push(o)); let done = 0; for (const o of all) if (o.isMesh) wear(o.geometry); for (const o of all) if (o.isMesh && !o.isBatchedMesh && !o.material.userData?.shared && slim(o.geometry) && (done += o.geometry.attributes.position.count) > 20000) { done = 0; yield; }
   for (const o of all) {
     if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.isBatchedMesh || Array.isArray(o.material) || o.material.transparent || o.customDepthMaterial || o.children.length || o.userData.far || !o.matrixWorld.equals(still)) continue;
-    const a = o.geometry.attributes; if (o.material.defines?.AGES !== undefined && !a.old) o.geometry.setAttribute('old', new THREE.Float32BufferAttribute(new Float32Array(a.position.count * 2), 2)); // so that a garage or a wall is drawn along with the houses
+    const a = o.geometry.attributes; if (o.material.defines?.AGES !== undefined && !a.old) o.geometry.setAttribute('old', new THREE.BufferAttribute(new Uint16Array(a.position.count * 2), 2)); // so that a garage or a wall is drawn along with the houses
     const k = [o.material.uuid, o.castShadow, o.receiveShadow, o.renderOrder, !!o.geometry.index, ...Object.keys(a).sort().map((n) => n + a[n].itemSize + a[n].array.constructor.name + a[n].normalized)].join();
     (sets.get(k) ?? sets.set(k, []).get(k)).push(o);
   }
