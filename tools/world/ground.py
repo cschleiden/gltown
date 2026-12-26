@@ -69,7 +69,9 @@ town = shapely.union_all([town, *[g.buffer(3) for g in squares if g.intersects(t
 green = [r["g"].difference(basins) for r in use if r["class"] in GREEN]; walls = houses.buffer(-.5)  # paving reaches a little under the walls
 infra = [(r["g"], r["class"], dict(r["source_tags"] or [])) for r in layer("infra") if r["class"] in ("crossing", "traffic_signals", "parking", "parking_space") and r["g"].intersects(wide)]
 bays = [(g, t) for g, c, t in infra if c == "parking" and t.get("parking") == "street_side" and g.geom_type == "Polygon"]
-paint, across, rules = markings(streets, [i for i in infra if i[0].geom_type == "Point"], bays, [(g, t) for g, c, t in infra if c == "parking_space"])
+quiet = shapely.union_all([r["g"].buffer(1) for r in layer("segments") if any((s["max_speed"] or {}).get("value") == 30 for s in r["speed_limits"] or []) and r["g"].intersects(wide)]); shapely.prepare(quiet)
+paint, across, rules = markings(streets, [i for i in infra if i[0].geom_type == "Point"], bays, [(g, t) for g, c, t in infra if c == "parking_space"], lambda x, z: shapely.contains_xy(quiet, x, z))
+thirties = shapely.union_all([shapely.Point(r["x"] - r["dx"] * 11, r["z"] - r["dz"] * 11) for r in rules if r.get("calm")])  # nobody parks on a painted 30
 stones = shapely.union_all([l.buffer(w / 2 + 5.2, cap_style="flat") for l, w, _, _, _, name in streets if name and random.Random(name).random() < .42])  # streets whose sidewalks have small stones instead of slabs
 guide = []  # at crossings with signals, white slabs with ribs lead to the kerb
 for r in rules:

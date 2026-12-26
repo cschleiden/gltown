@@ -46,10 +46,13 @@ THREE.ShaderChunk.lights_physical_pars_fragment += `
     shine *= mix(.3, 1., open);
   }
   #endif`;
-THREE.ShaderChunk.lights_physical_fragment += '\n#ifdef LEAFY\n material.specularColor *= .6; material.specularColorBlended = material.specularColor; material.specularF90 = .15; material.diffuseColor = mix(vec3(dot(material.diffuseColor, vec3(.3, .6, .1))), material.diffuseColor, .82) * vec3(.70, .84, 1.05);\n#endif'; // leaves shade each other, so a crown or hedge never shines white against the sun
+THREE.ShaderChunk.lights_physical_fragment += '\n#ifdef LEAFY\n material.specularColor *= .6; material.specularColorBlended = material.specularColor; material.specularF90 = .15; { vec3 c = material.diffuseColor; float green = smoothstep(.0, .3, (c.g - max(c.r * .9, c.b)) / max(c.g, .001)); material.diffuseColor = mix(vec3(dot(c, vec3(.3, .6, .1))), c, mix(.82, .56, green)) * mix(vec3(.70, .84, 1.05), vec3(.72, .74, .86), green); } // blossoms keep their colour\n#endif'; // leaves shade each other, so a crown or hedge never shines white against the sun
 THREE.ShaderChunk.lights_fragment_maps += `
   #if defined(USE_FOG) && defined(USE_ENVMAP) && defined(STANDARD) && defined(RE_IndirectDiffuse) && defined(RE_IndirectSpecular)
   daylight(cameraPosition + vFar, inverseTransformDirection(geometryNormal, viewMatrix), irradiance, radiance);
+  #if defined(LEAFY) && defined(USE_COLOR) && NUM_DIR_LIGHTS > 0
+  { float inside = clamp(1. - vColor.g, 0., 1.); irradiance *= mix(vec3(1.), vec3(1.05, 1.1, .85), inside); irradiance += PI * vec3(.30, .32, .20) * (.45 + .55 * (1. - smoothstep(-.3, .5, dot(geometryNormal, directionalLights[0].direction)))) * (1. - .5 * inside); } // sunlight that leaves hand on to each other: the side away from the sun glows a little, greener further in
+  #endif
   #if defined(AGES) && WEAR != 2
   { vec3 p = cameraPosition + vFar; float lift = max(0., p.y - texture2D(dayLie, (p.xz / ${STEP}. + .5) / ${M}.).r), dim = (1. - .38 * exp(-lift * 1.5)) * (1.07 - .33 * exp(-lift * .3)) * (vOld.x > .5 ? 1. - .5 * exp(-max(vOld.y, 0.) * 1.6) : 1.); irradiance *= dim; radiance *= dim; } // the last metre above the ground and below the eaves sees less of the sky, and a wall as a whole grows lighter upwards
   #endif

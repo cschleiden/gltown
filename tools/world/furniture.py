@@ -123,7 +123,7 @@ for r, w in zip(rules, at):
     elif k in ("yield", "yield_ring"):
         if p := w.spot(1, 0): sign(*p, face, "yield", *(["ring"] if k == "yield_ring" else [])); tell("give way")
         s, _ = street_at(w.x, w.z, 2)
-        if k == "yield" and s and s[2] in ("residential", "unclassified") and not s[3] and s[0].length > 30 and (p := w.spot(-1, -7)): sign(*p, turned(w.dx, w.dz), "zone30", back=["end30"]); tell("30 zones")
+        if r.get("calm") and s and (p := w.spot(-1, -7)): sign(*p, turned(w.dx, w.dz), "zone30", back=["end30"]); tell("30 zones")
     elif k == "priority":
         if p := w.spot(1, 0, slide=(0, 1, -1, 2, -2, 4, 6)): sign(*p, face, "main" if rank(w) >= 3 else "first"); tell("priority")
     elif k == "oneway" and not twin(w.x + w.dx * 12, w.z + w.dz * 12, w.dx, w.dz):
