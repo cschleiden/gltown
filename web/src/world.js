@@ -2,7 +2,7 @@
 // the tiles of 500 m with everything in them close by, and the questions the game asks:
 // how high is the ground here, which street is this, what would I bump into.
 import * as THREE from 'three';
-import { paint, SURFACES } from './textures.js';
+import { paint, SURFACES, DEEP } from './textures.js';
 import { backdrop } from './backdrop.js';
 import { pylons } from './pylons.js';
 import { trees } from './trees.js';
@@ -34,7 +34,7 @@ export async function loadCity(progress) {
   const total = Number(await (await fetch('./data/size.json')).text()); let got = 0; // written by tools/build_world.py
   const bytes = (n) => { got += n; progress(Math.min(1, got / total)); };
   const scan = async (name, url) => [name, await load(url, bytes).then(async (b) => picture(b, { ...UP, ...await half(b) }))];
-  const [city, sheet, sky, ...scans] = await Promise.all([load('./data/city.json', bytes).then(unpack), load('./data/city.webp', bytes).then((b) => picture(b)), scan('sky', './sky/sky.webp'), scan('leaves', './trees/leaves.webp'), ...SURFACES.flatMap((n) => (n === 'litter' ? [n] : [n, `${n}-n`])).map((n) => scan(n, `./textures/${n}.webp`))]);
+  const [city, sheet, sky, ...scans] = await Promise.all([load('./data/city.json', bytes).then(unpack), load('./data/city.webp', bytes).then((b) => picture(b)), scan('sky', './sky/sky.webp'), scan('leaves', './trees/leaves.webp'), ...SURFACES.flatMap((n) => [n, n !== 'litter' && `${n}-n`, DEEP[n] && `${n}-d`].filter(Boolean)).map((n) => scan(n, `./textures/${n}.webp`))]);
   return { city, sheet, sky: sky[1], scans: Object.fromEntries(scans), bytes };
 }
 
