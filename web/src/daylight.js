@@ -40,7 +40,11 @@ THREE.ShaderChunk.lights_physical_pars_fragment += `
     irradiance = max(irradiance - ground, 0.) * open + mix(ground, back, known); shine *= mix(.3, 1., open);
   }
   #endif`;
+THREE.ShaderChunk.lights_physical_fragment += '\n#ifdef LEAFY\n material.specularColor *= .6; material.specularColorBlended = material.specularColor; material.specularF90 = .15;\n#endif'; // leaves shade each other, so a crown or hedge never shines white against the sun
 THREE.ShaderChunk.lights_fragment_maps += `
   #if defined(USE_FOG) && defined(USE_ENVMAP) && defined(STANDARD) && defined(RE_IndirectDiffuse) && defined(RE_IndirectSpecular)
   daylight(cameraPosition + vFar, inverseTransformDirection(geometryNormal, viewMatrix), irradiance, radiance);
+  #if defined(AGES) && WEAR != 2
+  { vec3 p = cameraPosition + vFar; float lift = max(0., p.y - texture2D(dayLie, (p.xz / ${STEP}. + .5) / ${M}.).r), dim = (1. - .42 * exp(-lift * 1.5)) * (vOld.x > .5 ? 1. - .5 * exp(-max(vOld.y, 0.) * 1.6) : 1.); irradiance *= dim; radiance *= dim; } // the last metre above the ground and below the eaves sees less of the sky
+  #endif
   #endif`;

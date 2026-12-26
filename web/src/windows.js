@@ -119,7 +119,8 @@ export const collector = () => {
   return { add, meshes(material, world) {
     WINDOW ??= windowShape(); DOORS ??= doorShape();
     return [...patches.values()].map((o) => {
-      const g = new THREE.InstancedBufferGeometry(), from = o.kind === 'door' ? DOORS : WINDOW; g.setIndex(from.index.clone()); for (const k in from.attributes) g.setAttribute(k, from.attributes[k].clone());
+      const g = new THREE.InstancedBufferGeometry(), from = o.kind === 'door' ? DOORS : WINDOW; g.setIndex(from.index); for (const k in from.attributes) g.setAttribute(k, from.attributes[k]); // all patches share one shape
+      g.addEventListener('dispose', () => { g.index = null; for (const k in from.attributes) delete g.attributes[k]; }); // so a block that goes leaves it to the others
       for (const [k, s] of [['spot', 3], ['way', 2], ['room', 4], ['look', 4], ['tone', 3], ['paint', 3]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(o[k]), s)); g.instanceCount = o.spot.length / 3;
       const ball = new THREE.Box3().setFromArray(o.spot).getBoundingSphere(new THREE.Sphere()); ball.radius += 3; g.boundingSphere = ball;
       const m = new THREE.Mesh(g, material); m.boundingSphere = ball; m.userData.far = NEAR.value + 1; m.receiveShadow = true; m.matrixAutoUpdate = false; (world.glazed ??= []).push(m); return m;

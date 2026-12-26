@@ -43,7 +43,7 @@ function fences() { // four fences above each other, each a metre wide and as hi
 }
 
 export function gardens(anisotropy, scans) {
-  const { make, std, scan } = maker(anisotropy, scans, 11), time = { value: 0 }, picture = (c, wrap = THREE.ClampToEdgeWrapping) => { const t = new THREE.CanvasTexture(fit(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy; t.wrapS = wrap; return press(t, { alpha: true }); };
+  const { make, std, scan, leafy } = maker(anisotropy, scans, 11), time = { value: 0 }, picture = (c, wrap = THREE.ClampToEdgeWrapping) => { const t = new THREE.CanvasTexture(fit(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy; t.wrapS = wrap; return press(t, { alpha: true }); };
   const hedge = std(make(clipped(scans.leaves, [3, 10, 11], '#141d0a', 420, 105)), { vertexColors: true, bumpScale: 3 }), conifer = std(make(clipped(scans.leaves, [8], '#0f170a', 330, 130)), { vertexColors: true, bumpScale: 3 });
   const small = std({ map: picture(flora()) }, { ...CUT, alphaTest: .4, vertexColors: true, roughness: .9 });
   small.onBeforeCompile = (s) => { // green parts keep their colour, blossoms (the lower row) take the plant's; everything sways a little
@@ -54,5 +54,5 @@ export function gardens(anisotropy, scans) {
   const f = picture(fences(), THREE.RepeatWrapping);
   const fence = std({ map: f }, { ...CUT, alphaTest: .35, vertexColors: true, roughness: .75 }); fence.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', fuller('.1')); };
   const earth = std(scan('gravel', 1.6), { color: '#54402d' });
-  return { hedge, conifer, flora: small, fence, laths: std({}, { vertexColors: true, roughness: .8 }), earth, gardenTick: () => { time.value = performance.now() / 1000; } };
+  [hedge, conifer, small].forEach(leafy); return { hedge, conifer, flora: small, fence, laths: std({}, { vertexColors: true, roughness: .8 }), earth, gardenTick: () => { time.value = performance.now() / 1000; } };
 }
