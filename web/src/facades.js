@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 const colours = (l) => l.map((c) => new THREE.Color(c)), SHUTTER = colours(['#3f5a45', '#5a4030', '#ece9df', '#4d5f70', '#6d7a6c', '#7a3a2e']), PANEL = colours(['#5d6468', '#6a574b', '#56666f', '#a08c66', '#8a8f88', '#3f4447']);
-const ACCENT = colours(['#8d8f8f', '#b9a27c', '#a07c6a', '#77858c', '#c7b48f', '#6e6a64']), METAL = new THREE.Color('#a9adae'), LAMP = new THREE.Color('#f3ecd8'), PLATE = new THREE.Color('#2b4a86'), CLINKER = colours(['#7f655a', '#6b5a53', '#94766a']);
+const ACCENT = colours(['#8d8f8f', '#b9a27c', '#a07c6a', '#77858c', '#c7b48f', '#6e6a64']), METAL = new THREE.Color('#a9adae'), LAMP = new THREE.Color('#f3ecd8'), PLATE = new THREE.Color('#24427c'), SLOT = new THREE.Color('#3c4042'), CLINKER = colours(['#7f655a', '#6b5a53', '#94766a']);
 const WIDE = [null, [2.35, 2.85], [2.45, 3], [2.55, 3.05], [2.7, 3.3], [2.75, 3.5]]; // metres from window to window, by period
 
 // alike(k): 0 to 1, the same for all houses of a row. storeys: of the street front. kind: 0 plaster, 1 brick, 2 slate; stately: with ledges of stone
@@ -25,9 +25,10 @@ export function trimmings({ put, look, at, n, half, high, gap, room = Infinity }
   if (look.panels && gap > .5) flat(-half, half, -gap + .02, -.06, .02, look.panels);
 }
 
+export const beside = (look) => (look?.portal ? 1.2 : .82); // how far from the middle of the door
 // Beside the front door: a lamp, a number and boxes for letters; on some houses a frame of clinker or colour. at(s, y): a place on the wall
-export function porch({ box, look, c, y, homes, side }) {
-  const s = side; box(c + s * .82 - .07, c + s * .82 + .07, y + 1.88, y + 2.12, .1, LAMP); box(c + s * .82 - .09, c + s * .82 + .09, y + 1.6, y + 1.76, .015, PLATE);
-  const wide = homes > 2 ? .62 : .34, high = homes > 2 ? .62 : .32; box(c + s * .82 - (s < 0 ? wide - .1 : .1), c + s * .82 + (s < 0 ? .1 : wide - .1), y + 1.42 - high, y + 1.42, .09, METAL);
+export function porch({ box, look, c, y, homes, side, number }) {
+  const s = side, off = beside(look), plate = Math.max(.1, String(number ?? '').length * .0415 + .035); box(c + s * off - .07, c + s * off + .07, y + 1.88, y + 2.12, .1, LAMP); box(c + s * off - plate, c + s * off + plate, y + 1.6, y + 1.76, .015, PLATE);
+  const wide = homes > 2 ? .62 : .34, high = homes > 2 ? .62 : .32; box(c + s * off - (s < 0 ? wide - .1 : .1), c + s * off + (s < 0 ? .1 : wide - .1), y + 1.42 - high, y + 1.42, .09, METAL); { const m = c + s * off + (s < 0 ? -1 : 1) * (wide / 2 - .1), n = homes > 2 ? 3 : 1; for (let i = 0; i < n; i++) box(m - wide * .4, m + wide * .4, y + 1.42 - high * (i + .3) / n, y + 1.42 - high * (i + .3) / n + .025, .094, SLOT); }
   if (look.portal) { box(c - .96, c - .64, y - .1, y + 2.62, .05, look.portal); box(c + .64, c + .96, y - .1, y + 2.62, .05, look.portal); box(c - .64, c + .64, y + 2.32, y + 2.62, .05, look.portal); }
 }
