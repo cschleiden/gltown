@@ -72,7 +72,7 @@ kbd{font:600 13px Barlow,sans-serif;color:var(--ink);background:#fff;border-radi
 #track{margin-top:1em;background:#ffffff40;height:5px;overflow:hidden;border-radius:3px}
 #bar{display:block;height:100%;background:#ffca61;transform:translateX(-100%);transition:transform .45s}
 @media(max-aspect-ratio:4/5){
- #load img{height:min(75vh,120vw);top:42%;object-position:var(--at) 50%;transform:translateY(-50%);mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent)}
+ #load img{height:min(75vh,120vw);top:42%;object-position:center;transform:translateY(-50%);mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent)}
  #busy section{display:grid;gap:1rem}#note{text-align:left}#tip{font-size:20px}
 }
 @media(min-aspect-ratio:2/1){#load img{object-fit:contain}}
@@ -100,7 +100,41 @@ kbd{font:600 13px Barlow,sans-serif;color:var(--ink);background:#fff;border-radi
 @media(max-width:700px) and (orientation:portrait){#settings{top:32%;animation-name:rise}#settings::before{clip-path:polygon(0 20px,100% 0,100% 100%,0 100%)}#settings::after{clip-path:polygon(0 28px,100% 8px,100% 100%,0 100%)}#settings header{clip-path:polygon(0 28px,100% 8px,100% 90%,0 100%);padding-top:18px}#settings header::after{clip-path:polygon(0 14px,100% 4px,100% 100%,0 100%)}#settings .note{min-height:1.35em}}@keyframes rise{from{opacity:0;transform:translateY(40px)}}
 @media(max-height:500px){#settings header{height:70px}#settings h2{font-size:28px;-webkit-text-stroke-width:7px}#settings .shut{top:12px}#settings .tabs{padding-top:9px;padding-bottom:8px}#settings footer{display:flex;gap:16px;align-items:center;padding-top:8px;padding-bottom:8px}#settings .note{flex:1;margin:0;min-height:1.35em}}
 .no-map #mini{display:none}.touch.no-map #corner{top:14px}html[lang=de] #credits dl[lang=en],html[lang=en] #credits dl[lang=de]{display:none}
-@media(prefers-reduced-motion:reduce){#settings{animation:none}.hud,#load,#bar{transition:none}#atlas,#load img{animation:none}}
+/* Single-location posters. The diagonal and logo stay fixed while the full layout fades in. */
+.landmark{position:absolute;inset:0;isolation:isolate;overflow:hidden;animation:reveal .8s both;
+ background:radial-gradient(circle,#020e1480 1px,transparent 1.5px) 0 0/5px 5px,
+ radial-gradient(ellipse at 16% 36%,var(--accent),transparent 58%),#06181f}
+.landmark::before,.landmark::after{content:"";position:absolute}
+.landmark::before{inset:0;background:#060f12;clip-path:polygon(35% 0,100% 0,100% 100%,17% 100%)}
+.landmark::after{left:4%;top:46%;transform:translateY(-50%);width:min(31vw,56vh);aspect-ratio:974/845;background:url('./splash/logo.webp') center/contain no-repeat}
+#load .landmark img{inset:0 0 0 auto;width:82%;height:100%;object-fit:cover;object-position:50% 12%;
+ clip-path:polygon(22% 0,100% 0,100% 100%,0 100%);animation:none;transform:none;mask-image:none}
+@media(min-aspect-ratio:2/1){
+ #load .landmark img{width:75%;object-position:center 4%}
+ .landmark::before{clip-path:polygon(40.5% 0,100% 0,100% 100%,24% 100%)}
+ .landmark::after{left:9%}
+}
+@media(aspect-ratio > 6/5){
+ .bahnhof{transform:scaleX(-1)}
+ .bahnhof::after{transform:translateY(-50%) scaleX(-1)}
+ #load .bahnhof img{transform:scaleX(-1);clip-path:polygon(0 0,78% 0,100% 100%,0 100%);object-position:left center}
+}
+@media(max-aspect-ratio:6/5){
+ .landmark::before{clip-path:polygon(0 26%,100% 14%,100% 81%,0 93%)}
+ #load .landmark img{inset:15% 0 auto;width:100%;height:77%;object-position:center;clip-path:polygon(0 15.6%,100% 0,100% 84.4%,0 100%)}
+ #load .bahnhof img{object-position:8% center}
+ .landmark::after{left:5%;top:3%;transform:none;width:min(36vw,37vh)}
+}
+@media(max-aspect-ratio:3/4){
+ .landmark::before{clip-path:polygon(0 33%,100% 25%,100% 74%,0 82%)}
+ #load .landmark img{top:26%;height:55%;clip-path:polygon(0 14.55%,100% 0,100% 85.45%,0 100%)}
+ #load .bahnhof img{top:31%;height:45%}
+ .bahnhof::before{inset:30% 0 23%;clip-path:polygon(0 14.55%,100% 0,100% 85.45%,0 100%)}
+ #load .rathaus img{top:30%;height:51%;clip-path:polygon(0 0,100% 0,100% 84%,0 100%)}
+ .rathaus::before{clip-path:polygon(0 29%,100% 29%,100% 74%,0 82%)}
+ .landmark::after{left:50%;top:3%;transform:translateX(-50%);width:min(60vw,33vh)}
+}
+@media(prefers-reduced-motion:reduce){#settings{animation:none}.hud,#load,#bar{transition:none}#atlas,#load img,.landmark{animation:none}}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
@@ -133,6 +167,7 @@ kbd{font:600 13px Barlow,sans-serif;color:var(--ink);background:#fff;border-radi
 <div id="foot"><div id="scale" aria-hidden="true"><i></i><span></span></div><div>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap<span class="more"> contributors</span></a><span class="more">, <a href="https://overturemaps.org">Overture Maps</a>, Geobasis NRW</span><button id="sources" type="button" aria-expanded="false" aria-controls="credits">Credits</button></div></div>
 <div class="panel" id="credits" hidden><h3>Where everything comes from</h3><dl lang="en">
 <dt>Map</dt><dd>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL), via <a href="https://overturemaps.org">Overture Maps</a>.</dd>
+<dt>Loading illustrations</dt><dd>Reimagined from photographs of the <a href="https://commons.wikimedia.org/wiki/File:Bergisch_Gladbach_altes_Rathaus.jpg">Rathaus</a> by J. Wellem, <a href="https://commons.wikimedia.org/wiki/File:Bensberg_Castle_front_side_06-2012.jpg">Schloss Bensberg</a> and <a href="https://commons.wikimedia.org/wiki/File:Bf-bergisch-gladbach.jpg">the station</a> by A.Savin. These three illustrations are available under <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>. Pool reference from <a href="https://www.baeder-gl.de/kombibad-paffrath/">Kombibad Paffrath</a>.</dd>
 <dt>Bus lines</dt><dd><a href="https://www.vrs.de/fahren/fahrplanauskunft/opendata-/-openservice">VRS timetable data</a> (<a href="https://www.govdata.de/dl-de/zero-2-0">dl-de/zero-2-0</a>); the times in the game are made up.</dd>
 <dt>Ground and buildings</dt><dd>Geobasis NRW, 1 m terrain survey, LoD2 building model, property cadastre and height map (<a href="https://www.govdata.de/dl-de/zero-2-0">dl-de/zero-2-0</a>), via <a href="https://mapterhorn.com/attribution">Mapterhorn</a>; far hills: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles</a>.</dd>
 <dt>House fronts</dt><dd>29 house fronts are drawn after photos on Wikimedia Commons by Frank Vincentz, Mabit1, Montanussecundus and Pingsjong (<a href="fronts/SOURCES.txt">list with licences</a>). The Altes Rathaus is modelled after photos by Frank Vincentz, Wikimedia Commons (GFDL or CC BY-SA 3.0). Villa Zanders and the Bergischer Löwe are modelled after photos on Wikimedia Commons by Frank Vincentz and Pingsjong (GFDL), Jan Wellem, Sebastian Mehlmacher and A.Savin (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>) and Elke Wetzig (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). The train station is modelled after photos on Wikimedia Commons by A.Savin, Marku1988, Busbahnhof and Mikosch-EN (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>).</dd>
@@ -145,6 +180,7 @@ kbd{font:600 13px Barlow,sans-serif;color:var(--ink);background:#fff;border-radi
 <dt>Shops</dt><dd><a href="https://overturemaps.org">Overture Maps Foundation</a> places, including Foursquare, Meta and Microsoft data; what is behind the glass is invented.</dd>
 <dt>People</dt><dd><a href="https://github.com/microsoft/Microsoft-Rocketbox">Microsoft Rocketbox</a> (MIT).</dd>
 </dl><dl lang="de">
+<dt>Ladebilder</dt><dd>Illustriert nach Fotos vom <a href="https://commons.wikimedia.org/wiki/File:Bergisch_Gladbach_altes_Rathaus.jpg">Rathaus</a> von J. Wellem, <a href="https://commons.wikimedia.org/wiki/File:Bensberg_Castle_front_side_06-2012.jpg">Schloss Bensberg</a> und <a href="https://commons.wikimedia.org/wiki/File:Bf-bergisch-gladbach.jpg">Bahnhof</a> von A.Savin. Diese drei Illustrationen stehen unter <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>. Vorlage für das Schwimmbad vom <a href="https://www.baeder-gl.de/kombibad-paffrath/">Kombibad Paffrath</a>.</dd>
 <dt>Karte</dt><dd>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a> (ODbL), über <a href="https://overturemaps.org">Overture Maps</a>.</dd>
 <dt>Buslinien</dt><dd><a href="https://www.vrs.de/fahren/fahrplanauskunft/opendata-/-openservice">Fahrplandaten des VRS</a> (<a href="https://www.govdata.de/dl-de/zero-2-0">dl-de/zero-2-0</a>); die Abfahrtszeiten im Spiel sind erfunden.</dd>
 <dt>Gelände und Gebäude</dt><dd>Geobasis NRW: Geländemodell mit 1 m Raster, Gebäudemodell LoD2, Liegenschaftskataster und Höhenkarte (<a href="https://www.govdata.de/dl-de/zero-2-0">dl-de/zero-2-0</a>), über <a href="https://mapterhorn.com/attribution">Mapterhorn</a>; ferne Hügel: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles</a>.</dd>
