@@ -16,6 +16,8 @@ const follow = (gap, v, lead, least = GAP) => { const want = least + Math.max(0,
 
 const halt = (d, v, least) => { const left = d - least; if (left < .25 && v < .4) return -3; return 3 * (1.6 - v * v / 2 / Math.max(left, .05)); }; // comes to a stand so far before a line
 
+const BUS = { head: [.93, .85, 6.05], tail: [1.02, 1.12, -6.05] }; // where its lights are (buses.js)
+
 class Car {
   constructor(shape, path, s) { Object.assign(this, { shape, path, s, v: 0, a: 0, think: Math.random() * .1, waits: 0, why: '', brake: 0, blink: 0, spin: 0, steer: 0, y: undefined, age: 0, ghost: 0, stood: 0, held: 0, wish: 0, left: 0, tail: 0 }); this.half = shape.long / 2; this.place(); }
   get front() { return this.s + this.half; }
@@ -44,7 +46,7 @@ export class Traffic {
       this.#draw(c, dt, far); return true;
     }); this.looks.step(view, now); this.buses.step(view, now); this.riders.step({ x: view.x, z: view.z });
   }
-  shining() { return this.list.map((c) => ({ x: c.x, y: c.y, z: c.z, heading: Math.atan2(c.dx, c.dz), long: c.shape.long, wide: c.shape.bus ? 1 : .66, bike: c.shape.bike, brake: c.brake > .4 })); } // whose lights are on in the evening (night.js)
+  shining() { return this.list.map((c) => ({ x: c.x, y: c.y, z: c.z, heading: Math.atan2(c.dx, c.dz), long: c.shape.long, lamps: c.shape.bus ? BUS : c.shape.bike ? null : this.world.cars.model({ model: c.shape.k }).lamps, bike: c.shape.bike, brake: c.brake > .4 })); } // whose lights are on in the evening (night.js)
   #leave(c) { for (const m of c.path.marks) if (m.kind === 'slim') m.way.users.delete(c); for (const k of c.path.spans) k.way.users.delete(c); c.path.tail.way.users.delete(c); this.#drawer(c.shape).free(c.i); }
   #drawer(m) { return m.bus ? this.buses : m.bike ? this.riders : this.looks; }
   #lost(c, far, view) { // whoever cannot get on is taken away where nobody sees it, or passes through what blocks it as the last resort (held: how long it has not got on, even if it creeps)

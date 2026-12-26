@@ -67,7 +67,11 @@ function softShadows(few) {
   }
   float SHADE_NEAR(sampler2D map, vec2 size, float strong, float bias, float radius, vec4 c) {
     vec3 p = c.xyz / c.w; p.z += bias; if (p.x < .004 || p.x > .996 || p.y < .004 || p.y > .996 || p.z > 1.) return 1.;
-    float turn = dither() * 6.2831853, found = 0., n = 0., seek = 14. * ${DISC} / ${(SPAN * 2).toFixed(1)};
+    float turn = dither() * 6.2831853;
+    #ifdef STANDARD
+    if (mood.x > 0.) { float lit = 0.; for (int i = 0; i < 2; i++) lit += four(map, size, p.xy + spot(i, 2., turn) * 1.5 / size, p.z); return lit * .5; } // dusk and moon throw faint shadows, a simple edge is enough
+    #endif
+    float found = 0., n = 0., seek = 14. * ${DISC} / ${(SPAN * 2).toFixed(1)};
     for (int i = 0; i < 7; i++) { float d = textureLod(map, p.xy + spot(i, 7., turn) * seek * vec2(1., ${(1 / FLAT).toFixed(3)}), 0.).r; if (d < p.z - .00006) { found += d; n++; } }
     if (n < .5) return 1.;
     vec2 tall = vec2(1., ${(1 / FLAT).toFixed(3)}); float edge = clamp((p.z - found / n) * ${DEEP.toFixed(1)} * ${DISC}, .035, .5) / ${(SPAN * 2).toFixed(1)}, lit = 0.; if (n > 6.5 && edge < seek * .3) return 0.;

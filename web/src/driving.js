@@ -41,7 +41,7 @@ export class Driving {
   }
 
   enter(parked = this.near) {
-    if (!parked || this.car) return false; const { world, me } = this, m = world.cars.model(parked), spec = build(m);
+    if (!parked || this.car) return false; const { world, me } = this, m = world.cars.model(parked), spec = build(m); this.lamps = m.lamps;
     this.parked = parked; this.model = m; this.near = null; this.parts = assemble(world.cars.take(parked), m, this.stop); this.half.set(m.size[0] / 2 + .05, m.size[1] / 2 + .06, m.size[2] / 2 + .05); this.scene.add(this.parts.group);
     this.car = new Vehicle(spec, this.#ground()); this.car.place(parked.x, parked.z, parked.heading); this.yaw = parked.heading; this.turned = 0; this.#follow(); me.object.visible = false; document.body.classList.add('driving'); this.settle(0); this.show(true); return true;
   }
