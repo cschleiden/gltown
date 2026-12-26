@@ -53,7 +53,8 @@ def load():
                     for i, e in ends: c = shapely.get_coordinates(shapes[i]).copy(); c[e] = m; shapes[i] = shapely.LineString(c)
         for r, g in zip(rows, shapes): r["g"] = g
         LAYERS[p.stem] = rows, shapely.STRtree(shapes)
-    d = json.load(gzip.open(SRC / "lod2.json.gz")); assert d["origin"] == [E0, N0]; d["buildings"] = list({b[0]: b for b in reversed(d["buildings"])}.values())[::-1]  # each house once
+    d = json.load(gzip.open(SRC / "lod2.json.gz")); assert d["origin"] == [E0, N0]
+    once = {}; [once.setdefault(b[0], b) for b in d["buildings"]]; d["buildings"] = list(once.values())  # the file of 2026-12-26 has houses made of parts twice where a tile was fetched again
     at = np.array([np.array(b[5][0][1][:2]) / 100 for b in d["buildings"]])
     SURVEY = d["buildings"], at, {b[0]: b[1] for b in d["buildings"]}
 

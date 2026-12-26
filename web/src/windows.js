@@ -97,7 +97,7 @@ export function glazing() { // the material of all of them
       .replace('#include <color_fragment>', `
         pane = 0.; reveal = 0.; slats = 0.; inside_ = vec3(0.); vec3 c = vPaint; float k = vPart; float rough_ = .42;
         if (k == 1.) { c = vTone; rough_ = .95; } else if (k == 2.) { c = mix(vec3(.50, .51, .50), vec3(.32, .30, .28), step(.6, chance(20.))); rough_ = .7; } else if (k == 3.) { c = dot(vTone, vec3(.3, .6, .1)) > .5 ? vec3(.40, .34, .26) : vec3(.76, .73, .67); rough_ = .92; }
-        else if (k == 4.) { c = vec3(.025, .105, .075); slats = 1.; rough_ = .55; } else if (k == 6.) { c = vec3(.66, .65, .61); slats = 2.; } else if (k == 7.) { c = vec3(.09, .10, .105); rough_ = .45; } else if (k == 8.) c = vTone;
+        else if (k == 4.) { c = vec3(.025, .105, .075); slats = 1.; rough_ = .55; } else if (k == 6.) { { float t = chance(21.); c = t < .4 ? vec3(.60, .60, .57) : t < .65 ? vec3(.40, .40, .385) : t < .85 ? vec3(.50, .45, .36) : vec3(.27, .20, .14); } slats = 2.; } else if (k == 7.) { c = vec3(.09, .10, .105); rough_ = .45; } else if (k == 8.) c = vTone;
         if (slats == 1.) { float x = abs(vIn.x) - vRoom.x - .335, edge = max(abs(x) - .15, max(-(vIn.y - .07), max(vIn.y - vRoom.y + .07, .05 - abs(vIn.y - vRoom.y * .5)))); float y = fract(vIn.y / .055); if (edge < 0.) c *= .35 + .75 * smoothstep(0., .7, y) * (1. - .5 * step(.92, y)); }
         if (slats == 2.) { float y = fract((vIn.y - vRoom.y * (1. - vLook.z)) / .052); c *= .72 + .28 * smoothstep(.02, .2, y) * smoothstep(1., .85, y); }
         diffuseColor.rgb = c; if (k == 5.) { pane = 1.; inside_ = roomAt(normalize(wallP - cameraPosition)); diffuseColor.rgb = vec3(.012); rough_ = .05; }

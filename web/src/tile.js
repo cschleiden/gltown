@@ -8,6 +8,7 @@ import { LOOKS, landmarks } from './landmarks.js';
 import { photographed } from './photographed.js';
 import { garages } from './garages.js';
 import { gardens } from './gardens.js';
+import { settle } from './homely.js';
 import { gather } from './gather.js';
 import { kombibad } from './kombibad.js';
 import { pannenberg } from './pannenberg.js';
@@ -57,9 +58,10 @@ export class Tile {
     const own = city.city.tiles[name], put = (o) => this.group.add(o);
     this.steps = [ // each takes a few milliseconds or gives way every now and then, so that walking on is smooth while a tile is built
       () => ground(this, city.anisotropy, data.areas.cut), () => areasBy(this, data.areas), function* () { put(yield* water(this, data.water)); }.bind(this), () => railsBy(this, own.rails.map((q) => q.map((v) => v / 10))), () => city.levels.add(this, data.levels), () => put(buildings(this, data.buildings, this.mats)),
-      ...Array.from({ length: Math.ceil(data.houses.length / 120) }, (_, k) => function* () { this.fronts ??= data.shops.shops; put(yield* houses(this, data.houses, this.mats, { ...photographed(data.facades), ...LOOKS }, data.roofs, k * 120, k * 120 + 120)); }.bind(this)),
-      function* () { put(yield* shops(this, data.shops, this.mats)); }.bind(this), () => { put(landmarks(this, this.mats)); put(garages(this, data.garages)); }, function* () { put(yield* railway(this, data.rail, city.trains)); }.bind(this), () => { put(pools(this, data.sites.pools)); for (const s of data.sites.sites) put(SITES[s.look](this, s)); }, () => { const f = furniture(this, data.props, this.mats, data.furniture, city.small); put(f); this.look = f.userData.look; this.signals = f.userData.signals; this.stops = f.userData.stops; city.cars.add(this, data.props.cars); },
-      ...gardens(this, data.gardens, this.mats, city.greenery),
+      ...Array.from({ length: Math.ceil(data.houses.length / 120) }, (_, k) => function* () { this.fronts ??= data.shops.shops; this.numbers ??= data.numbers; this.garageDoors ??= data.garages; put(yield* houses(this, data.houses, this.mats, { ...photographed(data.facades), ...LOOKS }, data.roofs, k * 120, k * 120 + 120)); }.bind(this)),
+      function* () { put(yield* shops(this, data.shops, this.mats)); }.bind(this), () => { put(landmarks(this, this.mats)); put(garages(this, data.garages)); }, function* () { put(yield* railway(this, data.rail, city.trains)); }.bind(this), () => { put(pools(this, data.sites.pools)); for (const s of data.sites.sites) put(SITES[s.look](this, s)); }, () => { const f = furniture(this, data.props, this.mats, data.furniture, city.small); put(f); this.look = f.userData.look; this.signals = f.userData.signals; this.stops = f.userData.stops; this.placed = f.userData.items; city.cars.add(this, data.props.cars); },
+      function* () { city.household.add(this, yield* settle(this, data, this.placed, city.small)); this.homes = this.placed = null; }.bind(this),
+      ...gardens(this, data.gardens, this.mats, city.greenery, data.garages),
       function* () { this.footprints = yield* footprints(this); yield* gather(this.group); this.fading = []; this.group.traverse((o) => { if (o.userData.far < 9000) this.fading.push(o); }); }.bind(this),
     ];
   }
@@ -82,7 +84,7 @@ export class Tile {
   lie(x, z) { return lieOn(this.t, x, z); }
 
   dispose() { // gives the memory back; materials that all tiles share stay
-    for (const d of this.across ?? []) this.city.across.drop(...d); this.city.cars.remove(this); this.city.greenery.remove(this); this.city.levels.remove(this); this.footprints?.geometry.dispose(); this.image.close?.(); this.day.close?.();
+    for (const d of this.across ?? []) this.city.across.drop(...d); this.city.cars.remove(this); this.city.greenery.remove(this); this.city.household.remove(this); this.city.levels.remove(this); this.footprints?.geometry.dispose(); this.image.close?.(); this.day.close?.();
     this.group.traverse((o) => { if (!o.isMesh) return; o.isBatchedMesh || o.isInstancedMesh ? o.dispose() : 0; o.geometry.dispose(); for (const m of [o.material].flat()) if (!this.city.shared.has(m) && !m.userData.shared) { if (m.userData.own) m.map?.dispose(); m.dispose(); } });
   }
 }

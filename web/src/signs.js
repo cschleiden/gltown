@@ -69,6 +69,7 @@ const DRAW = {
   clothes: [(k) => { k.all('#f1f2ee'); k.text('Kleider', 50, 34, 27, '#26406f', .9); k.text('Schuhe', 50, 66, 27, '#26406f', .9); }],
   menu1: [chalk('Heute', ['Reibekuchen', 'Linsensuppe', 'Salat vom Markt', 'Apfelkuchen'])], menu2: [chalk('Kaffee', ['und Kuchen', 'Waffeln mit', 'heißen Kirschen', 'Eis'])], menu3: [chalk('Angebot', ['frische Blumen', 'neu eingetroffen', '- 20 %', 'Willkommen'])],
   apples: [heap(['#b8322a', '#c94a33', '#d9a23c'], 6, '#5b3a22')], oranges: [heap(['#e07b1e', '#ea8f2c', '#d96f1a'], 6, '#5b3a22')], greens: [heap(['#4f7d33', '#6a9440', '#86a84e', '#3f6b2c'], 8, '#2c4220')], tomatoes: [heap(['#c5281f', '#d23a2a', '#b31f1a'], 4.6, '#4a1f18')], potatoes: [heap(['#b08b56', '#a27c49', '#c29c66'], 5, '#4d3a26')], bread: [heap(['#a8682f', '#bd7e3e', '#8f5526'], 10, '#d8c4a0')], cheese: [heap(['#e6b94a', '#efcf74', '#d9a03a'], 11, '#efe6d2')], blooms: [heap(['#d9476a', '#f2b73c', '#f1ede8', '#a05bb0', '#e4572e', '#5c8a4a', '#4a7a3d'], 5, '#31491f')],
+  digits: [(k) => { k.all('#24427c'); [...'0123456789abcdef'].forEach((t, i) => k.text(t, i % 4 * 25 + 12.5, Math.floor(i / 4) * 25 + 13.5, 24, PAPER, 1, 600, 20)); }], // for house numbers: 4 by 4
   request: [(k) => { k.all('#f0c419'); k.disc(50, 36, 22, INK); k.disc(50, 36, 17, '#e9e6da'); k.rect(18, 68, 64, 20, INK); k.text('Bitte warten', 50, 79, 12, '#e24b36'); }],
 };
 const NAMES = Object.keys(DRAW); if (NAMES.length > N * N) throw new Error('no room left on the sheet of signs');
