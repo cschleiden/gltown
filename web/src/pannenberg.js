@@ -3,7 +3,7 @@
 // Frame: x to the right along the front seen from the street, y in metres above the sea, z out of the front. The other sides have frames of their own around the same corner.
 import * as THREE from 'three';
 import { timber } from './materials/timber.js';
-import { builder } from './rathaus.js';
+import { builder } from './masonry.js';
 
 const PLASTER = '#a89a85', CREAM = '#e9e1c9', TILE = '#3b3336', DARK = '#352c27', BROWN = '#5d3825', ORANGE = '#8a4d2b', SLATE = '#59655f', ZINC = '#9ea2a1', STEEL = '#b4b9ba', WHITE = '#eeece6', BRICK = '#54403a', WOOD = '#ffffff', STONE = '#a8a49a';
 const R = { x: 4.16, y: 105.08, slope: 1.163, z0: -9.36, z1: .32, edge: 8.8 }; // the roof of 68: ridge, fall, gable ends, lower edge
