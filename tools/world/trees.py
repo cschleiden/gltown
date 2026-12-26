@@ -50,7 +50,7 @@ trees = [t for t in trees if not len(taken.query(shapely.Point(t[:2]).buffer(2.6
 low = []  # the small islands between parking places have a tree each, or shrubs where the height map shows none
 for g in shapely.get_parts(verge):
     p = g.representative_point() if not g.contains(g.centroid) else g.centroid
-    if not 4 < g.area < 60 or g.buffer(-.8).is_empty or not inside(p.x, p.y) or any((t[0] - p.x) ** 2 + (t[1] - p.y) ** 2 < 16 for t in trees): continue
+    if not 4 < g.area < 60 or g.buffer(-.8).is_empty or not inside(p.x, p.y) or not free[int(p.y - Z0), int(p.x - X0)] or any((t[0] - p.x) ** 2 + (t[1] - p.y) ** 2 < 16 for t in trees): continue
     e, n = Transformer.from_crs(25832, 3857, always_xy=True).transform(p.x + E0, N0 - p.y); i, j = rasterio.transform.rowcol(shift, e, n); h = float(top[max(0, i - 3):i + 4, max(0, j - 3):j + 4].max(initial=0)); r = random.Random(f"{p.x:.0f} {p.y:.0f}")
     if h > 2: h = min(max(h, 5.2), 9) * r.uniform(.9, 1.1); trees.append((p.x, p.y, h, h * .3))
     else: low += [(p.x + r.uniform(-.5, .5), p.y + r.uniform(-.5, .5), r.uniform(.9, 1.5), .9)]
