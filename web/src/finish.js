@@ -92,7 +92,7 @@ export function finish(renderer, scene, camera, signs) { let share = 1, drawn = 
   const HAIR = [[.5, .333], [.25, .667], [.75, .111], [.125, .444], [.625, .778], [.375, .222], [.875, .556], [.0625, .889], [.5625, .037], [.3125, .37], [.8125, .704], [.1875, .148], [.6875, .481], [.4375, .815], [.9375, .259], [.03125, .593]].map(([x, y]) => [(x - .5), (y - .5)]), wasAt = new THREE.Vector3(); let count = 0, fresh = true;
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shading), stage = new THREE.Scene(), eye = new THREE.Camera(); quad.frustumCulled = false; stage.add(quad);
   const carWas = new THREE.Matrix4(); let followed = null, looked = performance.now();
-  return {
+  return { target,
     follow(o, half) { // the car that is driven (or null), once a frame before draw()
       then.carHalf.value.set(0, 0, 0); if (o) { o.updateMatrixWorld(); then.carIn.value.copy(o.matrixWorld).invert(); then.carMove.value.multiplyMatrices(o === followed ? carWas : o.matrixWorld, then.carIn.value); carWas.copy(o.matrixWorld); then.carHalf.value.copy(half); } followed = o;
     },
