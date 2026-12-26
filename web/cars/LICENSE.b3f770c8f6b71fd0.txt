@@ -1,0 +1,36 @@
+# Cars
+
+The parked cars in `web/cars/` are made from these models. Changed for this game: hidden parts and interiors left out, three simpler versions of each, pictures turned into plain colours, own paint and number plates, some brought to their real length.
+
+| Car | By | Source | Licence |
+|---|---|---|---|
+| Volkswagen Golf II | ARDmation | [link](https://sketchfab.com/3d-models/volkswagen-golf-ii-740500f10bc94e7a91c2290e445fcb39) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Volkswagen up! | esprit3d.website | [link](https://sketchfab.com/3d-models/volkswagen-up-65d0be2f60fe49e6bb7a016efc8e5cb3) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| BMW 3 Series saloon | stefrolland | [link](https://sketchfab.com/3d-models/bmw-m3-sedan-topaz-blue-car-981462d1149b48628fc3d8d993a3f959) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Mercedes-Benz E-Class | Peter_D | [link](https://sketchfab.com/3d-models/mercedes-e-class-w212-119c5e10733142b197aa53b86f6aeb04) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Volvo V60 | myedsu, Dogan Ulus (OpenX Assets) | [link](https://github.com/vevalabs/openx-assets) | [MPL 2.0](https://mozilla.org/MPL/2.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Hyundai Tucson | razor24 | [link](https://sketchfab.com/3d-models/2015-hyundai-tucson-7674a3bd168a451daf73fc0a33d39589) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Dacia Duster | razor24 | [link](https://sketchfab.com/3d-models/2011-dacia-renault-duster-30bc2e09de66426bb67be72c95fa2476) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Mini Countryman | razor24, Dogan Ulus (OpenX Assets) | [link](https://github.com/vevalabs/openx-assets) | [MPL 2.0](https://mozilla.org/MPL/2.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Audi Q7 | razor24, Dogan Ulus (OpenX Assets) | [link](https://github.com/vevalabs/openx-assets) | [MPL 2.0](https://mozilla.org/MPL/2.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Tesla Model 3 | Ameer Studio | [link](https://sketchfab.com/3d-models/tesla-2018-model-3-5ef9b845aaf44203b6d04e2c677e444f) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Fiat Ducato | razor24, Dogan Ulus (OpenX Assets) | [link](https://github.com/vevalabs/openx-assets) | [MPL 2.0](https://mozilla.org/MPL/2.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Mercedes-Benz Sprinter | Max, Dogan Ulus (OpenX Assets) | [link](https://github.com/vevalabs/openx-assets) | [MPL 2.0](https://mozilla.org/MPL/2.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Audi A4 | amogh | [link](https://www.blendswap.com/blend/8638) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), not for commercial use |
+| Fiat 500 | Katerina Novakova | [link](https://sketchfab.com/3d-models/fiat-500-2016-c2fd07f3ec3e4294aed96fdce666fe3e) | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
+| Two-seat city car | Daniel Zhabotinsky, Dogan Ulus (OpenX Assets) | [link](https://github.com/vevalabs/openx-assets) | [MPL 2.0](https://mozilla.org/MPL/2.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Small hatchback, 2010s | Daniel Zhabotinsky, Dogan Ulus (OpenX Assets) | [link](https://github.com/vevalabs/openx-assets) | [MPL 2.0](https://mozilla.org/MPL/2.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Compact three-door, 2000s | Daniel Zhabotinsky, Dogan Ulus (OpenX Assets) | [link](https://github.com/vevalabs/openx-assets) | [MPL 2.0](https://mozilla.org/MPL/2.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Sports coupe, 1990s | Daniel Zhabotinsky, Dogan Ulus (OpenX Assets) | [link](https://github.com/vevalabs/openx-assets) | [MPL 2.0](https://mozilla.org/MPL/2.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Compact saloon, 1990s | Daniel Zhabotinsky, Dogan Ulus (OpenX Assets) | [link](https://github.com/vevalabs/openx-assets) | [MPL 2.0](https://mozilla.org/MPL/2.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| BMW X4 | mk2design, Dogan Ulus (OpenX Assets) | [link](https://github.com/vevalabs/openx-assets) | [MPL 2.0](https://mozilla.org/MPL/2.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Hyundai Ioniq 5 | andikapratamaw, Dogan Ulus (OpenX Assets) | [link](https://github.com/vevalabs/openx-assets) | [MPL 2.0](https://mozilla.org/MPL/2.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Volvo EX30 | Mehdi Lagzouli, Dogan Ulus (OpenX Assets) | [link](https://github.com/vevalabs/openx-assets) | [MPL 2.0](https://mozilla.org/MPL/2.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Toyota Corolla | Armored Wave, Dogan Ulus (OpenX Assets) | [link](https://github.com/vevalabs/openx-assets) | [MPL 2.0](https://mozilla.org/MPL/2.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Iveco Daily | Max, Dogan Ulus (OpenX Assets) | [link](https://github.com/vevalabs/openx-assets) | [MPL 2.0](https://mozilla.org/MPL/2.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
+**Two of them may not be used commercially:** the Audi A4 (its author allows the CC BY licence for non-commercial use only) and the Fiat 500 (CC BY-NC-SA 4.0; the simplified version here is under the same licence). For anything commercial, take both out of `tools/cars.json` and pack the cars again.
+
+The files came from public copies of these models; `tools/fetch_cars.sh` has the repositories and exact versions. The licences are those the authors declare; makers' names and badges belong to the makers, who have nothing to do with this game. The firms on the vans are made up.
+
+Left out on purpose: models whose parts carry names from commercial games (Forza, GTA, BeamNG), stock shops or a maker's own configurator, because their uploaders could not license them.
