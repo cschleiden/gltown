@@ -11,7 +11,7 @@ const lasts = (s) => (s < 45 ? 'less than a minute' : s < 3600 ? `${Math.round(s
 const short = (s) => (s.length > 34 ? `${s.slice(0, 32).trimEnd()}…` : s);
 
 export class CityMap {
-  #labels = new Map(); #widths = new Map(); #hits = []; #hands = new Map(); #flight = null; #late = 0; #found = []; #choice = -1; #stale = true; #lost = 0; #asked = null; #said = 0;
+  #widths = new Map(); #hits = []; #hands = new Map(); #flight = null; #late = 0; #found = []; #choice = -1; #stale = true; #lost = 0; #asked = null; #said = 0;
   constructor(world, $, { jump, close }) {
     this.world = world; this.$ = $; this.jump = jump; this.close = close; this.goal = this.route = null; this.car = false; this.mini = $('mini').querySelector('canvas'); this.big = $('big'); this.view = { x: 0, z: 0, k: .9 }; this.near = 300; this.open = false; this.me = { x: 0, z: 0, heading: 0 };
     this.streets = [...world.names.keys()]; this.#gestures(); this.#search();
@@ -28,11 +28,13 @@ export class CityMap {
   }
 
   // The outlines come after the city has appeared; where that failed, opening the map tries again.
-  load() { return this.loading ??= fetchPacked('./data/map.json').then((d) => { this.paper = new Paper(d, this.world.city, this.world.small); this.router = new Router(d.ways); this.#prepare(d); this.#stale = true; this.$('wait').hidden = true; }).catch((e) => { this.loading = null; this.$('wait').textContent = 'The map could not be loaded. Close it and open it again to retry.'; console.error(e); }); }
+  load() { return this.loading ??= fetchPacked('./data/map.json').then((d) => { this.paper = new Paper(d, this.world.city, this.world.small, (k) => fetchPacked(`./data/map/${k}.json`), () => { this.#stale = true; }); this.router = new Router(d.ways); this.#prepare(d); this.#stale = true; this.$('wait').hidden = true; }).catch((e) => { this.loading = null; this.$('wait').textContent = 'The map could not be loaded. Close it and open it again to retry.'; console.error(e); }); }
   #prepare(d) {
     this.spots = d.spots.map(([kind, x, z, name]) => ({ kind, x, z, name })); this.districts = d.districts.map(([large, x, z, name]) => ({ kind: 'district', large, x, z, name })); const order = Object.keys(KINDS); this.spots.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
     this.index = [...this.streets.map((name) => ({ kind: 'street', name })), ...this.districts, ...this.spots].map((p) => ({ p, key: fold(p.name) }));
-    this.named = this.paper.roads.filter((r) => r.name && r.kind < 5).map((r) => { const s = new Float32Array(r.q.length / 2); for (let i = 1; i < s.length; i++) s[i] = s[i - 1] + Math.hypot(r.q[i * 2] - r.q[i * 2 - 2], r.q[i * 2 + 1] - r.q[i * 2 - 1]); return { ...r, s, long: s.at(-1) }; }).sort((a, b) => a.kind - b.kind || b.long - a.long);
+  }
+  #named(part) { // the streets with names in a part of the map (paper.js)
+    return part.named ??= part.roads.filter((r) => r.name && r.kind < 5).map((r) => { const s = new Float32Array(r.q.length / 2); for (let i = 1; i < s.length; i++) s[i] = s[i - 1] + Math.hypot(r.q[i * 2] - r.q[i * 2 - 2], r.q[i * 2 + 1] - r.q[i * 2 - 1]); return { ...r, s, long: s.at(-1) }; }).sort((a, b) => a.kind - b.kind || b.long - a.long);
   }
 
   show(v, me) {
@@ -187,10 +189,11 @@ export class CityMap {
     const run = ([n, a, b]) => { g.font = n.font; const l = row(a, b, n.wide, n.size * .62, n.turn); if (!free(l)) return; if (names.some((o) => o[0].drawn && o[0].name === n.name && Math.hypot(o[1] - a, o[2] - b) < 240)) return; n.drawn = true; take(l); g.save(); g.translate(a, b); g.rotate(n.turn); write(n.name, 0, .5, '#4d443b', 3); g.restore(); };
     for (const n of streets) n.drawn = false; for (const n of names) if (n[0].kind < 2) run(n); if (first >= 0) for (const s of spots.slice(first)) if (s[0].kind !== 'shop') mark(s); for (const n of names) if (n[0].kind >= 2) run(n); if (first >= 0) for (const s of spots.slice(first)) if (s[0].kind === 'shop') mark(s);
   }
-  // Where the names of streets can stand at this zoom: along the straightest stretches, every 420 pixels. Worked out once for every half step of zoom.
-  #along(g, k) {
-    const step = Math.floor(Math.log2(k) * 2), have = this.#labels.get(step); if (have) return have; const s = 2 ** (step / 2), out = [];
-    for (const r of this.named) {
+  // Where the names of streets can stand at this zoom: along the straightest stretches, every 420 pixels. Worked out once for every half step of zoom and part of the map.
+  #along(g, k) { return this.paper.parts.flatMap((p) => this.#labels(g, k, p)); }
+  #labels(g, k, part) {
+    const step = Math.floor(Math.log2(k) * 2), all = part.labels ??= new Map(), have = all.get(step); if (have) return have; const s = 2 ** (step / 2), out = [];
+    for (const r of this.#named(part)) {
       if (r.kind === 1 && s < .24 || r.kind > 1 && s < .7 || r.kind === 4 && s < 1.4) continue; const size = r.kind === 0 ? 13 : r.kind === 1 ? 12.5 : 12, font = `600 ${size}px ${FONT}`; g.font = font; const wide = this.#wide(g, r.name) + 6, need = wide / s; if (r.long < need) continue;
       const at = (t) => { let i = 1; while (i < r.s.length - 1 && r.s[i] < t) i++; const f = clamp((t - r.s[i - 1]) / (r.s[i] - r.s[i - 1] || 1), 0, 1), a = i * 2; return [r.q[a - 2] + (r.q[a] - r.q[a - 2]) * f, r.q[a - 1] + (r.q[a + 1] - r.q[a - 1]) * f]; }, n = Math.max(1, Math.round(r.long / (420 / s)));
       for (let i = 0; i < n; i++) {
@@ -199,7 +202,7 @@ export class CityMap {
         if (best.off > 5) continue; const { p, q } = best; let turn = Math.atan2(q[1] - p[1], q[0] - p[0]); if (turn > Math.PI / 2) turn -= Math.PI; else if (turn <= -Math.PI / 2) turn += Math.PI; const m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; out.push({ name: r.name, kind: r.kind, x: m[0], z: m[1], turn, wide, size, font });
       }
     }
-    this.#labels.set(step, out); return out;
+    all.set(step, out); return out;
   }
 
   #trains(g, k, r, to = (x, z) => this.at(x, z), turn = 0) { for (const { now } of this.world.trains.trains) if (now && !now.away) { const [a, b] = to(now.x, now.z); g.save(); g.translate(a, b); g.rotate(turn); g.shadowColor = '#0006'; g.shadowBlur = r * .5; g.beginPath(); g.roundRect(-r * 1.15, -r * .8, r * 2.3, r * 1.6, r * .5); g.fillStyle = '#d2202e'; g.fill(); g.shadowColor = 'transparent'; g.strokeStyle = '#fff'; g.lineWidth = r * .22; g.stroke(); g.fillStyle = '#fff'; g.font = `700 ${r * 1.05}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('S11', 0, r * .07); g.restore(); } }

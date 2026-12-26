@@ -36,8 +36,8 @@ export class Input {
     const press = (i) => { const was = this.padWas?.[i]; return b(i) > .5 && !was; };
     const o = {
       right: k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + this.stick.x + dead(pad?.axes[0]), up: k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') - this.stick.y - dead(pad?.axes[1]),
-      run: !!(k('ShiftLeft', 'ShiftRight') || h('run') || b(1)), jump: t('Space', 'jump') || press(0), swap: t('KeyF', 'swap') || press(3), reset: t('KeyR', 'reset') || press(8), map: t('KeyM') || press(9), close: t('Escape'),
-      enter: t('KeyE', 'enter') || press(2), gas: Math.max(k('KeyW', 'ArrowUp'), h('gas'), b(7)), brake: Math.max(k('KeyS', 'ArrowDown'), h('brake'), b(6)), hand: !!(k('Space') || h('hand') || b(0) > .5), // for a car
+      run: !!(k('ShiftLeft', 'ShiftRight') || h('run') || b(1)), jump: t('Space', 'jump') || press(0), swap: t('KeyF', 'swap') || press(3), reset: t('KeyR', 'reset') || press(8), map: t('KeyM') || press(9), pick: [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].findIndex((n) => t(`Digit${n}`, `Numpad${n}`)), close: t('Escape'),
+      enter: t('KeyE', 'enter') || press(2), sound: t('KeyN'), call: t('KeyT', 'call') || press(12), gas: Math.max(k('KeyW', 'ArrowUp'), h('gas'), b(7)), brake: Math.max(k('KeyS', 'ArrowDown'), h('brake'), b(6)), hand: !!(k('Space') || h('hand') || b(0) > .5), // for a car
       lookX: this.look.x + dead(pad?.axes[2]) * 14, lookY: this.look.y + dead(pad?.axes[3]) * 9, zoom: this.zoom,
     };
     if (pad) this.padWas = pad.buttons.map((x) => x.pressed);

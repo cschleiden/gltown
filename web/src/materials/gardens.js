@@ -1,5 +1,7 @@
-// What grows and stands in gardens: clipped hedges seen from further off, small plants, blades of grass, fences and garden earth.
+// What grows and stands in gardens: clipped hedges seen from further off, small plants, fences and garden earth.
 import * as THREE from 'three';
+import { fit } from '../thrift.js';
+import { press } from '../press.js';
 import { rnd, between, sheet, clouds, speckle, maker } from './kit.js';
 import { CUT, fuller } from './plants.js';
 
@@ -41,7 +43,7 @@ function fences() { // four fences above each other, each a metre wide and as hi
 }
 
 export function gardens(anisotropy, scans) {
-  const { make, std, scan } = maker(anisotropy, scans, 11), time = { value: 0 }, picture = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy; return t; };
+  const { make, std, scan, leafy } = maker(anisotropy, scans, 11), time = { value: 0 }, picture = (c, wrap = THREE.ClampToEdgeWrapping) => { const t = new THREE.CanvasTexture(fit(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy; t.wrapS = wrap; return press(t, { alpha: true }); };
   const hedge = std(make(clipped(scans.leaves, [3, 10, 11], '#141d0a', 420, 105)), { vertexColors: true, bumpScale: 3 }), conifer = std(make(clipped(scans.leaves, [8], '#0f170a', 330, 130)), { vertexColors: true, bumpScale: 3 });
   const small = std({ map: picture(flora()) }, { ...CUT, alphaTest: .4, vertexColors: true, roughness: .9 });
   small.onBeforeCompile = (s) => { // green parts keep their colour, blossoms (the lower row) take the plant's; everything sways a little
@@ -49,18 +51,8 @@ export function gardens(anisotropy, scans) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n { vec3 at = instanceMatrix[3].xyz; transformed.xz += position.y * .06 * vec2(sin(time * 1.7 + at.x * .8 + at.z * .3), cos(time * 1.3 + at.z * .9)); }');
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;').replace('#include <map_fragment>', fuller('.2'));
   };
-  const lawn = std({}, { side: THREE.DoubleSide, roughness: .9 }); // blades take the colour of the ground they stand on
-  lawn.userData.ground = { eye: { value: new THREE.Vector3() }, reach: { value: 14 }, time };
-  lawn.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, Object.fromEntries(Object.entries(lawn.userData.ground).map(([k, v]) => [`g_${k}`, v])));
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 g_eye; uniform float g_reach, g_time; varying vec3 vBlade;')
-      .replace('#include <begin_vertex>', `vec3 transformed = position; { vec3 at = (instanceMatrix * vec4(position.x, 0., position.z, 1.)).xyz;
-        float tip = uv.y, one = fract(uv.x * 7.13), near = 1. - smoothstep(.6, 1., distance(at.xz, g_eye.xz) / g_reach + one * .25); transformed.y *= near; transformed *= smoothstep(0., .12, near); transformed.xz += tip * tip * .012 * vec2(sin(g_time * 1.9 + at.x), cos(g_time * 1.4 + at.z));
-        vBlade = instanceColor.rgb * vec3(1.02, 1.02, .82) * mix(.62, 1.2 + .35 * one, tip) * mix(vec3(1.), vec3(1.25, 1.1, .7), step(.86, one)); }`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBlade;').replace('#include <color_fragment>', 'diffuseColor.rgb = vBlade;').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;');
-  };
-  const f = picture(fences()); f.wrapS = THREE.RepeatWrapping;
+  const f = picture(fences(), THREE.RepeatWrapping);
   const fence = std({ map: f }, { ...CUT, alphaTest: .35, vertexColors: true, roughness: .75 }); fence.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', fuller('.1')); };
   const earth = std(scan('gravel', 1.6), { color: '#54402d' });
-  return { hedge, conifer, flora: small, blades: lawn, fence, laths: std({}, { vertexColors: true, roughness: .8 }), earth, gardenTick: () => { time.value = performance.now() / 1000; } };
+  [hedge, conifer, small].forEach(leafy); return { hedge, conifer, flora: small, fence, laths: std({}, { vertexColors: true, roughness: .8 }), earth, gardenTick: () => { time.value = performance.now() / 1000; } };
 }

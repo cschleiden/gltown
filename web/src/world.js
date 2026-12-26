@@ -1,4 +1,5 @@
-// The city: what is known of all of it from the start (city.json), the tiles of 500 m that are loaded around the player, and the questions the game asks:
+// The city: what is known of all of it from the start (city.json), the squares of 1 km with trees and blocks for houses that are loaded within 2 km of the player (data/far/, tools/world/squares.py),
+// the tiles of 500 m with everything in them close by, and the questions the game asks:
 // how high is the ground here, which street is this, what would I bump into.
 import * as THREE from 'three';
 import { paint, SURFACES } from './textures.js';
@@ -8,9 +9,12 @@ import { trees } from './trees.js';
 import { fleet } from './cars.js';
 import { greenery } from './gardens.js';
 import { Tile, Hash } from './tile.js';
+import { meadow } from './lawn.js';
 import { Trains } from './trains.js';
 import { daylight } from './daylight.js';
 import { Levels } from './levels.js';
+import { spent } from './press.js';
+import { half, release } from './thrift.js';
 import { mesh, SEA } from './pieces.js';
 export { SEA };
 
@@ -29,59 +33,76 @@ const picture = (blob, how) => createImageBitmap(blob, { colorSpaceConversion: '
 export async function loadCity(progress) {
   const total = Number(await (await fetch('./data/size.json')).text()); let got = 0; // written by tools/build_world.py
   const bytes = (n) => { got += n; progress(Math.min(1, got / total)); };
-  const scan = async (name, url) => [name, await picture(await load(url, bytes), UP)];
-  const [city, sheet, sky, ...scans] = await Promise.all([load('./data/city.json', bytes).then(unpack), load('./data/city.webp', bytes).then((b) => picture(b)), scan('sky', './sky/sky.webp'), scan('leaves', './trees/leaves.webp'), ...SURFACES.flatMap((n) => [n, `${n}-n`]).map((n) => scan(n, `./textures/${n}.webp`))]);
+  const scan = async (name, url) => [name, await load(url, bytes).then(async (b) => picture(b, { ...UP, ...await half(b) }))];
+  const [city, sheet, sky, ...scans] = await Promise.all([load('./data/city.json', bytes).then(unpack), load('./data/city.webp', bytes).then((b) => picture(b)), scan('sky', './sky/sky.webp'), scan('leaves', './trees/leaves.webp'), ...SURFACES.flatMap((n) => (n === 'litter' ? [n] : [n, `${n}-n`])).map((n) => scan(n, `./textures/${n}.webp`))]);
   return { city, sheet, sky: sky[1], scans: Object.fromEntries(scans), bytes };
 }
 
 export class World {
-  #fetching = new Map(); #work = []; #settled = []; #at = { x: 0, z: 0 }; #bytes;
+  #fetching = new Map(); #work = []; #steps = []; #far = new Map(); #at = { x: 0, z: 0 }; #bytes;
   constructor({ city, sheet, scans, bytes }, { small, anisotropy, renderer }) {
     this.group = new THREE.Group(); this.city = city; this.sheet = sheet; this.small = small; this.anisotropy = anisotropy; this.renderer = renderer; this.running = false; // whether pictures are being drawn all the time
     this.drawn = false; this.#bytes = bytes;
     this.mats = paint(anisotropy, scans); this.shared = new Set(Object.values(this.mats)); this.places = city.places; [this.x0, this.z0, this.x1, this.z1] = city.bounds;
-    this.tiles = new Map(); this.streets = new Hash(); this.trunks = new Hash(); this.names = new Map(); this.roads = []; this.levels = new Levels();
+    this.tiles = new Map(); this.streets = new Hash(); this.trunks = new Hash(); this.across = new Hash(); this.names = new Map(); this.roads = []; this.levels = new Levels();
     this.REACH = small ? 300 : 520; // tiles nearer than this are built, and dropped again a little further away
+    this.FAR = small ? 1300 : 2000; this.squares = new Map(); for (const k of Object.keys(city.tiles)) { const s = this.squareOf(k); (this.squares.get(s) ?? this.squares.set(s, { tiles: [], there: false }).get(s)).tiles.push(k); }
     for (const t of Object.values(city.tiles)) for (const r of t.roads) {
       this.roads.push(r); const [q, w, kind, name, , level] = r;
       for (let i = 0; i + 3 < q.length; i += 2) { const s = { ax: q[i] / 10, az: q[i + 1] / 10, bx: q[i + 2] / 10, bz: q[i + 3] / 10, w, kind, name, level }; this.streets.add(s.ax, s.az, s.bx, s.bz, s); if (name) (this.names.get(name) ?? this.names.set(name, []).get(name)).push(s); }
     }
-    this.#horizon(city.horizon); this.trunk = (x, z, r) => this.trunks.add(x, z, x, z, { x, z, r }); this.backdrop = backdrop(this); this.trees = trees(this, city.tiles, this.mats, small ? 10000 : 60000); this.cars = fleet(small); this.trains = new Trains(this, city.rail); this.greenery = greenery(this.mats, small); this.group.add(this.backdrop.group, pylons(this, city.lines), this.trees, this.cars.group, this.greenery.group, this.trains.group);
-    this.walls = this.#all('walls'); this.solids = this.#all('solids');
+    this.#horizon(city.horizon); this.trunk = (x, z, r) => this.trunks.add(x, z, x, z, { x, z, r }); this.backdrop = backdrop(this); this.trees = trees(this, this.mats, small ? 10000 : 60000); this.cars = fleet(small); this.trains = new Trains(this, city.rail); this.greenery = greenery(this.mats, small); this.lawn = meadow(this, small); this.group.add(this.lawn.group, this.backdrop.group, pylons(this, city.lines), this.trees, this.cars.group, this.greenery.group, this.trains.group);
+    spent([sheet, ...Object.values(scans)]); this.walls = this.#all('walls'); this.solids = this.#all('solids');
   }
 
   // Tiles
   keyAt(x, z) { return `${Math.floor(x / this.city.tile)}_${Math.floor((z - this.city.off) / this.city.tile)}`; }
   tileAt(x, z) { return this.tiles.get(this.keyAt(x, z)); }
-  #all(what) { return { near: (x, z, r, visit) => { for (const t of this.tiles.values()) if (x + r > t.x0 - 60 && x - r < t.x1 + 60 && z + r > t.z0 - 60 && z - r < t.z1 + 60) t[what].near(x, z, r, visit); this.cars[what].near(x, z, r, visit); this.trains[what].near(x, z, r, visit); } }; } // houses reach over the edge of their tile
-  #distance(key, x, z) { const [i, j] = key.split('_').map(Number), s = this.city.tile, a = i * s, b = j * s + this.city.off; return Math.hypot(Math.max(a - x, 0, x - a - s), Math.max(b - z, 0, z - b - s)); }
+  #all(what) { return { near: (x, z, r, visit) => { for (const t of this.tiles.values()) if (x + r > t.x0 - 60 && x - r < t.x1 + 60 && z + r > t.z0 - 60 && z - r < t.z1 + 60) t[what].near(x, z, r, visit); this.cars[what].near(x, z, r, visit); this.trains[what].near(x, z, r, visit); if (what === 'walls') this.traffic?.walls.near(x, z, r, visit); } }; } // houses reach over the edge of their tile
+  squareOf(key) { return key.split('_').map((v) => Math.floor(v / this.city.square)).join('_'); }
+  #distance(key, x, z, n = 1) { const [i, j] = key.split('_').map(Number), s = this.city.tile * n, a = i * s, b = j * s + this.city.off; return Math.hypot(Math.max(a - x, 0, x - a - s), Math.max(b - z, 0, z - b - s)); }
   #wanted(x, z, reach) { return Object.keys(this.city.tiles).map((k) => [this.#distance(k, x, z), k]).filter(([d]) => d < reach).sort((a, b) => a[0] - b[0]).map(([, k]) => k); }
 
   // Call it with the player's place a few times a second: it fetches what is near and drops what is far.
   roam(x, z) {
-    this.#at = { x, z };
+    this.#at = { x, z }; this.#spread(x, z, this.FAR);
     for (const k of this.#wanted(x, z, this.REACH)) if (!this.tiles.has(k) && !this.#fetching.has(k) && this.#fetching.size < 4) this.#fetch(k);
     for (const [k, t] of this.tiles) if (this.#distance(k, x, z) > this.REACH + 150) { this.#drop(k, t); break; }
   }
+  // The squares: fetched within reach, the nearest first, and dropped again when they are 400 m further off than what is wanted at most.
+  #spread(x, z, reach, most = 3) {
+    const n = this.city.square; for (const [d, k] of [...this.squares.keys()].filter((k) => !this.squares.get(k).there && !this.#far.has(k)).map((k) => [this.#distance(k, x, z, n), k]).filter(([d]) => d < reach).sort((a, b) => a[0] - b[0])) { if (this.#far.size >= most) break; this.#gather(k); }
+    for (const [k, s] of this.squares) if (s.there && this.#distance(k, x, z, n) > this.FAR + 400) { s.there = false; for (const t of s.tiles) delete this.city.tiles[t].walks; this.backdrop.remove(k); this.trees.userData.remove(k); break; }
+  }
+  #gather(key) {
+    const s = this.squares.get(key), gone = () => this.#distance(key, this.#at.x, this.#at.z, this.city.square) > this.FAR + 400;
+    this.#far.set(key, load(`./data/far/${key}.json`, this.drawn ? undefined : this.#bytes).then(unpack).then(async (d) => {
+      const blob = new Blob([bytesOf(d.webp)]), image = await picture(blob, await half(blob)); this.failed = null; this.tries = 0;
+      this.#steps.push((function* () { if (gone()) { image.close(); return; } yield* this.backdrop.add(key, d.tiles, image); yield* this.trees.userData.add(key, d.tiles); for (const t of s.tiles) this.city.tiles[t].walks = d.tiles[t].walks; s.there = true; }).call(this));
+      this.#steps.at(-1).key = key;
+    }).catch((e) => this.#missed(this.#far, key, e)));
+  }
+  #missed(list, key, e) { list.delete(key); if ((this.tries = (this.tries ?? 0) + 1) > 6) this.failed = e; } // the next roam() tries again
   // Resolves when everything within reach is built. Without a drawing loop it does the building itself.
   async arrive(x, z, reach = 60) {
-    this.#at = { x, z }; const keys = this.#wanted(x, z, reach); for (const k of keys) if (!this.tiles.has(k) && !this.#fetching.has(k)) this.#fetch(k);
-    while (keys.some((k) => !this.tiles.has(k))) { if (this.failed) throw this.failed; if (!this.running) while (this.#work.length) this.build(1e3); await new Promise((r) => setTimeout(r, 4)); }
+    this.#at = { x, z }; const n = this.city.square, near = Math.max(700, reach), around = [...this.squares.keys()].filter((k) => this.#distance(k, x, z, n) < near), keys = this.#wanted(x, z, reach); this.#spread(x, z, near, 99); for (const k of keys) if (!this.tiles.has(k) && !this.#fetching.has(k)) this.#fetch(k);
+    while (keys.some((k) => !this.tiles.has(k)) || around.some((k) => !this.squares.get(k).there)) { if (this.failed) throw this.failed; if (!this.running) while (this.#work.length || this.#steps.length) this.build(1e3); await new Promise((r) => setTimeout(r, 4)); }
   }
   #fetch(key) {
     const job = load(`./data/tiles/${key}.json`, this.drawn ? undefined : this.#bytes).then(unpack).then(async (d) => {
       const { cover } = d.gardens, [ground, day, bits] = await Promise.all([picture(new Blob([bytesOf(d.ground.webp)])), picture(new Blob([bytesOf(d.light)])), unzip(cover.bits).arrayBuffer()]); cover.bits = new Uint8Array(bits); this.#work.push(new Tile(this, key, d, ground, day)); this.failed = null; this.tries = 0;
-    }).catch((e) => { this.#fetching.delete(key); if ((this.tries = (this.tries ?? 0) + 1) > 6) this.failed = e; }); // the next roam() tries again
+    }).catch((e) => this.#missed(this.#fetching, key, e));
     this.#fetching.set(key, job);
   }
   // Builds what has arrived, one step after the other, for about so many milliseconds.
   build(ms) {
     const end = performance.now() + ms;
+    while (this.#steps.length && performance.now() < end) { const s = this.#steps[0]; if (s.next().done) { this.#steps.shift(); this.#far.delete(s.key); } } // small steps, so they go first
     while (this.#work.length && performance.now() < end) {
-      const [d, t] = this.#work.map((t) => [this.#distance(t.key, this.#at.x, this.#at.z), t]).reduce((a, b) => (b[0] < a[0] ? b : a)); // the nearest first
+      const [d, t] = this.#work.map((t) => [this.#distance(t.key, this.#at.x, this.#at.z), t]).reduce((a, b) => (!a[1].busy && (b[1].busy || b[0] < a[0]) ? b : a)); // the nearest first, but no step is left half done
       if (d > this.REACH + 150) { this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); t.dispose(); continue; } // you have moved on
       if (!t.step()) continue;
-      this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); this.tiles.set(t.key, t); this.group.add(t.group);
+      this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); this.tiles.set(t.key, t); this.group.add(t.group); release(t.group);
       daylight(t.day, [t.x0, t.z0, t.x1, t.z1], (x, z) => t.lie(x, z), this.drawn ? this.renderer : null);
       this.backdrop.show(t.key, false); this.trees.userData.settle(t.key); this.#changed();
     }
@@ -90,7 +111,7 @@ export class World {
   #changed() { this.version = (this.version ?? 0) + 1; this.fading = [...this.tiles.values()].flatMap((t) => t.fading); this.thinAt = null; }
 
   // Small things far away are not drawn. A group with userData.look(p), or a tile with look(p), picks for itself what to draw from here.
-  thin(p) { for (const o of this.group.children) o.userData.look?.(p); for (const t of this.tiles.values()) t.look?.(p); for (const o of this.fading ?? []) o.visible = o.boundingSphere.center.distanceTo(p) - o.boundingSphere.radius < o.userData.far; }
+  thin(p) { const now = Date.now() / 1000; for (const o of this.group.children) o.userData.look?.(p); for (const t of this.tiles.values()) { t.look?.(p); t.signals?.step(now); } for (const o of this.fading ?? []) o.visible = o.boundingSphere.center.distanceTo(p) - o.boundingSphere.radius < o.userData.far; }
 
   // Where things stand: the ground, or the carriageway, which lies lower (streets.js sets dip). Without its tile, a place only has a rough height.
   // y: how high up something is, to tell whether it is on a bridge or below it; Infinity for the topmost. Without y it is the ground, or the platform of a station.
@@ -142,7 +163,7 @@ export class World {
       if (d < r && d > 1e-6) out(ox / d, oz / d, r - d);
     });
     const round = (t) => { const ox = p.x - t.x, oz = p.z - t.z, d = Math.hypot(ox, oz); if (d < r + t.r && d > 1e-6) out(ox / d, oz / d, r + t.r - d); };
-    if (!deep) { this.trunks.near(p.x, p.z, r + 1, round); this.tileAt(p.x, p.z)?.trunks.near(p.x, p.z, r + 1, round); }
+    if (!deep) { this.trunks.near(p.x, p.z, r + 1, round); this.trees.userData.near(p.x, p.z, r + 1, round); this.tileAt(p.x, p.z)?.trunks.near(p.x, p.z, r + 1, round); }
     if (hit) { const l = Math.hypot(hit.nx, hit.nz) || 1; hit.nx /= l; hit.nz /= l; }
     return hit;
   }
@@ -162,7 +183,7 @@ export class World {
   clear(a, b) {
     let best = 1; const deep = this.levels.under(a), mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, dx = b.x - a.x, dz = b.z - a.z;
     this.walls.near(mx, mz, Math.hypot(dx, dz) / 2 + 1, (w) => {
-      if (deep && w.foot === undefined) return; const ex = w.bx - w.ax, ez = w.bz - w.az, den = dx * ez - dz * ex; if (Math.abs(den) < 1e-9) return;
+      if (w.moving || deep && w.foot === undefined) return; const ex = w.bx - w.ax, ez = w.bz - w.az, den = dx * ez - dz * ex; if (Math.abs(den) < 1e-9) return;
       const t = ((w.ax - a.x) * ez - (w.az - a.z) * ex) / den, u = ((w.ax - a.x) * dz - (w.az - a.z) * dx) / den;
       if (t > 0 && t < best && u >= 0 && u <= 1 && a.y + (b.y - a.y) * t < w.top && !(a.y + (b.y - a.y) * t < w.foot)) best = t;
     });

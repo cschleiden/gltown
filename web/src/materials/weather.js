@@ -19,9 +19,23 @@ const noise = (() => { // three layers of soft noise, the same on both sides of 
 })();
 
 THREE.ShaderLib.physical.uniforms.wearNoise = { value: noise };
+// Houses say how weathered they are and how far below the eaves a point lies (bins in houses.js); vOld is 0 on everything else.
+THREE.ShaderChunk.color_pars_vertex += '\n#ifdef AGES\nattribute vec2 old; varying vec2 vOld;\n#endif';
+THREE.ShaderChunk.color_vertex += '\n#ifdef AGES\nvOld = old * vec2(.001, .01); // packed in gather.js\n#endif';
 THREE.ShaderChunk.lights_physical_pars_fragment += `
   #ifdef USE_FOG
   uniform sampler2D wearNoise;
+  #endif
+  #ifdef AGES
+  varying vec2 vOld; float drips = 0.; // drips: where water runs down from a sill (buildings.js)
+  float aged(float other) { return vOld.x > .5 ? vOld.x - 1. : other; }
+  vec3 rained(vec3 c, vec2 q, float old) { // dark streaks under the eaves and sills
+    if (vOld.x < .5) return c;
+    float run = texture2D(wearNoise, vec2(q.x / 5.2, q.y / 40.)).b * .6 + texture2D(wearNoise, vec2(q.x / 1.9, q.y / 30.) + .6).b * .4, below = max(vOld.y, 0.);
+    c *= 1. - .3 * exp(-below * 2.2);
+    c = mix(c, c * vec3(.42, .41, .37), min(1., old * 1.2) * clamp(exp(-below * mix(2.6, .5, smoothstep(.4, .75, run))) * (.25 + .9 * run), 0., 1.));
+    return mix(c, c * vec3(.40, .39, .35), min(1., old * 1.4) * drips * smoothstep(.25, .75, run) * .9);
+  }
   #endif
   #if defined(WEAR) && defined(USE_FOG)
   vec3 worn(vec3 c, vec3 p, vec3 n) {
@@ -29,23 +43,27 @@ THREE.ShaderChunk.lights_physical_pars_fragment += `
       vec2 q = vec2(dot(p, normalize(vec3(n.z, 0., -n.x) + 1e-5)), p.y); float h = p.y - texture2D(dayLie, (p.xz / 5. + .5) / 640.).r;
       vec3 a = texture2D(wearNoise, q / 23.).rgb, b = texture2D(wearNoise, vec2(q.x / 9., q.y / 90.) + .37).rgb, f = texture2D(wearNoise, q / 4.).rgb;
       c *= .93 + .14 * a.r;
-      c = mix(c, c * vec3(.70, .68, .64), smoothstep(.55, .85, b.b) * smoothstep(.35, .7, a.g) * .75);
-      c = mix(c, c * vec3(.58, .57, .50), (1. - smoothstep(0., .35 + 1.3 * f.g, h)) * .8);
-      c = mix(c, c * vec3(.80, .86, .74), smoothstep(.3, 1., -n.z) * smoothstep(.45, .8, f.r) * .6);
+      float old = aged(.7);
+      c = mix(c, c * vec3(.70, .68, .64), smoothstep(.55, .85, b.b) * smoothstep(.35, .7, a.g) * (.15 + .85 * old));
+      c = mix(c, c * vec3(.58, .57, .50), (1. - smoothstep(0., .35 + 1.3 * f.g, h)) * (.35 + .6 * old));
+      c = rained(mix(c, c * vec3(.80, .86, .74), smoothstep(.3, 1., -n.z) * smoothstep(.45, .8, f.r) * (.15 + .65 * old)), q, old * .8);
     #elif WEAR == 6
       vec2 q = vec2(dot(p, normalize(vec3(n.z, 0., -n.x) + 1e-5)), p.y); float h = p.y - texture2D(dayLie, (p.xz / 5. + .5) / 640.).r;
       vec3 a = texture2D(wearNoise, q / 37.).rgb, b = texture2D(wearNoise, vec2(q.x / 9., q.y / 90.) + .37).rgb, f = texture2D(wearNoise, q / 4.).rgb;
-      c *= .975 + .05 * a.r; c *= 1. - .10 * smoothstep(.72, .95, b.b) * smoothstep(.45, .8, a.g);
-      c = mix(c, c * vec3(.72, .70, .64), (1. - smoothstep(0., .25 + .7 * f.g, h)) * .6);
+      vec3 g = texture2D(wearNoise, q / 1.7 + .13).rgb; c *= .90 + .15 * mix(a.r, f.r, .45) + .05 * (g.g - .5); c *= 1. - .10 * smoothstep(.72, .95, b.b) * smoothstep(.45, .8, a.g);
+      float old = aged(.1); c *= 1. - vec3(.30, .31, .36) * min(1., old * 1.3) * smoothstep(.40, .72, a.g * .6 + f.g * .4);
+      c = rained(mix(c, c * mix(vec3(.50, .47, .40), vec3(.42, .45, .34), old * smoothstep(-.2, .8, -n.z)), (1. - smoothstep(0., .3 + (.9 + 1.4 * old) * f.g, h)) * (.55 + .35 * old) * (.6 + .5 * g.r)), q, old);
     #elif WEAR == 2
       vec3 a = texture2D(wearNoise, p.xz / 19.).rgb, f = texture2D(wearNoise, p.xz / 3.1).rgb;
       c *= .90 + .34 * mix(a.r, f.b, .45);
-      float moss = smoothstep(.52, .78, mix(a.g, f.r, .5)) * (.25 + .75 * smoothstep(-.1, .5, -n.z)); c = mix(c, vec3(.085, .10, .045), moss * .32);
+      float moss = smoothstep(.52, .78, mix(a.g, f.r, .5)) * (.25 + .75 * smoothstep(-.1, .5, -n.z)); float old = aged(.5); c = mix(c, vec3(.085, .10, .045), moss * (.06 + .5 * old));
+      #ifdef TILED
+      vec2 t = vMapUv * vec2(12., 8.) + vec2(0., .04); t.y = floor(t.y); t.x = floor(t.x - .5 * mod(t.y, 2.)); float luck = fract(sin(dot(t, vec2(12.99, 78.23))) * 43758.55), near = 1. - smoothstep(35., 80., length(vFar));
+      c *= 1. + near * (.22 * fract(luck * 57.3) - .11); if (luck < .035 * old) c = mix(c, c * vec3(1.5, 1.28, 1.15) + .015, near); // no two tiles are alike, and here and there one was replaced
+      #endif
     #elif WEAR == 3
       vec3 a = texture2D(wearNoise, p.xz / 47.).rgb, f = texture2D(wearNoise, p.xz / 7.3 + .21).rgb;
-      c *= .82 + .36 * a.r; c *= 1. - .22 * smoothstep(.60, .63, mix(a.g, f.r, .12)); // mended
-      float line = abs(texture2D(wearNoise, p.xz / 29. + (f.rg - .5) * .02).g - .5), w = fwidth(line) + .0022; c *= 1. - .5 * (1. - smoothstep(w * .4, w, line)) * smoothstep(.45, .6, a.b) * clamp(.004 / w, 0., 1.);
-      c *= 1. - .35 * smoothstep(.74, .9, f.g);
+      c *= .86 + .28 * a.r; c *= 1. - .3 * smoothstep(.74, .9, f.g); // patches and cracks have edges of their own (tools/world/repairs.py), here only what is spilt and worn
     #elif WEAR == 4
       vec3 a = texture2D(wearNoise, p.xz / 31.).rgb, f = texture2D(wearNoise, p.xz / 5.3 + .4).rgb;
       c *= .86 + .28 * mix(a.r, f.r, .35); c = mix(c, c * vec3(.66, .64, .58), smoothstep(.62, .85, f.g) * .55);
@@ -67,4 +85,26 @@ THREE.ShaderChunk.alphahash_fragment += `
   }
   #endif`;
 
-export const weathered = (material, kind) => { material.defines = { ...material.defines, WEAR: KINDS[kind] }; return material; };
+// Light on a wall that is not quite even, and on surfaces that are not equally matt everywhere. After the pictures of the material had their say.
+THREE.ShaderChunk.emissivemap_fragment += `
+  #if defined(AGES) && defined(USE_FOG) && defined(STANDARD)
+  #ifdef PANES
+  if (pane < .5)
+  #endif
+  if (dot(vNormal, vNormal) > .25) { vec3 p = cameraPosition + vFar, n = inverseTransformDirection(normalize(vNormal), viewMatrix); float far = length(vFar);
+    #if WEAR == 2
+    roughnessFactor *= .84 + .3 * texture2D(wearNoise, p.xz / 5.3).g;
+    #else
+    vec3 T = normalize(vec3(n.z, 0., -n.x) + 1e-5); vec2 q = vec2(dot(p, T), p.y); float here = texture2D(wearNoise, q / 6.).g;
+    roughnessFactor *= .86 + .22 * here;
+    #if WEAR == 6
+    if (far < 70. && abs(n.y) < .3) { // a plasterer's hand: a few millimetres in and out over a metre
+      float low = texture2D(wearNoise, q / 2.6).g; vec2 slope = vec2(texture2D(wearNoise, (q + vec2(.05, 0.)) / 2.6).g, texture2D(wearNoise, (q + vec2(0., .05)) / 2.6).g) - low;
+      normal = normalize(normal - (viewMatrix * vec4(T * slope.x + vec3(0., slope.y, 0.), 0.)).xyz * (.16 + .2 * aged(.1)) * smoothstep(70., 30., far));
+    }
+    #endif
+    #endif
+  }
+  #endif`;
+
+export const weathered = (material, kind) => { material.defines = { ...material.defines, WEAR: KINDS[kind], ...(['wall', 'roof', 'plaster'].includes(kind) && { AGES: '' }) }; return material; };
