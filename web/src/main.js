@@ -78,6 +78,7 @@ async function start() {
   function tick(dt, i) {
     if (i.map) show(!open); if (i.close && open) show(false); if (i.swap && !open) { own = !own; tilt = own ? 0 : .16; if (trips.on && !own) yaw += 1.2; jumpCamera = true; }
     if (open) i = { ...i, enter: false, call: false, gas: 0, brake: 0, hand: !!ride.car, right: 0, up: 0, reset: false, jump: false, lookX: 0, lookY: 0, zoom: 0 }; if (i.reset) go(me.x, me.z);
+    if (i.pick >= 0 && !ride.car && !open) bus.pick(i.pick); if (i.close) bus.close();
     if (i.call && !ride.car) { trips.call(); if (bus.faced) { bus.faced = false; yaw = me.heading; tilt = .05; } }
     if (i.enter && trips.on) { if (trips.leave()) { own = walked; yaw = me.heading; tilt = own ? 0 : .16; jumpCamera = true; } } else if (i.enter && !ride.car && trips.enter()) { walked = own; own = true; yaw = me.heading; tilt = 0; zoom = 1; jumpCamera = true; }
     else if (i.enter) { if (ride.car ? ride.leave() : ride.enter()) { tilt = own && ride.car ? 0 : .16; if (!ride.car) yaw = me.heading; jumpCamera = own || !ride.car; zoom = 1; } else if (ride.car?.speed > 1.5) ride.say('Stop first to get out'); }
