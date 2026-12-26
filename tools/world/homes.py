@@ -8,6 +8,7 @@ from .base import E0, N0, dump, inside, wide
 from .buildings import houses, parts_of_houses, solids
 from .garages import drives
 from . import plots, sites
+from .outline import road, walk
 from .roads import ways
 from .surfaces import SIDEWALK
 
@@ -30,7 +31,7 @@ class Land:
     def near(self, g, reach=0.): return len(self.tree.query(g, predicate="dwithin", distance=reach + 1e-6)) > 0
 
 # What belongs to everybody
-STREET = shapely.union_all([l.buffer(w / 2 + SIDEWALK) for l, w, kind, side in ways if side])
+STREET = shapely.union_all([road.buffer(SIDEWALK, quad_segs=3), walk])
 LANE = shapely.union_all([l.buffer(w / 2 + .35) for l, w, kind, side in ways if not side])
 street, lane, built, drive = map(Land, (STREET, LANE, shapely.union_all(solids), drives))
 
@@ -39,7 +40,7 @@ feet = parts_of_houses; tree = shapely.STRtree([f[0] for f in feet]); root = lis
 def first(i):
     while root[i] != i: i = root[i]
     return i
-a, b = tree.query([f[0] for f in feet], predicate="dwithin", distance=.3)
+a, b = tree.query(np.array([f[0] for f in feet], dtype=object), predicate="dwithin", distance=.3)
 for i, j in zip(a, b):
     if i < j and feet[i][1] == feet[j][1]: root[max(first(i), first(j))] = min(first(i), first(j))
 groups = {}

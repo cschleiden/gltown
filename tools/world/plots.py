@@ -1,7 +1,7 @@
 """Where one plot ends and the next begins, what the surveyors have drawn on the ground, and how high things stand there.
 
 Plots, land use, walls, fences and hedges come from the property cadastre (Geobasis NRW, tools/fetch_cadastre.js and pack_cadastre.py), hedges and fences that it
-lacks from the map, heights from the state's height map of 2025 (tools/fetch_heights.js): 50 cm, made from aerial photos, so a hedge shows and a wire fence does not."""
+lacks from the map, heights from the state's height map of 2025 (tools/fetch_state.js): 50 cm, made from aerial photos, so a hedge shows and a wire fence does not."""
 import gzip
 import json
 import numpy as np
@@ -10,12 +10,11 @@ from . import base
 from .base import E0, N0, SRC
 
 PLOTS, GROUND, LINES, HIGH = [], [], [], None  # (use, address, shape); (use, shape); (what, line, source, tags)
-TREES, HIGH_AT = None, (365000 - E0, N0 - 5653000)  # the north-west corner of the height map
-SQUARES = 6, 4  # square kilometres west to east and south to north, as in fetch_heights.js
+TREES, HIGH_AT = None, (0, 0)  # the north-west corner of the height map
 MAPPED = dict(fence="fence", hedge="hedge", wall="wall", retaining_wall="retaining", guard_rail="rail")
 
 def prepare():
-    global HIGH, TREES
+    global HIGH, HIGH_AT, TREES
     points = lambda d: np.cumsum(np.array(d, float).reshape(-1, 2), 0) / 100
     d = json.load(gzip.open(SRC / "cadastre.json.gz")); shape = lambda r: shapely.make_valid(shapely.Polygon(points(r[0]), [points(q) for q in r[1:] if len(q) > 7])); near = shapely.box(*city().buffer(400).bounds)
     close = lambda r: near.contains(shapely.Point(*np.array(r[0][:2]) / 100))
@@ -28,7 +27,9 @@ def prepare():
                 if l.geom_type != "LineString" or l.length < 1: continue
                 for q in shapely.get_parts(l.difference(shapely.union_all([LINES[i][1].buffer(1.5) for i in drawn.query(l, predicate="dwithin", distance=1.5)]))):  # the cadastre has it already
                     if q.geom_type == "LineString" and q.length > 1: LINES.append((w, q, "map", dict(r["source_tags"] or [])))
-    a = np.frombuffer(gzip.decompress((SRC / "cadastre" / "heights.bin.gz").read_bytes()), np.uint8).reshape(*SQUARES, 2000, 2000); HIGH = np.concatenate([np.concatenate(list(col[::-1]), 0) for col in a], 1)
+    squares = {tuple(map(int, p.name.split(".")[0].split("_"))): p for p in (SRC / "cadastre/heights").glob("*.bin.gz")}; west, north = min(e for e, _ in squares), max(n for _, n in squares) + 1  # a file for each square kilometre, named after its south-west corner
+    HIGH_AT = west * 1000 - E0, N0 - north * 1000; HIGH = np.zeros((2000 * (north - min(n for _, n in squares)), 2000 * (max(e for e, _ in squares) + 1 - west)), np.uint8)
+    for (e, n), p in squares.items(): r, c = (north - 1 - n) * 2000, (e - west) * 2000; HIGH[r:r + 2000, c:c + 2000] = np.frombuffer(gzip.decompress(p.read_bytes()), np.uint8).reshape(2000, 2000)
     TREES = [shapely.STRtree([p[-1] for p in PLOTS]), shapely.STRtree([g[-1] for g in GROUND]), shapely.STRtree([l[1] for l in LINES])]
     print("cadastre:", len(PLOTS), "plots, recorded metres", {(w, s): round(sum(l[1].length for l in LINES if l[0] == w and l[2] == s)) for w, s in sorted({(l[0], l[2]) for l in LINES})})
 

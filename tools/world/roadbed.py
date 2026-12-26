@@ -64,6 +64,7 @@ def banks(shape):
 
 def lay():
     from .levels import EDITS, GROUND, LEVELS, along
+    from .plots import ground as used
     from .relief import heights
     roads = [w for w in GROUND if w.kind in (0, 2) and w.w >= 2.5 and w.line.length > 1]; tree = shapely.STRtree([w.line for w in roads]); rails = [w.line for w in GROUND if w.kind == "rail"]; tracks = shapely.STRtree(rails)
     ramps = [l for v in LEVELS if v.sort == "tunnel" for l in v.lines if l.role == "ramp"]
@@ -86,7 +87,9 @@ def lay():
         for j, i in zip(*np.nonzero(still)): hold[j * N:j * N + N + 1, i * N:i * N + N + 1] = True
         on, side = np.zeros(gx.shape, bool), np.zeros(gx.shape)
         for walk in (0, 1):  # with sidewalks: 2 m and a little for the triangle at its edge
-            k = shapely.contains_xy(shapely.union_all([w.line.buffer(w.w / 2 + .5) for w in near if bool(w.side) == bool(walk)]), gx, gz); on |= k; side[k] = 2.4 if walk else .6
+            own = [w for w in near if bool(w.side) == bool(walk)]; shape = shapely.union_all([w.line.buffer(w.w / 2 + .5) for w in own])
+            if walk: shape = shape.union(shapely.union_all([g for u, g in used(around) if u == "Straßenverkehr"]).buffer(.5).intersection(shapely.union_all([w.line.buffer(w.w / 2 + 7) for w in own])))  # with pockets and corners as in outline.py
+            k = shapely.contains_xy(shape, gx, gz); on |= k; side[k] = 2.4 if walk else .6
         if not on.any(): continue
         source = np.where(hold, plain, heights(16, "terrain-nrw", xs, zs, 1)); firm = hold.copy()
         for l, shape in ends:  # where a street leaves the ground for a bridge it is as high as the bridge starts, and lower under it

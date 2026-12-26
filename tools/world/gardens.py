@@ -23,6 +23,7 @@ from .ground import GREEN, houses, lots, squares, town, use, wet
 from .homes import FAR, LANE, STREET, Land, cell, built, has, homes, lands, lane, lines, paths, pick, polys, rest_of, street, trodden, walked, yards
 from . import plots, sites, yards as front_yards
 from .relief import near as survey
+from .outline import road
 from .roads import clear_of, tracks, ways
 
 HEDGE, BARS, LATTICE, PICKETS, SCREEN, WALL = range(6)  # what stands on the line, as in web/src/gardens.js
@@ -44,7 +45,7 @@ rail = shapely.union_all([l.buffer(2.6) for l in tracks]); used = plots.ground(w
 common = shapely.union_all([g for u, g in used if u.startswith(("Straßenverkehr", "Weg", "Platz"))])  # streets, paths and squares as they are cut in the cadastre
 public = shapely.union_all([clear_of, STREET, LANE, town, *wet, rail])
 brooks = [r["g"].buffer(.8) for r in layer("water") if r["class"] == "stream" and not r["is_intermittent"] and (r.get("level") or 0) >= 0]  # also those too short to be drawn
-kept_free = shapely.union_all([clear_of, sites.own, *wet, *brooks, rail, drives.buffer(.35), shapely.union_all([l.buffer(w / 2 + .35) for l, w, *_ in ways])])
+kept_free = shapely.union_all([clear_of, sites.own, *wet, *brooks, rail, drives.buffer(.35), road.buffer(.35), shapely.union_all([l.buffer(w / 2 + .35) for l, w, _, side in ways if not side])])
 open_ground = shapely.union_all([STREET.buffer(.9), common.buffer(.9)])  # a line next to this faces the public
 public, kept_free, open_ground = map(Land, (public, kept_free, open_ground))
 
@@ -192,7 +193,7 @@ for i, h in enumerate(homes):
             c = q.exterior.coords; flowers += [(shapely.LineString(e), r.randrange(6)) for e in zip(c, c[1:]) if math.dist(*e) > 2 and r.random() < .3]
 for kind, g in front_yards.parts:  # in gravel stand a few single plants, in a bed of bark many
     r = random.Random(zlib.crc32(f"{g.centroid.x + E0:.0f} {N0 - g.centroid.y:.0f}".encode())); inner = g.buffer(-.3); shapely.prepare(inner); x0, z0, x1, z1 = g.bounds
-    for _ in range(round(g.area * (2.2 if kind == "mulch" else .35)) + 1):
+    for _ in range(round(g.area * (1.7 if kind == "mulch" else .35)) + 1):
         x, z, size = r.uniform(x0, x1), r.uniform(z0, z1), r.uniform(.4, .95) if kind == "mulch" else r.uniform(.45, 1.15); p = shapely.Point(x, z)
         if inner.contains(p) and not trodden.near(p, size * .5) and not built.near(p, size * .5) and all(math.dist((x, z), q[:2]) > (.62 if kind == "mulch" else 1.1) * (size + q[2]) / 2 for q in shrubs[-60:]): shrubs.append((x, z, size, r.choices(range(8), (12, 14, 14, 8, 16, 16, 10, 10) if kind == "mulch" else (14, 4, 26, 34, 2, 4, 16, 0))[0], r.randrange(100)))
 for k in sorted(set(rest_of) | {k for k, l in has.items() if not any(homes[i].lives for i in l)}):  # plots where nobody lives, such as schools, works and allotments: only what is seen
@@ -213,7 +214,7 @@ def raster(shapes, touched=False):
 gz, gx = np.mgrid[0:size[0], 0:size[1]]; lush = cell_green(X0 + (gx + .5) / FINE, Z0 + (gz + .5) / FINE) >= 128
 cover = np.where(lush, 1, 0).astype(np.uint8); cover[raster([r["g"] for r in use if r["class"] in GREEN - {"garden", "pitch"}])] = 1; cover[raster([r["g"] for r in use if r["class"] in ("meadow", "orchard")])] = 2; cover[raster([woods])] = 3
 cover[raster([front_yards.lawn])] = 1; cover[raster([front_yards.paved, front_yards.beds])] = 0
-hard = raster([*street.parts, *lane.parts, town, drives, walked, *squares, *lots, sites.slabs, sites.asphalt, sites.sand, sites.beds, sites.basins.buffer(.3), *[g.buffer(.1) for g in wet], *[l.buffer(.45, cap_style="flat") for l, _ in beds], houses.buffer(.15)], True); cover[hard] = 0
+hard = raster([*street.parts, *lane.parts, town, drives, walked, *squares, *lots, sites.slabs, sites.asphalt, sites.sand, sites.setts, sites.beds, sites.basins.buffer(.3), *[g.buffer(.1) for g in wet], *[l.buffer(.45, cap_style="flat") for l, _ in beds], houses.buffer(.15)], True); cover[hard] = 0
 cover[ndimage.distance_transform_edt(~raster(street.parts)) + ndimage.distance_transform_edt(~raster([houses])) < PAVED * FINE] = 0  # the paved strip between sidewalk and house
 cover = np.where(hard, 0, ndimage.median_filter(cover, 3))  # no single specks
 packed = np.zeros((size[0], -(-size[1] // 4)), np.uint8)
