@@ -1,4 +1,5 @@
 // The surveyed buildings: every wall and roof stands as NRW measured it. Windows, doors and colours are ours.
+import { gone } from './station.js';
 import * as THREE from 'three';
 import { signboard } from './photographed.js';
 import { extras, balconies } from './extras.js';
@@ -83,6 +84,7 @@ export function houses(world, list, mats, looks, seen = {}, from = 0, to = Infin
   if (world.city?.small) NEAR.value = 18; // phones
   const bin = bins(), fine = bins(200), stones = bins(100), glass = collector(), A = new THREE.Color(), B = new THREE.Color(), C = new THREE.Color(), white = new THREE.Color('#fff');
   list.slice(from, to).forEach(([use, ox, oz, oy, spots, walls, roofs, floors, toned, mark, open, row, blocked], n) => {
+    if (gone(ox / 10, oz / 10)) return;
     const id = from + n;
     const tone = toned % 1000, age = AGES[Math.floor(toned / 1000)] ?? AGES[3];
     const rnd = (k) => { const s = Math.sin(tone * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); }, pick = (l, k) => l[Math.floor(rnd(k) * l.length)];
