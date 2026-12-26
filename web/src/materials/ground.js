@@ -18,6 +18,8 @@ export function ground(anisotropy, scans) {
     walk: std(scan('slabs', 1.78), flat(5)),
     path: overgrown(std(scan('trail', 2.8), { color: '#bdbab4', ...flat(6) }), .6),
     zone: std(scan('pavers', 1), { color: '#b9bab8', ...flat(7) }),
+    darkpaving: std(scan('pavers', 1.3), { color: '#5c6474', ...flat(9) }), // the drive of a house modelled by hand
+    bedding: std(scan('gravel', 1.6), { color: '#54402d', ...flat(9) }), // the soil of its flower bed, where the city has a sidewalk
     town: overgrown(std(scan('pavers', 1), { color: '#b9bab8', ...flat(2) }), .6),
     band_: std(scan('pavers', 1), { color: '#a9897f', ...flat(7) }),
     street: std(scan('asphalt', 2), { color: '#a3a3a4', ...flat(8) }),
