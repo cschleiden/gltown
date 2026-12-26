@@ -58,8 +58,8 @@ function bush({ square, bloom }, n) { // a shrub, one metre across and one high
   return [cards(leaves, square, 4, 3), flowers.length ? cards(flowers, bloom, 4, 2) : null];
 }
 
-function lump() { // the dark body inside a shrub
-  const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position, c = [], u = [], o = new THREE.Vector3(), to = new THREE.Vector3(), n = g.attributes.normal;
+function lump(fine) { // the dark body inside a shrub
+  const g = new THREE.IcosahedronGeometry(1, fine), p = g.attributes.position, c = [], u = [], o = new THREE.Vector3(), to = new THREE.Vector3(), n = g.attributes.normal;
   for (let i = 0; i < p.count; i++) { // from the middle out to the skin of the clumps
     o.fromBufferAttribute(p, i).normalize(); let far = .1; for (const [x, y, z, r] of LOBES) { to.set(x, y - .4, z); const b = to.dot(o), d = b * b - to.lengthSq() + r * r * .55; if (d > 0) far = Math.max(far, b + Math.sqrt(d)); }
     n.setXYZ(i, o.x, o.y, o.z); p.setXYZ(i, o.x * far, Math.max(-.1, o.y * far + .4), o.z * far); const v = .35 + .6 * clamp(p.getY(i) / .9, 0, 1) * clamp(far / .42, .5, 1); c.push(v, v, v); u.push((Math.atan2(o.z, o.x) / TAU) * 3, p.getY(i) * 1.4);
@@ -175,7 +175,7 @@ export function greenery(mats, small) {
   const copies = (geo, mat, most, { shadow = false, tinted = true } = {}) => { const o = new THREE.InstancedMesh(geo, mat, most); o.count = 0; o.visible = false; o.frustumCulled = false; o.castShadow = shadow; o.receiveShadow = true; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (tinted) o.setColorAt(0, new THREE.Color('#fff')); group.add(o); return o; };
   const full = GREENS.map((g, k) => copies(metre(g, (small ? 60 : 110) * (g.conifer ? 1.45 : 1), 1.08, 11 + k), mats.leaves, 480)), less = GREENS.map((g, k) => copies(metre(g, 24, 2, 31 + k), mats.leaves, 1300));
   const panels = Object.fromEntries(Object.entries(PANELS).map(([k, f]) => [k, copies(mergeGeometries(f().map((g) => (g.index ? g.toNonIndexed() : g))), mats.laths, 260)]));
-  const bushes = SHRUBS.map((s) => bush(s, small ? 60 : 150)), leafy = bushes.map(([g]) => copies(g, mats.leaves, 160)), blooms = bushes.map(([, g]) => g && copies(g, mats.flora, 160)), body = lump(), lumps = [false, true].map((c) => copies(body, mats[c ? 'conifer' : 'hedge'], 2600, { shadow: true }));
+  const bushes = SHRUBS.map((s) => bush(s, small ? 60 : 150)), leafy = bushes.map(([g]) => copies(g, mats.leaves, 160)), blooms = bushes.map(([, g]) => g && copies(g, mats.flora, 160)), body = [lump(2), lump(1)], lumps = [0, 1, 2, 3].map((k) => copies(body[k >> 1], mats[k & 1 ? 'conifer' : 'hedge'], k > 1 ? 2600 : 400, { shadow: true })) /* near ones, and with fewer corners those further off: there are hundreds */;
   const quad = (square, n, wide, lift = 0) => cards(Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI; return [new THREE.Vector3(0, .5 + lift, 0), UP, new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), 1, 1, new THREE.Vector3(Math.sin(a) * .3, 1, Math.cos(a) * .3).normalize()]; }), square, 4, 2);
   const plants = [4, 5, 6, 7].map((q) => copies(mergeGeometries([quad(3, 2), quad(q, 2, 1, .06)]), mats.flora, 420)), wild = [1, 2].map((q) => copies(quad(q, 2), mats.flora, 900));
 
@@ -197,7 +197,7 @@ export function greenery(mats, small) {
       }
       if (reach < REACH.lump) for (const i of shrubs) {
         const x = q[i] / 10, z = q[i + 1] / 10, size = q[i + 2] / 10, k = SHRUBS[q[i + 3]], tone = q[i + 4], d = Math.hypot(x - p.x, z - p.z), v = .85 + tone / 100 * .25; if (d > REACH.lump) continue;
-        spin(x, y(x, z) - .04, z, tone, size, size * k.tall); c.setRGB(v * .74, v * .86, v); const bare = d > REACH.shrub ? 1 : lerp(.55, 1, clamp(d / REACH.shrub * 2 - 1, 0, 1)); put(lumps[k.conifer ? 1 : 0], dim.copy(c).multiplyScalar(bare * (k.conifer ? 2 : 1))); if (d < REACH.shrub) { put(leafy[q[i + 3]], c); if (k.bloom) put(blooms[q[i + 3]], toneOf(k.colours[tone % k.colours.length])); }
+        spin(x, y(x, z) - .04, z, tone, size, size * k.tall); c.setRGB(v * .74, v * .86, v); const bare = d > REACH.shrub ? 1 : lerp(.55, 1, clamp(d / REACH.shrub * 2 - 1, 0, 1)); put(lumps[(d > REACH.shrub ? 2 : 0) + (k.conifer ? 1 : 0)], dim.copy(c).multiplyScalar(bare * (k.conifer ? 2 : 1))); if (d < REACH.shrub) { put(leafy[q[i + 3]], c); if (k.bloom) put(blooms[q[i + 3]], toneOf(k.colours[tone % k.colours.length])); }
       }
       if (reach < REACH.plant) for (const f of grown) { if (Math.hypot(f.x - p.x, f.z - p.z) > REACH.plant) continue; f.y ??= y(f.x, f.z); spin(f.x, f.y + .04, f.z, f.turn, f.size * .8, f.size); put(plants[BEDS[f.kind][0] - 4], f.tone); }
     }
