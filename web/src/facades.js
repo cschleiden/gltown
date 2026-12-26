@@ -21,7 +21,7 @@ export function character({ period, alike, storeys, kind, wall, pitched }) {
 export function trimmings({ put, look, at, n, half, high, gap }) {
   const flat = (s0, s1, y0, y1, out, c) => put([[s0, y0], [s1, y0], [s1, y1], [s0, y1]].map(([s, y]) => [at[0] + n[2] * s + n[0] * out, at[1] + y, at[2] - n[0] * s + n[2] * out]), n, c), T = .13;
   if (look.border) { flat(-half - T, -half, -.02, high + T, .012, look.border); flat(half, half + T, -.02, high + T, .012, look.border); flat(-half, half, high, high + T, .012, look.border); }
-  if (look.shutters) { const w = Math.min(half, .62); for (const s of [-1, 1]) { const a = s < 0 ? -half - .05 - w : half + .05, b = a + w; flat(a, b, 0, high, .045, look.shutters); const dark = look.shutters.clone().multiplyScalar(.62); for (let i = 0, m = 9; i < m; i++) { const y = .1 + (high - .2) * i / m; flat(a + .07, b - .07, y, y + .035, .05, dark); } } }
+  if (look.shutters) { const w = Math.min(half, .62); for (const s of [-1, 1]) { const a = s < 0 ? -half - .05 - w : half + .05, b = a + w; flat(a, b, 0, high, .045, look.shutters); const dark = look.shutters.clone().multiplyScalar(.72); for (const [l, h] of [[.08, .46], [.54, .92]]) flat(a + .08, b - .08, high * l, high * h, .05, dark); } }
   if (look.panels && gap > .5) flat(-half, half, -gap + .02, -.06, .02, look.panels);
 }
 
