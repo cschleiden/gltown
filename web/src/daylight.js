@@ -42,7 +42,7 @@ THREE.ShaderChunk.lights_physical_pars_fragment += `
     shine *= mix(.3, 1., open);
   }
   #endif`;
-THREE.ShaderChunk.lights_physical_fragment += '\n#ifdef LEAFY\n material.specularColor *= .6; material.specularColorBlended = material.specularColor; material.specularF90 = .15;\n#endif'; // leaves shade each other, so a crown or hedge never shines white against the sun
+THREE.ShaderChunk.lights_physical_fragment += '\n#ifdef LEAFY\n material.specularColor *= .6; material.specularColorBlended = material.specularColor; material.specularF90 = .15; material.diffuseColor = mix(vec3(dot(material.diffuseColor, vec3(.3, .6, .1))), material.diffuseColor, .82) * vec3(.70, .84, 1.05);\n#endif'; // leaves shade each other, so a crown or hedge never shines white against the sun
 THREE.ShaderChunk.lights_fragment_maps += `
   #if defined(USE_FOG) && defined(USE_ENVMAP) && defined(STANDARD) && defined(RE_IndirectDiffuse) && defined(RE_IndirectSpecular)
   daylight(cameraPosition + vFar, inverseTransformDirection(geometryNormal, viewMatrix), irradiance, radiance);

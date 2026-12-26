@@ -1,5 +1,6 @@
 // Leaves and bark, and trees far away that are only a picture.
 import * as THREE from 'three';
+import { SUN_AT } from '../pieces.js';
 import { rnd, maker, sheet, between } from './kit.js';
 
 const birch = () => { const g = sheet(256, 512, '#dcd8cc'); for (let i = 0; i < 150; i++) { const w = between(8, 60), x = rnd() * 256, y = rnd() * 512; g.fillStyle = `rgba(52,46,40,${between(.25, .85)})`; for (const d of [-256, 0, 256]) { g.beginPath(); g.ellipse(x + d, y, w / 2, between(1, 3.2), 0, 0, 7); g.fill(); } } for (let i = 0; i < 9; i++) { const x = rnd() * 256, y = between(20, 490), w = between(14, 34); g.fillStyle = 'rgba(38,34,30,.9)'; for (const d of [-256, 0, 256]) { g.beginPath(); g.moveTo(x + d - w, y + w * .5); g.lineTo(x + d, y - w * .5); g.lineTo(x + d + w, y + w * .5); g.lineTo(x + d, y + w * .1); g.fill(); } } return { map: g }; };
@@ -12,10 +13,10 @@ export function plants(anisotropy, scans) {
   const { scan, make, std, picture, leafy } = maker(anisotropy, scans, 3), cut = CUT, time = { value: 0 }, tick = () => { time.value = performance.now() / 1000; };
   const leaves = leafy(std({ map: picture('leaves', 1, THREE.ClampToEdgeWrapping) }, { ...cut, alphaTest: .4, vertexColors: true, roughness: .8, envMapIntensity: 1.2 }));
   leaves.onBeforeCompile = (s) => {
-    s.uniforms.time = time; s.uniforms.sunward = { value: new THREE.Vector3(-105, 100, 80).normalize() };
+    s.uniforms.time = time; s.uniforms.sunward = { value: SUN_AT.clone().normalize() };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float time;').replace('#include <begin_vertex>', `#include <begin_vertex>
       { vec3 at = instanceMatrix[3].xyz + position * 1.7; float gust = .6 + .4 * sin(time * .37 + instanceMatrix[3].x * .05); transformed += gust * (.012 * position.y * vec3(sin(time * .9 + instanceMatrix[3].x), 0., cos(time * .7 + instanceMatrix[3].z)) * .35 + .035 * vec3(sin(time * 2.3 + at.x + at.y), sin(time * 2.9 + at.z), cos(time * 2.1 + at.y + at.z))); }`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 sunward;').replace(both, oneWay).replace('#include <map_fragment>', fuller('.28'))
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 sunward;').replace(both, oneWay).replace('#include <map_fragment>', fuller('.28') + '\n  { float l = dot(diffuseColor.rgb, vec3(.25, .65, .1)); diffuseColor.rgb *= clamp(pow(l / .15, .7), .3, 1.45); }') // the scans are evenly lit: let leaves behind others be darker
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  { float through = pow(max(0., dot(normalize(-vViewPosition), normalize((viewMatrix * vec4(sunward, 0.)).xyz))), 3.); totalEmissiveRadiance += diffuseColor.rgb * vec3(1.1, 1.15, .45) * (through * .12 + .02); }'); // the sun behind the leaves
   };
   // Far away: a picture of the tree that turns to the viewer. `kind` is the picture's corner in the sheet, its width there (less than 0: mirrored), and whether it is drawn.
