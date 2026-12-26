@@ -12,6 +12,7 @@ import { meadow } from './lawn.js';
 import { Trains } from './trains.js';
 import { daylight } from './daylight.js';
 import { Levels } from './levels.js';
+import { spent } from './press.js';
 import { half, release } from './thrift.js';
 import { mesh, SEA } from './pieces.js';
 export { SEA };
@@ -42,14 +43,14 @@ export class World {
     this.group = new THREE.Group(); this.city = city; this.sheet = sheet; this.small = small; this.anisotropy = anisotropy; this.renderer = renderer; this.running = false; // whether pictures are being drawn all the time
     this.drawn = false; this.#bytes = bytes;
     this.mats = paint(anisotropy, scans); this.shared = new Set(Object.values(this.mats)); this.places = city.places; [this.x0, this.z0, this.x1, this.z1] = city.bounds;
-    this.tiles = new Map(); this.streets = new Hash(); this.trunks = new Hash(); this.names = new Map(); this.roads = []; this.levels = new Levels();
+    this.tiles = new Map(); this.streets = new Hash(); this.trunks = new Hash(); this.across = new Hash(); this.names = new Map(); this.roads = []; this.levels = new Levels();
     this.REACH = small ? 300 : 520; // tiles nearer than this are built, and dropped again a little further away
     for (const t of Object.values(city.tiles)) for (const r of t.roads) {
       this.roads.push(r); const [q, w, kind, name, , level] = r;
       for (let i = 0; i + 3 < q.length; i += 2) { const s = { ax: q[i] / 10, az: q[i + 1] / 10, bx: q[i + 2] / 10, bz: q[i + 3] / 10, w, kind, name, level }; this.streets.add(s.ax, s.az, s.bx, s.bz, s); if (name) (this.names.get(name) ?? this.names.set(name, []).get(name)).push(s); }
     }
     this.#horizon(city.horizon); this.trunk = (x, z, r) => this.trunks.add(x, z, x, z, { x, z, r }); this.backdrop = backdrop(this); this.trees = trees(this, city.tiles, this.mats, small ? 10000 : 60000); this.cars = fleet(small); this.trains = new Trains(this, city.rail); this.greenery = greenery(this.mats, small); this.lawn = meadow(this, small); this.group.add(this.lawn.group, this.backdrop.group, pylons(this, city.lines), this.trees, this.cars.group, this.greenery.group, this.trains.group);
-    this.walls = this.#all('walls'); this.solids = this.#all('solids');
+    spent([sheet, ...Object.values(scans)]); this.walls = this.#all('walls'); this.solids = this.#all('solids');
   }
 
   // Tiles

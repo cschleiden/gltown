@@ -2,6 +2,7 @@
 // those of the wupsi buses, the pattern of the seats is made up. Only made when somebody first comes near a bus, and only drawn there (buses.js). z is forward, x to the left, in metres.
 import * as THREE from 'three';
 import { fit } from './thrift.js';
+import { press } from './press.js';
 import { Mould, tone, GLOWS } from './mould.js';
 import { L, NOSE, SILL, LINTEL, FRONT, REAR, DOORS, WIDE, FLOOR, WINDOWS, CAB, sideX, side, front, noseAt } from './busbody.js';
 
@@ -25,7 +26,7 @@ const picture = (anisotropy) => {
   g.fillStyle = '#1457a8'; g.fillRect(1092, 528, 128, 128); g.strokeStyle = '#fff'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.arc(1150, 612, 21, .2, 4.4); g.stroke(); g.beginPath(); g.moveTo(1148, 566); g.lineTo(1150, 596); g.lineTo(1176, 598); g.lineTo(1186, 622); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(1147, 552, 9, 0, 7); g.fill();
   g.fillStyle = '#1d2226'; g.fillRect(1220, 528, 138, 178); g.fillStyle = '#e9f3f8'; g.fillRect(1232, 542, 114, 82); g.fillStyle = '#c8202a'; g.font = font(24, 800); g.fillText('Ticket', 1289, 570); g.fillStyle = '#333'; g.font = font(15, 600); g.fillText('Karte hier', 1289, 600); g.strokeStyle = '#9fb4bf'; g.lineWidth = 4; for (const q of [12, 20, 28]) { g.beginPath(); g.arc(1289, 680, q, 3.8, 5.6); g.stroke(); }
   g.fillStyle = '#f4efe4'; g.fillRect(1360, 528, 208, 288); g.fillStyle = '#c8202a'; g.fillRect(1360, 528, 208, 92); g.fillStyle = '#fff'; g.font = font(30, 800); g.fillText('Heute schon', 1464, 556, 190); g.fillText('Bus gefahren?', 1464, 592, 190); g.fillStyle = '#176b5f'; g.beginPath(); g.moveTo(1360, 760); g.quadraticCurveTo(1420, 680, 1480, 730); g.quadraticCurveTo(1530, 690, 1568, 720); g.lineTo(1568, 816); g.lineTo(1360, 816); g.fill(); g.fillStyle = '#e3b71e'; g.beginPath(); g.arc(1520, 662, 22, 0, 7); g.fill();
-  const t = new THREE.CanvasTexture(fit(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy; return t;
+  const t = new THREE.CanvasTexture(fit(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy; return press(t);
 };
 
 function seat(o, [x, z, way, up], wide = .43) {

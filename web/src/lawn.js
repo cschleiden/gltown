@@ -16,7 +16,7 @@ const two = 'layout(location = 0) out vec4 plan; layout(location = 1) out vec4 t
 
 function plan(world, renderer) {
   const make = (depthBuffer) => { const t = new THREE.WebGLRenderTarget(SIDE, SIDE, { count: 2, depthBuffer, type: THREE.HalfFloatType, generateMipmaps: false }); t.texture.name = 'plan'; t.textures[1].type = THREE.UnsignedByteType; return t; };
-  const raw = make(true), half = make(false), done = make(false), eye = new THREE.OrthographicCamera(-WIDE / 2, WIDE / 2, WIDE / 2, -WIDE / 2, 1, 600), base = { value: 0 }; eye.up.set(0, 0, -1);
+  const raw = make(true), half = make(false), eye = new THREE.OrthographicCamera(-WIDE / 2, WIDE / 2, WIDE / 2, -WIDE / 2, 1, 600), base = { value: 0 }; eye.up.set(0, 0, -1);
   const hard = Object.fromEntries(Object.entries(CREEPS).map(([k, creep]) => [k, shader({ uniforms: { creep: { value: creep }, base }, vertexShader: BARE, fragmentShader: `${two} varying vec3 vAt; uniform float creep, base; void main() { plan = vec4(0., 0., creep, vAt.y - base); tone = vec4(0.); }` })]));
   const soils = new WeakMap(), soil = (m) => soils.get(m) ?? soils.set(m, shader({ uniforms: { map: { value: m.map }, base, ...lawn }, vertexShader: FLAT, fragmentShader: `${two} varying vec3 vAt; varying vec2 vUv; uniform sampler2D map; uniform float base; ${GROWN}
     void main() { vec3 c = texture(map, vUv).rgb; vec2 k = kindOf(c, vAt.xz); plan = vec4(k.x, k.y, 1. - .4 * (1. - k.x - k.y), vAt.y - base); tone = vec4(sqrt(lawnTone(c, vAt.xz)), 1.) * k.x; }` })).get(m);
@@ -42,8 +42,8 @@ function plan(world, renderer) {
     }
     const target = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate, clear = renderer.getClearAlpha(); renderer.shadowMap.autoUpdate = false; renderer.setClearAlpha(0); eye.layers.set(3); renderer.setRenderTarget(raw); renderer.clear(); renderer.autoClear = false; for (const t of shown) renderer.render(t.group, eye); renderer.autoClear = true;
     for (const [o, m] of put) { o.material = m; o.layers.disable(3); } for (const t of shown) t.footprints?.removeFromParent();
-    for (const [from, to, sx, sy] of [[raw, half, 1, 0], [half, done, 0, 1]]) { a.value = from.textures[0]; b.value = from.textures[1]; step.value.set(sx / SIDE, sy / SIDE); renderer.setRenderTarget(to); renderer.render(stage, eye); }
-    lawn.planGrown.value = done.textures[0]; lawn.planTone.value = done.textures[1]; lawn.planAt.value.set(X - WIDE / 2, Z + WIDE / 2, 1 / WIDE, base.value);
+    for (const [from, to, sx, sy] of [[raw, half, 1, 0], [half, raw, 0, 1]]) { a.value = from.textures[0]; b.value = from.textures[1]; step.value.set(sx / SIDE, sy / SIDE); renderer.setRenderTarget(to); renderer.render(stage, eye); }
+    lawn.planGrown.value = raw.textures[0]; lawn.planTone.value = raw.textures[1]; lawn.planAt.value.set(X - WIDE / 2, Z + WIDE / 2, 1 / WIDE, base.value);
     sift(Math.floor((X - WIDE / 2) / PATCH), Math.floor((Z - WIDE / 2) / PATCH), jump); renderer.setClearAlpha(clear); renderer.setRenderTarget(target); renderer.shadowMap.autoUpdate = shadows;
   }, { share: seen.share });
 }

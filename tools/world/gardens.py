@@ -64,7 +64,7 @@ rail = shapely.union_all([l.buffer(2.6) for l in tracks]); used = plots.ground(w
 common = shapely.union_all([g for u, g in used if u.startswith(("Straßenverkehr", "Weg", "Platz"))])  # streets, paths and squares as they are cut in the cadastre
 public = shapely.union_all([clear_of, street, lane, town, *wet, rail])
 brooks = [r["g"].buffer(.8) for r in layer("water") if r["class"] == "stream" and not r["is_intermittent"] and (r.get("level") or 0) >= 0]  # also those too short to be drawn
-kept_free = shapely.union_all([clear_of, *wet, *brooks, rail, drives.buffer(.35), shapely.union_all([l.buffer(w / 2 + .35) for l, w, *_ in ways])])
+kept_free = shapely.union_all([clear_of, sites.own, *wet, *brooks, rail, drives.buffer(.35), shapely.union_all([l.buffer(w / 2 + .35) for l, w, *_ in ways])])
 open_ground = shapely.union_all([street.buffer(.9), common.buffer(.9)])  # a line next to this faces the public
 street, lane, public, kept_free, built, drive, open_ground = map(Land, (street, lane, public, kept_free, houses, drives, open_ground))
 
@@ -112,6 +112,7 @@ def way_to(m, n):  # the path from a front door to the sidewalk, or to a lane or
 paths = []
 for h in homes:
     h.doors = sorted((best for p in h.parts if (best := door(p))), key=lambda d: d[0])[:1 if h.own else 6]; h.paths = []
+    if sites.own.intersects(h.foot): continue  # the site has its own way in
     for _, m, n in h.doors:
         p = way_to(m, n)
         if p is not None and p.length < 20 and (q := shapely.LineString([m + n * .3, p.coords[-1]])).intersection(built.at(q)).length < .2: h.paths.append(p)
@@ -221,7 +222,7 @@ for kind, line, origin, tags in plots.lines(tile.buffer(20)):
             c = along(l, 2.); x0, z0 = np.floor(c.min(0)).astype(int) - 4; x1, z1 = np.ceil(c.max(0)).astype(int) + 4; g = survey(x0, x1, z0, z1, 1); at = lambda dx, dz: ndimage.map_coordinates(g, [c[:, 1] + dz - z0, c[:, 0] + dx - x0], order=1)
             fall = np.max([np.abs(at(dx, dz) - at(-dx, -dz)) for dx, dz in ((1.2, 0), (0, 1.2), (.85, .85), (.85, -.85))], 0); stand(l, WALL, tone, 100 * min(max(.35, high or float(np.median(fall)) * .5), 1.2), "record")
         done.append(l)
-for l in sites.hedges: fringe.extend(map(tuple, along(l, .8))); done.append(l); out += [(HEDGE, 50, 125, q) for q in cut(l)]  # of the places that are modelled as a whole
+for l, look, high in sites.hedges: fringe.extend(map(tuple, along(l, .8))); done.append(l); out += [(HEDGE, look, high, q) for q in cut(l)]  # of the places that are modelled as a whole
 near = shapely.STRtree([h.plot if h.plot is not None else shapely.Point(1e7, 1e7) for h in homes])
 def found_on(line, key, green_only=False):  # draws what is seen there; gives back what is hidden and what lies open
     r = random.Random(zlib.crc32(f"{key} seen".encode())); tone = r.randrange(100); look = pick(r, dict(enumerate(KINDS))); found, hidden, clear_ = seen(line.difference(settled(line)), green_only)

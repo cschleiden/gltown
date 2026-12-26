@@ -1,5 +1,5 @@
 // How much memory the game takes on the graphics card and in the page, as a phone and as a computer. A phone's browser closes a page that takes too much.
-// usage: CHROME=... node memory.mjs URL [desktop]
+// usage: CHROME=... node memory.mjs URL [desktop]   START=1: only where the game starts
 import { chromium } from 'playwright';
 const [url, mode] = process.argv.slice(2), phone = mode !== 'desktop';
 const b = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--js-flags=--expose-gc'] });
@@ -11,7 +11,7 @@ await p.addInitScript(() => {
   const set = (o, key, kind, bytes, what) => { if (!o) return; let e = live.get(o); if (!e) live.set(o, e = { kind, parts: new Map(), bytes: 0, what }); const d = bytes - (e.parts.get(key) ?? 0); e.parts.set(key, bytes); e.bytes += d; e.what = what; sum[kind] += d; m.peak = Math.max(m.peak, sum.texture + sum.buffer + sum.target); };
   const drop = (o) => { const e = live.get(o); if (e) { sum[e.kind] -= e.bytes; live.delete(o); } };
   const wrap = (n, f) => { const old = G[n]; G[n] = function (...a) { f.call(this, a); return old.apply(this, a); }; };
-  const SIZE = { 0x8058: 4, 0x8c43: 4, 0x8229: 1, 0x822b: 2, 0x881a: 8, 0x8814: 16, 0x822d: 2, 0x822f: 4, 0x822e: 4, 0x8230: 8, 0x8c3a: 4, 0x81a5: 2, 0x81a6: 4, 0x88f0: 4, 0x8cac: 4, 0x8d62: 2, 0x8051: 4, 0x8236: 4, 0x8234: 2, 0x8d7c: 4, 0x8d76: 8, 0x8d70: 16 }, size = (f) => SIZE[f] ?? 4;
+  const SIZE = { 0x8e8c: 1, 0x8e8d: 1, 0x8dbd: 1, 0x9272: 1, 0x93b0: 1, 0x93d0: 1, 0x8058: 4, 0x8c43: 4, 0x8229: 1, 0x822b: 2, 0x881a: 8, 0x8814: 16, 0x822d: 2, 0x822f: 4, 0x822e: 4, 0x8230: 8, 0x8c3a: 4, 0x81a5: 2, 0x81a6: 4, 0x88f0: 4, 0x8cac: 4, 0x8d62: 2, 0x8051: 4, 0x8236: 4, 0x8234: 2, 0x8d7c: 4, 0x8d76: 8, 0x8d70: 16 }, size = (f) => SIZE[f] ?? 4;
   const at = (t) => unit.get(active + ':' + (t >= 0x8515 && t <= 0x851a ? 0x8513 : t));
   wrap('activeTexture', ([t]) => { active = t; }); wrap('bindTexture', ([t, o]) => unit.set(active + ':' + t, o)); wrap('bindBuffer', ([t, o]) => bound.set(t, o)); wrap('bindRenderbuffer', ([, o]) => bound.set('r', o));
   wrap('texStorage2D', ([t, l, f, w, h]) => { let n = 0; for (let i = 0; i < l; i++) n += Math.max(1, w >> i) * Math.max(1, h >> i); set(at(t), 'all', 'texture', n * size(f) * (t === 0x8513 ? 6 : 1), `${w}x${h}${l > 1 ? ' mip' : ''} ${f.toString(16)}`); });
@@ -32,6 +32,6 @@ const say = async (name, top) => {
 };
 const at = (x, z) => p.evaluate(async ([x, z]) => { for (let i = 0; i < 12; i++) game.world.roam(x, z); await game.go(x, z, 250); for (let i = 0; i < 12; i++) game.world.roam(x, z); const none = { right: 0, up: 0, lookX: 0, lookY: 0, zoom: 0 }; for (let i = 0; i < 10; i++) game.tick(1 / 60, none); game.draw(); game.draw(); }, [x, z]);
 await at(-28, -30); await say('start', true);
-for (const [x, z] of [[318, 34], [-1100, -300], [-2800, 190], [-3002, -866], [-28, -30]]) { await at(x, z); await say(`${x},${z}`); }
+if (!process.env.START) for (const [x, z] of [[318, 34], [-1100, -300], [-2800, 190], [-3002, -866], [-28, -30]]) { await at(x, z); await say(`${x},${z}`); }
 if (process.env.WHERE) console.log(await p.evaluate(() => { const seen = new Set(), sum = {}, stack = [[game, 'game']]; while (stack.length) { const [o, path] = stack.pop(); if (!o || typeof o !== 'object' || seen.has(o)) continue; seen.add(o); try { if (ArrayBuffer.isView(o)) { if (seen.has(o.buffer)) continue; seen.add(o.buffer); const k = path.replace(/\d+/g, '#').split('.').slice(0, 9).join('.'); sum[k] = (sum[k] ?? 0) + o.buffer.byteLength; continue; } if (o instanceof Node || o instanceof WebGL2RenderingContext) continue; if (o instanceof Map) { let i = 0; for (const [k, v] of o) { stack.push([v, path + '.#']); stack.push([k, path + '.key']); } continue; } if (o instanceof Set) { for (const v of o) stack.push([v, path + '.#']); continue; } let names = []; try { names = Object.keys(o); } catch { /* */ } for (const k of names) { let v; try { v = o[k]; } catch { continue; } stack.push([v, path + '.' + (o.type && k === 'geometry' ? o.type + '>' : '') + k]); } } catch { continue; } } return Object.entries(sum).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, n]) => (n / 1048576).toFixed(1) + ' ' + k).join('\n'); }));
 await p.evaluate(async () => { await game.map.load(); game.show(true); }); await say('map', true); await b.close();

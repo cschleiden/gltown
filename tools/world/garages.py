@@ -13,7 +13,7 @@ from rasterio.features import rasterize
 from scipy import ndimage
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra
-from . import base
+from . import base, sites
 from .base import MARGIN, SRC, STEP, dump, inside, wide
 from .buildings import LOD2, function, solids
 from .levels import DRIVE
@@ -141,7 +141,7 @@ for g in garages:
     if len(way) > FAR or len(way) < 2 and hard[i] > 0: stats["no_way"] += 1; continue
     stats["driveway"] += 1; p = spot[way][:, ::-1] + (X0 + .5, Z0 + .5)
     if len(p) > 1: paths.append(shapely.LineString(pulled([mid + out * 1.5, *p[1:], p[-1] + (p[-1] - p[-2])], g.foot)))
-bare = shapely.union_all(solids); drives = shapely.union_all([*aprons, *[p.buffer(WIDE / 2, quad_segs=3) for p in paths]])
+bare = shapely.union_all(solids); drives = shapely.union_all([*aprons, *[p.buffer(WIDE / 2, quad_segs=3) for p in paths]]).difference(sites.own).union(sites.drive)
 drives = drives.buffer(.8, quad_segs=2).buffer(-.8, quad_segs=2).difference(bare.buffer(.05)).simplify(.12)  # soft corners
 drives = shapely.union_all([p for p in shapely.get_parts(drives) if p.geom_type == "Polygon" and p.area > 3]); shapely.prepare(drives)
 print("garages", stats, "doors", len(doors), "driveways m²", round(drives.difference(street).area))

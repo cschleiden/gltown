@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GROWN, lawn } from './materials/lawn.js';
 import { mesh, SEA } from './pieces.js';
 import { BED, Tracks } from './track.js';
+import { press } from './press.js';
 
 export function soil(world, bank) { // the painted ground; bank: also how it goes down into the water
   const material = new THREE.MeshStandardMaterial({ map: world.picture, roughness: 1, userData: { own: true, painted: true } }), blur = world.blur;
@@ -26,7 +27,7 @@ export function soil(world, bank) { // the painted ground; bank: also how it goe
 
 export function ground(world, anisotropy, cut) { // cut: the triangles that surfaces.py has cut around the carriageways
   ['grass', 'water', 'town', 'parking', 'square', 'path', 'lane', 'walk', 'zone', 'band_', 'kerb', 'setts_', 'guide', 'mended', 'line'].forEach((n, i) => Object.assign(world.mats[n], { polygonOffset: true, polygonOffsetFactor: -.25 * i - .5, polygonOffsetUnits: -4 * i - 6 })); world.mats.street.polygonOffset = false; Object.assign(world.mats.town, { polygonOffsetFactor: -.2, polygonOffsetUnits: -3 }); // which one shows where two lie together; the paving of yards reaches below the railway's ballast and must not shine through it
-  const map = Object.assign(new THREE.Texture(world.image), { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, needsUpdate: true });
+  const map = press(Object.assign(new THREE.Texture(world.image), { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, needsUpdate: true }), { own: true }); if (map.isExternalTexture) { world.image.close(); world.image = {}; } // the picture itself is not needed again
   const wide = world.x1 - world.x0 + 2 * world.rim, blur = (1.5 / wide).toFixed(6), at2 = world.onPicture = (x, z) => [(x - world.x0 + world.rim) / wide, (z - world.z0 + world.rim) / wide]; // the picture shows a little more than the tile
   world.picture = map; world.blur = blur; const material = world.soil = soil(world);
   const { x0, z0, step, cols, rows, cm } = world.t, N = 50, open = new Set(); let last = 0; for (const v of cut) open.add(last += v); // in squares, so that what is behind you is not drawn
@@ -46,8 +47,8 @@ export function ground(world, anisotropy, cut) { // cut: the triangles that surf
 // How high each surface lies over the ground, how large its picture is, and how far it is drawn. No two of them overlap (tools/world/surfaces.py).
 const TOP = .1, ROAD = -.02, LOW = .012; // sidewalks, carriageways, dropped kerbs
 const SURFACE = { street: [ROAD, 8], drop: [TOP, 3.2, 'walk'], ramp: [TOP, 7, 'parking'], beside: [TOP, 7, 'parking'], stair: [.14, 1.6, 'walk'], bed: [.05, 4], band_: [TOP, 1.6], zone: [TOP, 2], square: [TOP, 2.6], walk: [TOP, 3.2], lane: [TOP, 8], drive: [TOP, 2.4, 'town'], path: [TOP, 5], parking: [TOP, 7], grass: [.04, 0], town: [TOP, 2], earth: [0, 0], line: [TOP, 1],
-  hem: [TOP, 1.25, 'setts_'], setts_: [TOP, 2, 'zone'], guide: [TOP + .004, .6], mend: [ROAD, 5, 'mended'], worn: [ROAD, 6, 'mended'], seam: [ROAD, 2, 'mended'] };
-const OVER = { mend: .004, worn: .004, seam: .006, line: .012 }, SHADE = { mend: [.5, .5, .52], worn: [1.42, 1.4, 1.35], seam: [.2, .2, .21] }; // what lies on another surface, how far above it, and what mends the asphalt
+  hem: [TOP, 1.25, 'setts_'], bank: [TOP, 1.8, 'stone'], setts_: [TOP, 2, 'zone'], guide: [TOP + .004, .6], mend: [ROAD, 5, 'mended'], worn: [ROAD, 6, 'mended'], seam: [ROAD, 2, 'mended'] };
+const OVER = { mend: .004, worn: .004, seam: .006, line: .012 }, SHADE = { mend: [.5, .5, .52], worn: [1.42, 1.4, 1.35], seam: [.2, .2, .21], bank: [.46, .48, .52] }; // what lies on another surface, how far above it, and what mends the asphalt
 const BLOCK = 750;
 
 export function* pieces({ n, d }) { // small polygons: corners, then triangles as numbers of corners
@@ -60,7 +61,7 @@ export function* pieces({ n, d }) { // small polygons: corners, then triangles a
   }
 }
 
-export const slope = (world, x, z) => { const a = (world.lie(x - 2.5, z) - world.lie(x + 2.5, z)) / 5, b = (world.lie(x, z - 2.5) - world.lie(x, z + 2.5)) / 5, l = Math.hypot(a, 1, b); return [a / l, 1 / l, b / l]; };
+export const slope = (world, x, z) => { const a = (world.lie(x - 1, z) - world.lie(x + 1, z)) / 2, b = (world.lie(x, z - 1) - world.lie(x, z + 1)) / 2, l = Math.hypot(a, 1, b); return [a / l, 1 / l, b / l]; };
 
 export function areas(world, data) { // world: a tile, or a bridge or tunnel that lies on another height (levels.js)
   const edge = kerbLine(data.edge), near = edgeFinder(edge), floor = new Map(); // floor: the triangles of what lies lower, by square of 5 m
@@ -77,7 +78,7 @@ export function areas(world, data) { // world: a tile, or a bridge or tunnel tha
     for (const [p, t] of pieces(data[name])) {
       const k = whole ? 0 : Math.floor(p[0][0] / BLOCK) * 4096 + Math.floor(p[0][1] / BLOCK), o = blocks.get(k) ?? blocks.set(k, { p: [], n: [], u: [], i: [] }).get(k), base = o.p.length / 3;
       const up = p.map(([x, z]) => (name in OVER ? world.dip(x, z) + TOP + OVER[name] : name === 'drop' || name === 'ramp' ? LOW + (TOP - LOW) * Math.min(1, near(x, z)) : lift));
-      p.forEach(([x, z], c) => { o.p.push(x, world.lie(x, z) + up[c], z); o.n.push(...slope(world, x, z)); o.u.push(...(scale ? [x / scale, z / scale] : world.onPicture(x, z))); });
+      p.forEach(([x, z], c) => { o.p.push(x, world.lie(x, z) + up[c], z); o.n.push(...slope(world, x, z)); o.u.push(...(name === 'bank' ? [(x * .8 + z * .6) / scale, (world.lie(x, z) + (z * .8 - x * .6) * .5) / scale] : scale ? [x / scale, z / scale] : world.onPicture(x, z))); });
       for (const c of t) o.i.push(base + c);
       if (name === 'street' || name === 'drop' || name === 'ramp') for (let c = 0; c < t.length; c += 3) {
         const q = [t[c], t[c + 1], t[c + 2]], item = [...q.map((e) => p[e]), ...q.map((e) => up[e])], X = q.map((e) => p[e][0] / 5), Z = q.map((e) => p[e][1] / 5);

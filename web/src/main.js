@@ -5,11 +5,12 @@ import { Crowd } from './people.js';
 import { Input } from './input.js';
 import { CityMap } from './map.js';
 import { sky } from './sky.js';
-import { finish } from './finish.js';
+import { finish, crisp } from './finish.js';
 import './film.js';
 import { mirror } from './reflections.js';
 import { Driving } from './driving.js';
 import { thrift } from './thrift.js';
+import { setup } from './press.js';
 import { Passenger } from './passenger.js';
 import { BusRide, Trips } from './busride.js';
 import { Traffic } from './traffic.js';
@@ -26,9 +27,10 @@ async function start() {
   let full = 0; const bar = (f) => { full = Math.max(full, f); $('bar').style.transform = `translateX(${(full - 1) * 100}%)`; }, data = await loadCity((f) => bar(f * .8)); bar(.88);
   $('note').textContent = 'Building the city'; await new Promise((r) => setTimeout(r, 30));
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: touch, powerPreference: 'high-performance' });
-  let ratio = Math.min(devicePixelRatio, touch ? 1.5 : 2);
+  const shown = Math.min(devicePixelRatio, touch ? 1.5 : 2); let ratio = touch ? shown : Math.min(shown, 1.45); // pixels of the picture, and those drawn for it each frame: on computers finish.js makes the one from a few of the other
   if (touch) renderer.capabilities.maxTextureSize = 2560; // larger pictures are made smaller
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = LIGHT;
+  setup(renderer, new URLSearchParams(location.search).get('pack')); if (!touch) crisp();
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .15, 9000), heaven = sky(renderer, scene, data.sky, touch);
   scene.environmentIntensity = .88;
   const signs = new THREE.Scene(), picture = touch ? null : finish(renderer, scene, camera, signs), reflect = touch ? null : mirror(renderer, scene), paint = () => { world.lawn.move(camera, me.x, me.z); reflect?.(ride.car ? ride : me); if (picture) { const train = world.trains.at, { box } = trips; if (box) picture.follow(box, traffic.buses.half); else if (ride.car || !train) picture.follow(ride.car && ride.object, ride.half); else picture.follow(train.box, train.half); picture.draw(); } else renderer.render(scene, camera); };
@@ -86,13 +88,13 @@ async function start() {
     if ((hud += dt) > .1) { const since = hud; hud = 0; const near = world.street(me.x, me.z, 25, (q) => q.name)?.s.name; if (near && near !== named) $('street').textContent = named = near; $('street').hidden = !named; $('alt').textContent = `${Math.round(me.y + SEA)} m above sea level`; map.guide(since, me, !!ride.car); map.drawMini(me, yaw, ride.car?.speed ?? me.pace); }
     if (open) map.step(dt, me);
   }
-  const most = ratio, least = touch ? .75 : Math.min(1.3, ratio), times = []; let wait = 0, pause = 15, age = 0, tried = -99; // how sharp the picture is: less where the computer cannot keep up, and back again when it can
+  const most = ratio, least = touch ? .75 : Math.min(1, ratio), times = []; let wait = 0, pause = 15, age = 0, tried = -99; // how sharp the picture is: less where the computer cannot keep up, and back again when it can
   function sharpness(dt) { // looks at the usual picture of the last few seconds, so that a single hitch counts for nothing; true when it has changed
     times.push(dt); wait -= dt; age += dt; if (times.length < 150) return false; const usual = sharpness.usual = times.sort((a, b) => a - b)[75]; times.length = 0;
     if (usual > 1 / 36 && ratio > least && age > 8) { ratio = Math.max(least, ratio * .85); if (age - tried < 30) pause = Math.min(300, pause * 2); wait = pause; return true; }
     if (usual < 1 / 54 && ratio < most && wait < 0) { ratio = Math.min(most, ratio * 1.1); tried = age; return true; } return false;
   }
-  function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); picture?.resize(); camera.aspect = w / h; camera.fov = w < h ? 74 : 62; camera.updateProjectionMatrix(); if (open) map.redraw(); }
+  function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(picture ? shown : ratio); renderer.setSize(w, h, false); picture?.resize(ratio / shown); camera.aspect = w / h; camera.fov = w < h ? 74 : 62; camera.updateProjectionMatrix(); if (open) map.redraw(); }
   addEventListener('resize', resize); resize();
   $('note').textContent = 'Building the streets around you'; bar(1);
   const s = window.claude?.hot?.data; if (s?.x !== undefined) await go(s.x, s.z, 160); else { await go(-28, -30, 160); yaw = me.heading = 2.1; } world.drawn = true;
@@ -100,7 +102,7 @@ async function start() {
   let then = performance.now(), roamed = 1;
   const frame = (now) => {
     const dt = clamp((now - then) / 1000, .001, .1); then = now; if ((roamed += dt) > .25) { roamed = 0; const v = ride.car ?? trips.motion(), s = v ? Math.min(4, 130 / (v.speed + 1)) : 0; world.roam(me.x + (v?.vx ?? 0) * s, me.z + (v?.vz ?? 0) * s); } world.build(5); tick(dt, input.read()); if (!open) paint(); // the map covers everything
-    if (!open && !document.hidden && sharpness(dt)) resize(); if (++seen % 90 === 0 && sharpness.usual) $('fps').textContent = `${Math.round(1 / sharpness.usual)} fps, ${ratio.toFixed(2)}`;
+    if (!open && !document.hidden && sharpness(dt)) resize(); if (++seen % 90 === 0 && sharpness.usual) $('fps').textContent = `${Math.round(1 / sharpness.usual)} fps, ${picture ? `${shown.toFixed(2)} from ` : ''}${ratio.toFixed(2)}`;
   };
   window.game = { traffic, birds, sound, crowd, map, me, ride, rail, bus, trips, world, camera, renderer, scene, tick, go, show, draw: () => { world.thin(camera.position); paint(); }, look: (y, t, z = 1, first = own) => { yaw = y; tilt = t; zoom = z; own = first; jumpCamera = true; } };
   renderer.compile(scene, camera); if (!window.__still) { world.running = true; renderer.setAnimationLoop(frame); }

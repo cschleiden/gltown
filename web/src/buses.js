@@ -1,6 +1,7 @@
 // Draws the buses that traffic.js drives: all of them from outside (busbody.js), and those close by with clear windows and everything inside (businside.js), with the driver and a few people on the seats.
 import * as THREE from 'three';
 import { fit } from './thrift.js';
+import { press } from './press.js';
 import { finished } from './mould.js';
 import { Person } from './people.js';
 import { sit } from './riders.js';
@@ -10,7 +11,7 @@ import * as inside from './businside.js';
 const NEAR = 38, FOLK = ['Female_Adult_01', 'Male_Adult_08', 'Female_Adult_09', 'Male_Adult_04', 'Female_Adult_06'], CHAUFFEURS = ['Business_Male_03', 'Male_Adult_11']; // nearer than this one can look in, m
 function signs(LINES) { // one row for each line
   const c = document.createElement('canvas'); c.width = 512; c.height = 64 * LINES.length; const g = c.getContext('2d'); g.fillStyle = '#0a0a09'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#ffb033'; g.textBaseline = 'middle'; LINES.forEach(([n, to], i) => { g.font = '700 50px Barlow, Arial, sans-serif'; g.fillText(n, 14, i * 64 + 34); g.font = '600 42px Barlow, Arial, sans-serif'; g.fillText(to, 122, i * 64 + 34, 376); });
-  const map = new THREE.CanvasTexture(fit(c)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; const m = new THREE.MeshBasicMaterial({ map }); m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float row;').replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv.y = (uv.y + row) / ${LINES.length}.;`); }; return m;
+  const map = new THREE.CanvasTexture(fit(c)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; const m = new THREE.MeshBasicMaterial({ map: press(map) }); m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float row;').replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv.y = (uv.y + row) / ${LINES.length}.;`); }; return m;
 }
 
 export class Buses { // the same questions as `movers` in cars.js

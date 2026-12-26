@@ -2,6 +2,7 @@
 // white with red edges, and the green one with leaves and flowers. The paint is drawn here, freely after the photos. z is forward and x to the left; everything in metres.
 import * as THREE from 'three';
 import { fit } from './thrift.js';
+import { press } from './press.js';
 import { Mould, tone } from './mould.js';
 
 export const LONG = 12.2, L = LONG / 2, LOW = .28, SILL = 1.18, LINTEL = 2.5, FRONT = 3.32, REAR = -2.69, WHEEL = .48, DOORS = [4.72, -1.2], WIDE = 1.25, FLOOR = .36, HIGH = 3.36, NOSE = L - .5; // NOSE: where the front begins to round
@@ -54,7 +55,7 @@ export const picture = (anisotropy) => { // both paints
     const B = (x) => 660 + (.5 - x / 2.56) * 430, y = (v) => top + 806 + (3.16 - v) / 2.88 * 212, back = (x0, x1, y0, y1, f, r = 0) => { g.fillStyle = f; g.beginPath(); g.roundRect(Math.min(B(x0), B(x1)), y(y1), Math.abs(B(x1) - B(x0)), y(y0) - y(y1), r); g.fill(); }; // the back, from behind: x > 0 is on the left
     if (green) garden(655, top + 804, 440, 216, 90, 60); else back(1.3, -1.3, .2, 3.3, base); back(1.3, -1.3, .1, .5, green ? '#123f39' : '#c8202a'); back(1.3, -1.3, 2.84, 3.3, edge); back(1.02, -1.02, 1.62, 2.8, '#0d1012', 10); g.fillStyle = 'rgba(0,0,0,.45)'; for (let i = 0; i < 9; i++) g.fillRect(B(.75), y(1.42) + i * 4.6, B(-.75) - B(.75), 2.2); g.fillRect(B(1.06), y(1.5), B(-1.06) - B(1.06), 1.5); g.fillRect(B(1.06), y(.58), B(-1.06) - B(1.06), 1.5); for (const s of [-1, 1]) back(s * 1.23, s * 1.08, .8, 1.62, '#3b0b0e', 7); wupsi(B(.55), y(.76), 30, green ? '#fff' : '#c8202a'); back(.26, -.26, .33, .46, '#f4f4f0', 2); g.fillStyle = '#111'; g.font = font(14); g.fillText(green ? 'LEV·WU 405' : 'LEV·WU 412', B(0), y(.395) + 1, 80);
   }
-  const t = new THREE.CanvasTexture(fit(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy; return t;
+  const t = new THREE.CanvasTexture(fit(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy; return press(t);
 };
 
 export function body() {
