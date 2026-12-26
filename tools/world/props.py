@@ -26,7 +26,7 @@ lanes = shapely.STRtree([l for l, _, _ in road_shapes])
 flats = shapely.STRtree([g.centroid for g, h in zip(survey, rises) if h > 9 and g.area > 90])  # where many live in one house, the kerb is full
 for n, (l, w, c) in enumerate(road_shapes):
     if c not in ("primary", "secondary", "tertiary", "residential", "unclassified", "living_street", "pedestrian"): continue
-    w -= 3 if c not in ("living_street", "pedestrian") else 0
+    w = ways[n][1]
     def beside(t, off):
         p, q = l.interpolate(t), l.interpolate(min(l.length, t + .5)); o = l.interpolate(max(0, t - .5)); dx, dz = q.x - o.x, q.y - o.y; k = math.hypot(dx, dz) or 1
         return p.x - dz / k * off, p.y + dx / k * off, math.atan2(dx, dz)
