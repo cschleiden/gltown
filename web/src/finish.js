@@ -91,7 +91,7 @@ export function finish(renderer, scene, camera, signs) { let share = 1, drawn = 
       vec2 e = vUv - .5; c *= 1. - dot(e, e) * .32;
       #ifdef TONE_MAPPING
       c = CustomToneMapping(c * exp2(texture2D(eye, vec2(.5)).r));
-      { float l = dot(c, vec3(.2126, .7152, .0722)); c = max(mix(vec3(l), c, 1.14 - .16 * smoothstep(.0, .12, c.g - max(c.r, c.b))), 0.); c = mix(c, c * c * (3. - 2. * c), .22); c *= mix(vec3(.985, .995, 1.02), vec3(1.015, 1., .98), smoothstep(.02, .5, l)); } // a little more colour and contrast, cool shade beside warm light
+      { float l = dot(c, vec3(.2126, .7152, .0722)); c = max(mix(vec3(l), c, 1.14 - .16 * smoothstep(.0, .12, c.g - max(c.r, c.b))), 0.); c = mix(c, c * c * (3. - 2. * c), .22 * (1. - smoothstep(.45, .8, l))); c *= 1. - .13 * smoothstep(.55, 1., l); c *= 1. + .1 * smoothstep(.93, 1., l); c *= mix(vec3(.985, .995, 1.02), vec3(1.015, 1., .98), smoothstep(.02, .5, l)); } // a little more colour and contrast, cool shade beside warm light
       #endif
       gl_FragColor = vec4(c, 1.);
       #include <colorspace_fragment>

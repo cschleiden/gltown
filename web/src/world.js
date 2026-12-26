@@ -88,6 +88,7 @@ export class World {
   #missed(list, key, e) { list.delete(key); if ((this.tries = (this.tries ?? 0) + 1) > 6) this.failed = e; } // the next roam() tries again
   // Resolves when everything within reach is built. Without a drawing loop it does the building itself.
   async arrive(x, z, reach = 60) {
+    for (const [k, t] of [...this.tiles]) if (this.#distance(k, x, z) > this.REACH + 150) this.#drop(k, t); // after a leap, before anything new comes: tiles 3.2 km apart share a place in the picture of the light (daylight.js)
     this.#at = { x, z }; const n = this.city.square, near = Math.max(700, reach), around = [...this.squares.keys()].filter((k) => this.#distance(k, x, z, n) < near), keys = this.#wanted(x, z, reach); this.#spread(x, z, near, 99); for (const k of keys) if (!this.tiles.has(k) && !this.#fetching.has(k)) this.#fetch(k);
     while (keys.some((k) => !this.tiles.has(k)) || around.some((k) => !this.squares.get(k).there)) { if (this.failed) throw this.failed; if (!this.running) while (this.#work.length || this.#steps.length) this.build(1e3); await new Promise((r) => setTimeout(r, 4)); }
   }
