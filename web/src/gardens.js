@@ -5,6 +5,7 @@ import { mergeGeometries } from './merge.js';
 import { bins } from './houses.js';
 import { FENCES } from './materials/gardens.js';
 import { box, tint } from './pieces.js';
+import { LAYER } from './lawn.js';
 
 const [HEDGE, BARS, LATTICE, PICKETS, SCREEN, WALL] = [0, 1, 2, 3, 4, 5], TAU = Math.PI * 2, UP = new THREE.Vector3(0, 1, 0), CELL = 12, PATCH = 250, LOT = 80; // LOT: how many hedges and fences are built in one go
 const chance = (s) => () => (s = s * 16807 % 2147483647) / 2147483647, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
@@ -172,7 +173,7 @@ export function gardens(world, data, mats, greenery, garages) {
 export function greenery(mats, small) {
   const group = new THREE.Group(), lots = new Map(), colour = new THREE.Color(), last = new THREE.Vector3(1e9, 0, 0);
   const REACH = small ? { full: 9, less: 24, panel: 14, shrub: 20, lump: 90, plant: 14 } : { full: 17, less: 48, panel: 30, shrub: 34, lump: 140, plant: 32 };
-  const copies = (geo, mat, most, { shadow = false, tinted = true } = {}) => { const o = new THREE.InstancedMesh(geo, mat, most); o.count = 0; o.visible = false; o.frustumCulled = false; o.castShadow = shadow; o.receiveShadow = true; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (tinted) o.setColorAt(0, new THREE.Color('#fff')); group.add(o); return o; };
+  const copies = (geo, mat, most, { shadow = false, tinted = true } = {}) => { const o = new THREE.InstancedMesh(geo, mat, most); o.count = 0; o.visible = false; o.frustumCulled = false; o.castShadow = shadow; o.receiveShadow = true; if (!shadow) o.layers.set(LAYER); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (tinted) o.setColorAt(0, new THREE.Color('#fff')); group.add(o); return o; };
   const full = GREENS.map((g, k) => copies(metre(g, (small ? 60 : 110) * (g.conifer ? 1.45 : 1), 1.08, 11 + k), mats.leaves, 480)), less = GREENS.map((g, k) => copies(metre(g, 24, 2, 31 + k), mats.leaves, 1300));
   const panels = Object.fromEntries(Object.entries(PANELS).map(([k, f]) => [k, copies(mergeGeometries(f().map((g) => (g.index ? g.toNonIndexed() : g))), mats.laths, 260)]));
   const bushes = SHRUBS.map((s) => bush(s, small ? 60 : 150)), leafy = bushes.map(([g]) => copies(g, mats.leaves, 160)), blooms = bushes.map(([, g]) => g && copies(g, mats.flora, 160)), body = [lump(2), lump(1)], lumps = [0, 1, 2, 3].map((k) => copies(body[k >> 1], mats[k & 1 ? 'conifer' : 'hedge'], k > 1 ? 2600 : 400, { shadow: true })) /* near ones, and with fewer corners those further off: there are hundreds */;

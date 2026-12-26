@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { GROWN, lawn } from './materials/lawn.js';
 
 const chance = (s) => () => (s = s * 16807 % 2147483647) / 2147483647, TAU = Math.PI * 2;
-const SIDE = 1536, WIDE = 115, AGAIN = 18, LAYER = 1; // the plan: pixels, metres, and how far you walk until the next; the blades are on a layer of their own, which mirrors do not see
+const SIDE = 1536, WIDE = 115, AGAIN = 18; // the plan: pixels, metres, and how far you walk until the next
+export const LAYER = 1; // the blades, and small things in gardens (gardens.js), are on a layer of their own, which windows and cars do not mirror
 const PATCH = 2, MOST = 3000, REACH = 40, NEAR = 7, MIDDLE = 18; // blades come in squares of 2 m; how many stand in one at your feet, and up to where each kind of them is drawn
 const thinned = (d) => Math.min(1, (FULL / Math.max(d, .1)) ** FEWER), FULL = 5.5, FEWER = 1.45; // share of the blades that is left at a distance; those are wider
 
