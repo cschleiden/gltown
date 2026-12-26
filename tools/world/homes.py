@@ -4,8 +4,8 @@ import numpy as np
 import random
 import shapely
 import zlib
-from .base import E0, N0, inside, wide
-from .buildings import parts_of_houses, solids
+from .base import E0, N0, dump, inside, wide
+from .buildings import houses, parts_of_houses, solids
 from .garages import drives
 from . import plots, sites
 from .roads import ways
@@ -51,24 +51,33 @@ for l in groups.values():
     if 2 in h.uses and not any(u in (0, 3) for u in h.uses) or h.foot.area < 35: continue
     c = h.foot.centroid; h.key = f"{round(c.x + E0)} {round(N0 - c.y)}"; h.rnd = random.Random(zlib.crc32(h.key.encode())); h.here = inside(c.x, c.y); h.own = 0 in h.uses and h.foot.area < 420; h.lives = 0 in h.uses; homes.append(h)
 
-# Front doors, by the rule of houses.js: in the middle of the upright wall nearest to a street
+def hidden(place):  # the walls of a house that a neighbour covers: the middle of the foot, which way it faces, both as in houses.json
+    out = []; _, ox, oz, _, spots, walls = houses[place][:6]
+    for f, cover in zip(walls, houses[place][12]):
+        q = np.array([spots[3 * i:3 * i + 3] for i in (f[0] if isinstance(f[0], list) else f)], float) / 10
+        if cover / 10 >= q[:, 2].min() + 2: out.append(q[:, :2].mean(0) + [ox / 10, oz / 10])
+    return out
+# Front doors: in the middle of the upright wall nearest to a street that no neighbour covers. houses.js gets them from here (doors.json), so that path, yard and door agree
 streets = shapely.STRtree([l for l, *_ in ways]); half = np.array([w / 2 for _, w, *_ in ways])
 def nearest(p, reach):
     k = streets.query(p, predicate="dwithin", distance=reach + 6); d = shapely.distance(np.array([ways[i][0] for i in k], dtype=object), p) - half[k] if len(k) else []; return min(d) if len(d) and min(d) < reach else None
 def door(part):
-    _, key, use_, _, faces = part
+    _, key, use_, _, faces, place = part
     if use_ != 0: return None
     rings = [np.array(f[1]).reshape(-1, 3) / 100 for f in faces]; low = min(q[:, 2].min() for q in rings); best = None; tone = zlib.crc32(key.encode()) % 997; chance = lambda k: math.sin(tone * 127.1 + k * 311.7) * 43758.5453 % 1
     if max(q[:, 2].max() for q in rings) - low < 3.5: return None
+    covered = hidden(place) if place is not None else []
     for f, q in zip(faces, rings):
         if f[0] != 0: continue
         if (q[0] == q[-1]).all(): q = q[:-1]
         e = np.roll(q, -1, 0); nx, nz = ((q[:, 2] - e[:, 2]) * (q[:, 1] + e[:, 1])).sum(), ((q[:, 0] - e[:, 0]) * (q[:, 2] + e[:, 2])).sum(); l = math.hypot(nx, nz)
         if l < .1 or len(q) > 5: continue
         n = np.array([nx, nz]) / l; s = q[:, 0] * n[1] - q[:, 1] * n[0]; w = np.ptp(s)
-        if w <= 3 or q[:, 2].min() > low + 1.5 or np.ptp(q[:, 2]) < 1.3: continue
+        if w <= 3 or q[:, 2].min() > low + 1.5 or q[:, 2].max() < low + 2.9 or any(math.dist(q[:, :2].mean(0), c) < .3 for c in covered): continue
         bays = max(1, round(w / BAY)); m = q[0, :2] + np.array([n[1], -n[0]]) * (s.min() + (int((bays - 1) / 2 + chance(6) * .99) + .5) * w / bays - s[0]); d = nearest(shapely.Point(m + n * 2), 40)
-        if d is not None and (best is None or d < best[0]): best = (d, m, n)
+        if d is None or best is not None and d >= best[0]: continue
+        if sum(any(built.near(shapely.Point(q[0, :2] + np.array([n[1], -n[0]]) * (s.min() + w * e - s[0]) + n * o)) for o in (.4, 2)) for e in (.25, .5, .75)) > 1: continue  # a neighbour stands against it
+        best = (d, m, n, place)
     return best
 def way_to(m, n):  # the path from a front door to the sidewalk, or to a lane or driveway
     for out in (12, 20):
@@ -79,7 +88,7 @@ paths = []
 for h in homes:
     h.doors = sorted((best for p in h.parts if (best := door(p))), key=lambda d: d[0])[:1 if h.own else 6]; h.paths = []
     if sites.own.intersects(h.foot): continue  # the site has its own way in
-    for _, m, n in h.doors:
+    for _, m, n, _ in h.doors:
         p = way_to(m, n)
         if p is not None and p.length < 20 and (q := shapely.LineString([m + n * .3, p.coords[-1]])).intersection(built.at(q)).length < .2: h.paths.append(p)
     paths += h.paths
@@ -106,3 +115,6 @@ for k in sorted(rest_of):  # a strip of garden without a house belongs to the ho
     if not u.startswith(HOME) or g.area > 900: continue
     touch = sorted(((g.boundary.intersection(lands[m][1].buffer(.03)).length, l[0]) for m in land_tree.query(g, predicate="dwithin", distance=.02) if (l := has.get(m)) and len(l) == 1), reverse=True)
     if touch and touch[0][0] > 4 and touch[0][0] > 2 * sum(t[0] for t in touch[1:]): yards[touch[0][1]].append(g); rest_of.discard(k)
+# For houses.js: by the place in houses.json where a door is (cm) and which way it faces (1/100), or 0 where another part of the same home has it
+doors = {p[5]: 0 for h in homes if h.own and h.doors for p in h.parts if p[5] is not None} | {d[3]: [round(float(v) * 100) for v in (*d[1], *d[2])] for h in homes for d in h.doors if d[3] is not None}
+print("front doors", sum(v != 0 for v in doors.values()), "parts without", sum(v == 0 for v in doors.values())); dump("doors.json", doors)

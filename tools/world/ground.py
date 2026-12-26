@@ -16,6 +16,7 @@ from .buildings import solids
 from .garages import drives
 from . import plots
 from .greens import grass_tone, lush, stone_tone
+from . import yards
 from .repairs import mend, seam, worn
 from .sites import asphalt, basins, lawn as mown, sand, slabs
 from .surfaces import cut
@@ -77,7 +78,7 @@ guide = []  # at crossings with signals, white slabs with ribs lead to the kerb
 for r in rules:
     if r["kind"] != "lights": continue
     for s in (-1, 1): u = s * (r["w"] / 2 + .52); x, z = r["x"] - r["dz"] * u, r["z"] + r["dx"] * u; guide += [shapely.LineString([(x - r["dx"] * 1.9, z - r["dz"] * 1.9), (x + r["dx"] * 1.9, z + r["dz"] * 1.9)]).buffer(.36, cap_style="flat"), shapely.LineString([(x, z), (x - r["dz"] * s * 3, z + r["dx"] * s * 3)]).buffer(.36, cap_style="flat")]
-flats = cut([w for w in ways if w[2] != 3 or not w[0].intersects(slabs)], dict(slabs=slabs.difference(basins), sand=sand, bays=shapely.union_all([g for g, _ in bays]).difference(houses), paint=paint, mend=mend, worn=worn, seam=seam, stones=stones, guide=shapely.union_all(guide), across=across, town=town.difference(shapely.union_all([walls, *green])), grass=shapely.union_all(green).difference(houses).simplify(.25), parking=shapely.union_all([*lots, asphalt]).difference(houses), square=shapely.union_all(squares).difference(houses), water=shapely.union_all(wet)), walls, houses, tracks, drives, shapely.union_all([v.stub for v in levels]), shapely.union_all([*[v.hole for v in levels], *wet]))
+flats = cut([w for w in ways if w[2] != 3 or not w[0].intersects(slabs)], dict(**yards.layers, slabs=slabs.difference(basins), sand=sand, bays=shapely.union_all([g for g, _ in bays]).difference(houses), paint=paint, mend=mend, worn=worn, seam=seam, stones=stones, guide=shapely.union_all(guide), across=across, town=town.difference(shapely.union_all([walls, *green])), grass=shapely.union_all(green).difference(houses).simplify(.25), parking=shapely.union_all([*lots, asphalt]).difference(houses), square=shapely.union_all(squares).difference(houses), water=shapely.union_all(wet)), walls, houses, tracks, drives, shapely.union_all([v.stub for v in levels]), shapely.union_all([*[v.hole for v in levels], *wet]))
 dump("areas.json", flats)
 # The painted picture takes its lawns and private paving from the aerial photos. In the game, green in it becomes grass, brown earth and grey paving.
 forest = Image.new("L", size, 0); fd = ImageDraw.Draw(forest); kept = Image.new("L", size, 0); kd = ImageDraw.Draw(kept)
@@ -93,7 +94,7 @@ for g in wet: fill(bd, g.buffer(1), 255, PX)  # islands too
 large = lambda a: np.stack([np.asarray(Image.fromarray(a[..., k].astype(np.float32)).resize(size, Image.BICUBIC)) for k in range(a.shape[-1])], -1)
 picture = lambda c: np.where(c <= .0031308, c * 12.92, 1.055 * np.clip(c, 1e-6, 1) ** (1 / 2.4) - .055) * 255
 soften = lambda i: np.asarray(i.filter(ImageFilter.GaussianBlur(1.1))).astype(np.float32)[..., None] / 255
-kept = np.asarray(kept); grown = np.clip((large(lush[..., None]) - .5) * 3 + .5, 0, 1); grown = np.where(kept[..., None] == 255, 1, grown); lawn, paved = picture(large(grass_tone)), picture(large(stone_tone))
+kept = np.asarray(kept); grown = np.clip((large(lush[..., None]) - .5) * 3 + .5, 0, 1); front = Image.new("L", size, 128); hd = ImageDraw.Draw(front); [fill(hd, g, v, PX) for g, v in ((yards.paved, 0), (yards.beds, 0), (yards.lawn, 255))]; front = np.asarray(front)[..., None]; grown = np.where(front == 255, 1, np.where(front == 0, 0, grown)); grown = np.where(kept[..., None] == 255, 1, grown); lawn, paved = picture(large(grass_tone)), picture(large(stone_tone))
 # Every plot is paved in its own way, as neighbours never bought the same stones: the photo's light and dark on the usual colour of one of six kinds (streets.js draws their pattern by hue).
 KINDS = [("#a19f9b", 30), ("#77777a", 17), ("#8a786f", 15), ("#aca597", 13), ("#6b6a68", 13), ("#b5b1a8", 12)]  # grey pavers, asphalt, red bricks, sandy slabs, dark pavers, pale concrete; the numbers are chances
 own = Image.new("RGB", size, "#000000"); od = ImageDraw.Draw(own); rim = Image.new("L", size, 0); rd = ImageDraw.Draw(rim)

@@ -124,7 +124,7 @@ for b in LOD2:
         if part: mark = part + "*" if heads.setdefault(part, b[0]) != b[0] else part
         if part and fronts and fronts[-1][0] is foot: fronts.pop()
     row = ROWS.get(key); age = ages.setdefault(row[0] if row else key, period(row[0], row[1], row[2], not pitched) if row else period(key, foot, high - low, not pitched))
-    if use != 1: parts_of_houses.append((foot, key, use, age, b[5]))  # for the gardens, neighbours too
+    if use != 1: parts_of_houses.append((foot, key, use, age, b[5], len(houses) if here and b[0] not in REPLACED else None))  # the last: its place in houses.json; for the gardens, neighbours too
     if not here: continue  # a neighbour in the next tile
     own, whole = (ROOFS.get(str(k)) or [0, 0] for k in (b[0], key)); colour = [a or c for a, c in zip(own, whole)]
     if any(colour): roofs[len(houses)] = colour
