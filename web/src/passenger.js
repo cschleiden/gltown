@@ -73,8 +73,8 @@ export class Passenger {
 
   // On foot, a few times a second: which station am I at, and is there an open door?
   search(dt, driving) {
-    if ((this.age += dt) < .12) return; this.age = 0; const { me } = this; this.door = this.on || driving ? null : this.#doorway(); this.stop = null;
-    if (!this.on && !driving) for (const line of this.trains.lines) for (const stop of line.stops) { let d = 1e9; for (let s = stop.a; s <= stop.b; s += 4) { const p = line.point(s); d = Math.min(d, Math.hypot(p.x - me.x, p.z - me.z)); } if (d < NEAR) this.stop = { line, stop }; }
+    if ((this.age += dt) < .12) return; this.age = 0; const { me } = this; this.door = this.on || driving ? null : this.#doorway(); this.stop = null; this.far = 1e9;
+    if (!this.on && !driving) for (const line of this.trains.lines) for (const stop of line.stops) { let d = 1e9; for (let s = stop.a; s <= stop.b; s += 4) { const p = line.point(s); d = Math.min(d, Math.hypot(p.x - me.x, p.z - me.z)); } this.far = Math.min(this.far, d); if (d < NEAR && d < (this.other ?? 1e9)) this.stop = { line, stop }; } // other: how far the nearest bus stop is
     this.#show();
   }
   say(text) { this.said = text; this.until = performance.now() + 4000; this.age = 1; this.#show(); }
