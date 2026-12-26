@@ -265,6 +265,6 @@ for r in layer("buildings"):
     if mark and here:
         c = r["g"].centroid
         places.append(dict(name=mark[0], x=round(c.x), z=round(c.y), h=round(max([rises[i] for i in surveyed.query(r["g"], predicate="intersects") if survey[i].intersection(r["g"]).area > .5 * survey[i].area], default=known_height(r) or mark[1] or GUESSED[r["id"]])), size=r["g"].area))
-places += [dict(name=s["name"], x=round(place(s, s["middle"])[0]), z=round(place(s, s["middle"])[1]), h=s["height"], size=3000) for s in SITES if inside(*s["at"][:2])]
+places += [dict(name=s["name"], x=round(place(s, s["middle"])[0]), z=round(place(s, s["middle"])[1]), h=s["height"], size=3000) for s in SITES if "middle" in s and inside(*s["at"][:2])]  # a site without a middle, such as a home, gets no sign and no name on the map
 print("buildings only the map has", len(buildings), stats, "landmarks", len(places))
 dump("buildings.json", buildings)

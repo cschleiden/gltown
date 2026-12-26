@@ -1,6 +1,8 @@
 // Pictures for the street furniture, all on one sheet: German road signs, timetables, covers in the road, what lies on a market stall.
 // The road signs follow the pictures of the traffic regulations (StVO), which are free to use. Street names get sheets of their own.
 import * as THREE from 'three';
+import { fit } from './thrift.js';
+import { press } from './press.js';
 
 const N = 8, S = 256; // cells a side, pixels a cell
 const BLUE = '#1f4e9b', RED = '#c1121c', YELLOW = '#f6b60d', INK = '#16181a', PAPER = '#f4f4f0';
@@ -54,7 +56,9 @@ const DRAW = {
   info: [(k) => { k.all('#efe9da'); k.rect(0, 0, 100, 13, '#5a2f25'); k.text('Bergisch Gladbach', 50, 7, 8, '#f3e9d3'); k.rect(6, 19, 50, 36, '#a89a7c'); k.shape([[6, 55], [6, 42], [20, 30], [34, 42], [44, 34], [56, 44], [56, 55]], '#6e5f48'); for (let i = 0; i < 9; i++) k.rect(60, 20 + i * 4, 28 + rnd() * 8, 1.6, '#5c564c'); for (let i = 0; i < 9; i++) k.rect(6, 61 + i * 4, 74 + rnd() * 14, 1.6, '#5c564c'); }],
   way: [(k) => { k.all('#f6f6f2'); k.rect(0, 0, 100, 5, '#c8102e'); k.rect(0, 95, 100, 5, '#c8102e'); k.bike(18, 52, 26, '#c8102e'); k.text('Zentrum', 60, 52, 34, '#c8102e', .6); }],
   poster1: [poster('#245a7c', '#f0b24a', 'SOMMER', 'im Bergischen Land')], poster2: [poster('#7b2f4a', '#e7a4a0', 'KONZERT', 'Samstag um 20 Uhr')],
-  cover: [(k) => { k.all('#4b4a47'); k.disc(50, 50, 49, '#5d5b57'); k.disc(50, 50, 45, '#3b3a38'); k.disc(50, 50, 42, '#605e5a'); k.g.save(); k.g.beginPath(); k.g.arc(50, 50, 40, 0, 7); k.g.clip(); for (let y = 0; y < 12; y++) for (let x = 0; x < 12; x++) k.rect(4 + x * 8 + (y % 2) * 4, 4 + y * 8, 4.6, 4.6, (x + y) % 5 ? '#454340' : '#6d6a65'); k.g.restore(); k.disc(50, 50, 13, '#77736c'); for (let i = 0; i < 8; i++) k.disc(50 + 27 * Math.cos(i * .785), 50 + 27 * Math.sin(i * .785), 3.4, '#121212'); }],
+  cover: [(k) => { k.all('#83817b'); k.disc(50, 50, 50, '#8f8d87'); for (let i = 0; i < 90; i++) { const a = rnd() * 7, r = 43 + rnd() * 7; k.disc(50 + r * Math.cos(a), 50 + r * Math.sin(a), .5 + rnd() * .8, pick(['#6b6964', '#aaa7a0', '#77746e'])); } k.disc(50, 50, 41.5, '#1d1d1c'); k.disc(50, 50, 40.3, '#6a655f'); k.disc(50, 50, 37, '#37332f'); k.disc(50, 50, 35.8, '#5b554e'); // a ring of concrete, the frame, the lid with its squares and holes
+    k.g.save(); k.g.beginPath(); k.g.arc(50, 50, 35, 0, 7); k.g.clip(); for (let y = 0; y < 12; y++) for (let x = 0; x < 12; x++) { const X = 11 + x * 6.6 + (y % 2) * 3.3, Y = 12 + y * 6.6; k.rect(X, Y + .6, 4.4, 4.2, '#2f2b28'); k.rect(X, Y, 4.2, 3.8, (x * 7 + y * 3) % 5 ? '#6f6860' : '#7c746a'); } k.g.restore(); k.disc(50, 50, 13.5, '#3a3632'); k.disc(50, 50, 12.4, '#7e7972'); for (let i = 0; i < 40; i++) k.disc(50 + (rnd() - .5) * 17, 50 + (rnd() - .5) * 17, .6, '#65605a'); for (let i = 0; i < 16; i++) k.disc(50 + 25 * Math.cos(i * .3927), 50 + 25 * Math.sin(i * .3927), 2.2, '#0d0d0d'); }],
+  cap: [(k) => { k.all('#2a2826'); k.disc(50, 50, 50, '#2a2826'); k.disc(50, 50, 44, '#5e5851'); k.disc(50, 50, 33, '#37332f'); k.disc(50, 50, 30, '#6d665e'); k.rect(30, 46, 40, 8, '#23201e'); }],
   drain: [(k) => { k.all('#5f5d59'); k.rect(5, 4, 90, 92, '#4a4845'); for (let i = 0; i < 7; i++) { k.rect(10, 9 + i * 12.2, 80, 7, '#0c0d0e'); k.rect(47, 9 + i * 12.2, 6, 7, '#55534f'); } }],
   hatch: [(k) => { k.all('#585652'); k.rect(3, 3, 94, 94, '#6a6762'); k.rect(7, 7, 86, 86, '#504e4a'); for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) k.line([[12 + x * 9 + 1, 12 + y * 9 + ((x + y) % 2 ? 1 : 5)], [12 + x * 9 + 5, 12 + y * 9 + ((x + y) % 2 ? 5 : 1)]], 1.8, '#77746e'); }],
   horn: [(k) => { k.all('#f7bf0a'); k.ring(47, 48, 17, 7, INK); k.line([[34, 59], [24, 66]], 7, INK); k.shape([[60, 55], [88, 66], [82, 78], [52, 64]], INK); k.text('Leerung', 50, 90, 9); }],
@@ -72,7 +76,7 @@ const NAMES = Object.keys(DRAW); if (NAMES.length > N * N) throw new Error('no r
 export function sheet() {
   const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = N * S; g.fillStyle = '#c4c6c6'; g.fillRect(0, 0, c.width, c.height);
   NAMES.forEach((n, i) => { g.save(); g.beginPath(); g.rect(i % N * S, Math.floor(i / N) * S, S, S); g.clip(); g.translate(i % N * S + 4, Math.floor(i / N) * S + 4); g.scale((S - 8) / 100, (S - 8) / 100); DRAW[n][0](kit(g)); g.restore(); });
-  g.fillStyle = '#fff'; g.fillRect(0, 0, S, S); return Object.assign(new THREE.CanvasTexture(c), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 });
+  g.fillStyle = '#fff'; g.fillRect(0, 0, S, S); return press(Object.assign(new THREE.CanvasTexture(fit(c)), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }));
 }
 export const cell = (name, u, v) => { const i = NAMES.indexOf(name); if (i < 0) throw new Error(`no picture ${name}`); const e = 4.5 / S, k = 1 - 2 * e; return [(i % N + e + u * k) / N, 1 - (Math.floor(i / N) + e + (1 - v) * k) / N]; };
 
@@ -90,7 +94,7 @@ export function nameSheets(names) {
   for (let at = 0; at < names.length; at += cols * rows) {
     const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = cols * px; c.height = Math.ceil(Math.min(cols * rows, names.length - at) / cols) * py; g.textAlign = 'center'; g.textBaseline = 'middle';
     names.slice(at, at + cols * rows).forEach((n, i) => { const x = i % cols * px, y = Math.floor(i / cols) * py; g.fillStyle = PAPER; g.fillRect(x, y, px, py); g.fillStyle = BLUE; g.fillRect(x + 5, y + 5, px - 10, py - 10); g.fillStyle = PAPER; g.font = '600 50px Barlow, "DIN Alternate", Arial, sans-serif'; g.fillText(n, x + px / 2, y + py / 2 + 3, px - 36); });
-    out.push(Object.assign(new THREE.CanvasTexture(c), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }));
+    out.push(press(Object.assign(new THREE.CanvasTexture(fit(c)), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }), { own: true }));
   }
   return out;
 }

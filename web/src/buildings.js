@@ -1,6 +1,7 @@
 // Houses from their footprints: walls with windows, shops at street level, tiled or flat roofs, a front door.
 import * as THREE from 'three';
 import { storeysOf } from './houses.js';
+import { atStation } from './station.js';
 
 const PLASTER = ['#f1ede4', '#ece4d3', '#f0e5c8', '#e3ded4', '#e0d3bd', '#d5cfc4', '#ecd6b8', '#dcbf9d', '#cfd3cf', '#f4f2ee', '#c79a7c', '#b98468'], BRICK = ['#a8624a', '#9b5a45', '#b27257', '#8f5a48'], ROOF = ['#56565b', '#47494f', '#7a5344', '#8a5742', '#5f5852', '#6b4a3f'];
 const BAY = 2.7;
@@ -12,6 +13,7 @@ export function buildings(world, list, mats) {
   list.forEach(([ring, h, rect, use, holes], id) => {
     const rnd = (k) => { const s = Math.sin(id * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); }, pick = (l, k) => l[Math.floor(rnd(k) * l.length)];
     const rings = [ring, ...(holes ?? [])].map((r) => { const o = []; for (let i = 0; i < r.length; i += 2) o.push([r[i] / 10, r[i + 1] / 10]); return o; }), outer = rings[0], [hx, hz] = outer[0];
+    if (use === 1 && atStation(hx, hz)) return; // built in station.js
     let low = Infinity, high = -Infinity; for (const [x, z] of outer) { const y = world.height(x, z); low = Math.min(low, y); high = Math.max(high, y); }
     if (use === 6) { for (const r of rings) r.forEach((a, i) => world.wall(a, r[(i + 1) % r.length], high + h)); world.solid(rings); return; } // drawn by landmarks.js
     const ground = (low + high) / 2, top = ground + h, eave = rect ? top - Math.min(4.2, h * .4) : top + (use === 1 || use === 2 ? 0 : .35), foot = use === 1 ? top - .35 : low - .6;
@@ -42,7 +44,7 @@ export function buildings(world, list, mats) {
     if (use === 0 && sides.length) { // the front door goes on the wall that is nearest to a street
       let best = null; for (const s of sides) if (s.l > 3) { const x = (s.a[0] + s.b[0]) / 2, z = (s.a[1] + s.b[1]) / 2, r = world.street(x + s.n[0] * 2, z + s.n[2] * 2, 40); if (r && (!best || r.d < best.d)) best = { d: r.d, x, z, s }; }
       if (best) { const { s, x, z } = best, ux = (s.b[0] - s.a[0]) / s.l * .58, uz = (s.b[1] - s.a[1]) / s.l * .58, X = x + s.n[0] * .05, Z = z + s.n[2] * .05, y = Math.max(ground - .1, world.height(x, z)), f = Math.sign(-uz * s.n[0] + ux * s.n[2]) || 1; const w = new THREE.Color('#fff');
-        quad(bin(hx, hz, 'door'), [[X - ux * f, y, Z - uz * f], [X + ux * f, y, Z + uz * f], [X + ux * f, y + 2.25, Z + uz * f], [X - ux * f, y + 2.25, Z - uz * f]], s.n, [[0, 0], [1, 0], [1, 1], [0, 1]], [w, w, w, w]); }
+        quad(bin(hx, hz, 'door'), [[X - ux * f, y, Z - uz * f], [X + ux * f, y, Z + uz * f], [X + ux * f, y + 2.25, Z + uz * f], [X - ux * f, y + 2.25, Z - uz * f]], s.n, [[0, 0], [.25, 0], [.25, 1], [0, 1]], [w, w, w, w]); }
     }
     const highest = top, roof = new THREE.Color(pick(ROOF, 2)).multiplyScalar(1.5);
     for (let n = 0; rect && n < rect.length; n += 8) {

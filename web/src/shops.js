@@ -1,5 +1,7 @@
 // Shops. Where they are, their names and what they sell come from the open map; how they look follows from the kind.
 import * as THREE from 'three';
+import { fit } from './thrift.js';
+import { press } from './press.js';
 import { MIRROR, mirrored } from './reflections.js';
 import { bins } from './houses.js';
 import { behind } from './windows.js';
@@ -44,7 +46,7 @@ function rooms(kinds) { // left half: the back wall of each kind of shop; right 
     office() { for (let i = 0; i < 6; i++) { r(20 + (i % 3) * 78, 50 + Math.floor(i / 3) * 46, 60, 38, '#fbfaf6'); r(23 + (i % 3) * 78, 53 + Math.floor(i / 3) * 46, 54, 22, pick(['#7fa7c4', '#9db78a', '#d8b98a'])); } }, bakery() { heap(['#b97a3b', '#c98f4e', '#9a5f2c', '#d9a760'], 130); }, jewellery() { stand(8, 240, 122, '#39312c'); for (let x = 22; x < 236; x += 22) { disc(x + 6, 112, 7, 10, '#efe6d4'); disc(x + 6, 116, 3, 2, '#d9b04a'); } },
   };
   kinds.forEach((k, i) => { const y = Math.floor(i / 2) * H; for (const [side, f] of [[0, back], [1, front]]) { c.save(); c.translate((i % 2) * W + side * 512, y); c.beginPath(); c.rect(0, 0, W, H); c.clip(); if (!side) { r(0, 0, W, H, LOOK[k][6]); r(0, 146, W, 14, LOOK[k][5]); } f[k](); c.restore(); } });
-  return Object.assign(new THREE.CanvasTexture(c.canvas), { colorSpace: THREE.SRGBColorSpace, anisotropy: 4, generateMipmaps: false, minFilter: THREE.LinearFilter });
+  return press(Object.assign(new THREE.CanvasTexture(fit(c.canvas)), { colorSpace: THREE.SRGBColorSpace, anisotropy: 4, generateMipmaps: false, minFilter: THREE.LinearFilter }));
 }
 
 const glass = (map, kinds) => { // every pane looks into a room 4 m deep, worked out per pixel
@@ -73,14 +75,14 @@ function boards(names, kinds) { // the names, 96 boards to a sheet
     if (i % 96 === 0) { const c = document.createElement('canvas').getContext('2d'); c.canvas.width = 2048; c.canvas.height = 64 * Math.ceil(Math.min(96, names.length - i) / 4); sheets.push(c); }
     const c = sheets.at(-1), L = LOOK[kinds[kind]], x = (i % 4) * 512, y = Math.floor(i % 96 / 4) * 64; c.fillStyle = L[2]; c.fillRect(x, y, 512, 64); c.fillStyle = L[3]; c.font = `${L[4]}, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(name, x + 256, y + 34, 480);
   });
-  return sheets.map((c) => new THREE.MeshStandardMaterial({ map: Object.assign(new THREE.CanvasTexture(c.canvas), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }), roughness: .6, vertexColors: true, userData: { own: true } }));
+  return sheets.map((c) => new THREE.MeshStandardMaterial({ map: press(Object.assign(new THREE.CanvasTexture(fit(c.canvas)), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }), { own: true }), roughness: .6, vertexColors: true, userData: { own: true } }));
 }
 
 let panes = null; // the same for all tiles
-export function shops(world, { kinds, shops: list }, mats) {
+export function* shops(world, { kinds, shops: list }, mats) {
   if (!list.length) return new THREE.Group();
   const bin = bins(), C = new THREE.Color(), white = new THREE.Color('#fff'), pane = { p: [], n: [], u: [], r: [] }, group = new THREE.Group(), signs = boards(list.map((s) => [s[6], s[5]]), kinds);
-  list.forEach(([ox, oz, nx, nz, w10, kind, name], id) => {
+  const build = ([ox, oz, nx, nz, w10, kind, name], id) => {
     const x = ox / 10, z = oz / 10, n = [nx / 1000, 0, nz / 1000], w = w10 / 10, T = [n[2], 0, -n[0]], look = LOOK[kinds[kind]], up = [-.5, 0, .5].map((k) => world.height(x + T[0] * w * k + n[0], z + T[2] * w * k + n[2])), base = Math.max(...up) + .02, low = Math.min(...up) - .3 - base;
     const at = (s, y, out) => [x + T[0] * (s - w / 2) + n[0] * out, base + y, z + T[2] * (s - w / 2) + n[2] * out];
     const quad = (m, P, N, hex, uv) => { const o = bin.at(x, z, m); C.set(hex); for (const i of [0, 1, 2, 0, 2, 3]) bin.put(o, at(...P[i]), N, ...(uv ? uv[i] : [P[i][0] / 2, P[i][1] / 2]), C); };
@@ -92,7 +94,8 @@ export function shops(world, { kinds, shops: list }, mats) {
     const n2 = Math.max(1, Math.round((b - a) / 1.7)); for (let i = 1; i < n2; i++) slab(frame, a + (b - a) * i / n2 - .03, a + (b - a) * i / n2 + .03, .38, top, .11); slab('#c9cbcc', id % 2 ? 1.02 : w - 1.05, id % 2 ? 1.05 : w - 1.02, .9, 1.35, .16);
     slab(look[2], 0, w, 2.56, 3.16, .15); const i = id % 96, u = (i % 4) / 4, rows = Math.ceil(Math.min(96, list.length - id + i) / 4), v = 1 - Math.floor(i / 4) / rows, h = 1 / rows, mid = w / 2, half = Math.min(w / 2 - .05, 2.4); quad(`sign${Math.floor(id / 96)}`, [[mid - half, 2.58, .17], [mid + half, 2.58, .17], [mid + half, 3.14, .17], [mid - half, 3.14, .17]], n, '#fff', [[u + .001, v - h * .984], [u + .249, v - h * .984], [u + .249, v - h * .024], [u + .001, v - h * .024]]);
     if (look[0] && id % 3) for (let s = 0, k = 0; s < w - .01; s += .4, k++) { const e = Math.min(w, s + .4), hex = k % 2 ? '#f3eee2' : look[0], N = [n[0] * .5, .86, n[2] * .5]; for (const m of [N, N.map((q) => -q)]) quad('render', m === N ? [[s, 2.3, 1.15], [e, 2.3, 1.15], [e, 2.72, .16], [s, 2.72, .16]] : [[e, 2.3, 1.15], [s, 2.3, 1.15], [s, 2.72, .16], [e, 2.72, .16]], m, hex); quad('render', [[s, 2.12, 1.16], [e, 2.12, 1.16], [e, 2.3, 1.15], [s, 2.3, 1.15]], n, hex); } // the awning
-  });
+  };
+  for (const [id, s] of list.entries()) { yield; build(s, id); } yield;
   const g = new THREE.BufferGeometry(); for (const [k, v, s] of [['position', pane.p, 3], ['normal', pane.n, 3], ['uv', pane.u, 2], ['room', pane.r, 4]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, s));
   group.add(new THREE.Mesh(g, panes ??= Object.assign(glass(rooms(kinds), kinds), { userData: { shared: true } })), bin.meshes({ render: mats.render, ...Object.fromEntries(signs.map((m, i) => [`sign${i}`, m])) }));
   return group;

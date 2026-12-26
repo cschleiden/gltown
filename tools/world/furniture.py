@@ -12,10 +12,13 @@ import shapely
 from shapely import LineString, Point
 from . import base
 from .base import area, dump, layer, name_of
+from .buildings import hands
 from .garages import drives
 from .ground import houses, lots, rules, squares, town
 from .gardens import fringe
 from .props import parked
+from .repairs import covers
+from .roadbed import banks
 from .levels import DRIVE
 from .roads import clear_of, streets, ways
 from .shops import KIND_NAMES, shops
@@ -39,9 +42,10 @@ for x, z, *_ in trees: hold(x, z, .35)
 for x, z in fringe: hold(x, z, .35)  # hedges, fences and walls of the gardens
 for c in parked:
     for t in (-1.5, 0, 1.5): hold(c[0] + math.sin(c[2]) * t, c[1] + math.cos(c[2]) * t, .95)
+steep = banks(zone); shapely.prepare(steep)
 def free(x, z, r=.12, wall=.15, way=drops, off=.25):
     """Is there room for something round here: off the carriageway, clear of walls, and not in anybody's way in."""
-    p = Point(x, z); return zone.contains(p) and not busy.dwithin(p, r + off) and not houses.dwithin(p, r + wall) and not (way and way.dwithin(p, r)) and alone(x, z, r)
+    p = Point(x, z); return zone.contains(p) and not steep.dwithin(p, r) and not busy.dwithin(p, r + off) and not houses.dwithin(p, r + wall) and not (way and way.dwithin(p, r)) and alone(x, z, r)
 
 items, signs, names, titles = [], [], [], {}  # (thing, x, z, heading), (picture, x, z, heading, height), (street, x, z, heading, height)
 turned = lambda dx, dz: math.atan2(dx, dz)  # the heading of something that faces this way
@@ -81,17 +85,26 @@ def tell(what, n=1): count[what] = count.get(what, 0) + n
 infra = [(r["g"], r["class"], dict(r["source_tags"] or []), name_of(r)) for r in layer("infra") if r["g"].intersects(zone)]
 mapped = lambda *kinds: [(g if g.geom_type == "Point" else g.centroid, t, n) for g, c, t, n in infra if c in kinds and zone.contains(g)]
 
-# Signals. All that face the same way show the same light, and people walk while the cars beside them drive.
-green = lambda dx, dz: round(turned(dx, dz) / (math.pi / 2)) % 2 == 0
-at = [Way(r["x"], r["z"], r["dx"], r["dz"], r["w"]) for r in rules]
-for r, w in zip(rules, at):
-    if r["kind"] != "stop": continue
-    for side in (1, -1) if r["oneway"] and r["w"] > 6 else (1,):
-        if p := w.spot(side, .4, slide=(0, .5, 1, 1.6, -.6, 2.4), way=None): put("signalgo" if green(w.dx, w.dz) else "signalstop", *p, turned(-w.dx, -w.dz)); tell("signals")
-for r, w in zip(rules, at):
-    if r["kind"] == "lights":
+# Signals. Those of one junction follow one plan: its main street and the streets across take turns, and people walk while the cars beside them drive (web/src/signals.js).
+at = [Way(r["x"], r["z"], r["dx"], r["dz"], r["w"]) for r in rules]; lamps, plans, lone = [], {}, set()  # lamps: (thing, x, z, heading, 0 main street or 1 across, second at which its plan begins)
+lit = [i for i, r in enumerate(rules) if r["kind"] in ("stop", "lights")]; todo = set(lit)
+while todo:
+    group = [todo.pop()]
+    for i in group: more = {k for k in todo if math.dist((at[i].x, at[i].z), (at[k].x, at[k].z)) < 30}; todo -= more; group += more
+    first = max(group, key=lambda i: (at[i].w, at[i].x, at[i].z)); x, z = (sum(getattr(at[i], k) for i in group) / len(group) for k in "xz")
+    if not any(rules[i]["kind"] == "stop" for i in group): lone |= set(group)
+    for i in group: plans[i] = (int(abs(at[i].dx * at[first].dx + at[i].dz * at[first].dz) < .7), int(abs(round(x / 4) * 37 + round(z / 4) * 17) % 70))
+for i in lit:
+    r, w = rules[i], at[i]; across, start = plans[i]
+    if r["kind"] == "stop":
+        for side in (1, -1) if r["oneway"] and r["w"] > 6 else (1,):
+            if p := w.spot(side, .4, slide=(0, .5, 1, 1.6, -.6, 2.4), way=None): lamps.append(("signal", *p, turned(-w.dx, -w.dz), across, start)); hold(*p, .12); tell("signals")
+    else:
         for side in (1, -1):
-            if p := w.spot(side, 2.4, way=None, slide=(0, .4, -.4, -4.8, -5.2, 1)): put("walkstop" if green(w.dx, w.dz) else "walkgo", *p, turned(w.dz * side, -w.dx * side)); tell("signals for walkers")
+            if p := w.spot(side, 2.4, way=None, slide=(0, .4, -.4, -4.8, -5.2, 1)): lamps.append(("walk", *p, turned(w.dz * side, -w.dx * side), 1 - across, start)); hold(*p, .12); tell("signals for walkers")
+        if i in lone:  # a crossing between junctions has its own signals for the cars
+            for v in (w,) if r["oneway"] else (w, w.back()):
+                if p := v.spot(1, -3.2, way=None, slide=(0, -.5, -1, .5)): lamps.append(("signal", *p, turned(-v.dx, -v.dz), across, start)); hold(*p, .12); tell("signals")
 
 # Signs that go with the paint.
 def twin(x, z, dx, dz):
@@ -301,13 +314,14 @@ for l in inner:
             if q := Way(*p, v.dx, v.dz, 0).spot(1, 1.5, off=0, r=.2, slide=(0, .3, -3, -3.3)): put("bin", *q, a, .25); tell("bins")
         if p := v.spot(-side, 5, off=.7, r=.5): put("tub", *p, 0, .55); tell("flower tubs")
 
-# Boxes for power and telephone, at the back of the sidewalk.
+# Boxes for power and telephone, at the back of the sidewalk, but not in front of a landmark.
+sights = shapely.union_all([g for name, g in hands])
 for l, w, cls, oneway, link, name in streets:
     if cls not in CLASS: continue
     throw(*l.coords[0]); t = rnd.uniform(15, 90)
     while t < l.length - 8:
         v = along(l, t, w); side = rnd.choice((1, -1)); a = turned(v.dz * side, -v.dx * side)
-        if p := v.spot(side, 0, off=SIDEWALK - .24, r=.2, wall=-.03, slide=(0, 2, -2, 4)):
+        if (p := v.spot(side, 0, off=SIDEWALK - .24, r=.2, wall=-.03, slide=(0, 2, -2, 4))) and not sights.dwithin(Point(*p), 9):
             put("cabinet" if rnd.random() < .55 else "switchbox", *p, a, .65); tell("power boxes")
             if rnd.random() < .3 and (q := Way(*p, v.dx, v.dz, 0).spot(1, 1.25, off=0, r=.2, wall=-.03, slide=(0,))): put("switchbox", *q, a, .4); tell("power boxes")
         t += rnd.uniform(90, 170)
@@ -325,25 +339,36 @@ for l, w, cls, oneway, link, name in streets:  # no stopping on the main roads
         for v in (along(l, t, w),) if oneway else (along(l, t, w), along(l, t, w).back()):
             if p := v.spot(1, 0): sign(*p, turned(-v.dx, -v.dz), "nostop"); tell("no stopping")
 
-# Covers in the road, and gullies along the kerb.
+# Covers in the road (repairs.py), caps over valves, gullies along the kerb, and what grows in its joints.
 edge = road.boundary; shapely.prepare(edge)
+items += [("cover", x, z, a) for x, z, a in covers]; tell("manhole covers", len(covers))
 for l, w, kind, side in ways:
     if kind not in (0, 2) or l.length < 12: continue
     throw(*l.coords[0])
-    for t in range(8, int(l.length) - 3, 44):
-        v = along(l, t + rnd.uniform(-3, 3), w); u = rnd.uniform(-.8, .8); items.append(("cover", v.x - v.dz * u, v.z + v.dx * u, rnd.random() * 6)); tell("manhole covers")
-    if not side: continue
+    if not side:
+        for t in range(8, int(l.length) - 3, 44): v = along(l, t + rnd.uniform(-3, 3), w); u = rnd.uniform(-.8, .8); items.append(("cover", v.x - v.dz * u, v.z + v.dx * u, rnd.random() * 6)); tell("manhole covers")
+        continue
     for t in range(11, int(l.length) - 3, 27):
         v = along(l, t, w)
         for s in (-1, 1):
             u = s * (w / 2 - .2); x, z = v.x - v.dz * u, v.z + v.dx * u
             if .1 < edge.distance(Point(x, z)) < .3 and road.contains(Point(x, z)): items.append(("drain", x, z, turned(v.dz, -v.dx))); tell("gullies")
         if t % 5 == 0 and (p := v.spot(rnd.choice((1, -1)), 0, off=1.1, r=.4)): items.append(("hatch", *p, turned(v.dz, -v.dx))); tell("covers in the sidewalk")
+    t = rnd.uniform(4, 40)
+    while t < l.length - 3:  # caps over valves, often two or three together
+        v = along(l, t, w); u = rnd.uniform(-.8, .8) * w / 2
+        for k in range(rnd.choice((1, 1, 2, 3))): f = k * .45; items.append(("cap", v.x + v.dx * f - v.dz * u, v.z + v.dz * f + v.dx * u, turned(v.dx, v.dz))); tell("valve caps")
+        t += rnd.uniform(15, 60)
+    main = CLASS.get(next((s[2] for s in streets if s[0] is l), ""), 0) >= 3; t = rnd.uniform(0, 9)
+    while t < l.length:  # less where many cars pass
+        v = along(l, t, w); s = rnd.choice((-1, 1)); u = s * (w / 2 + rnd.choice((-.01, -.01, .15))); x, z = v.x - v.dz * u, v.z + v.dx * u
+        if edge.distance(Point(x, z)) < .2: items.append((rnd.choice(("weed1", "weed2", "weed3")), x, z, rnd.random() * 6)); tell("weeds")
+        t += rnd.expovariate(1 / (14 if main else 6))
 
 own = lambda l: [q for q in l if base.X0 <= q[1] < base.X1 and base.Z0 <= q[2] < base.Z1]
-out_there = shapely.union_all([road.buffer(-.05), *PARTS]); shapely.prepare(out_there); keep = lambda l: [q for q in l if q[0] in ("cover", "drain", "hatch") or not shapely.contains_xy(out_there, q[1], q[2])]  # what the map has beside a street or stream can end up in it
-items, signs, names = own(keep(items)), own(keep(signs)), own(names); used = sorted({n[0] for n in names}); names = [(used.index(n[0]), *n[1:]) for n in names]; titles = [list(titles)[i] for i in used]
+out_there = shapely.union_all([road.buffer(-.05), *PARTS]); shapely.prepare(out_there); keep = lambda l: [q for q in l if q[0] in ("cover", "drain", "hatch", "cap", "weed1", "weed2", "weed3") or not shapely.contains_xy(out_there, q[1], q[2])]  # what the map has beside a street or stream can end up in it
+lamps = own(keep(lamps)); items, signs, names = own(keep(items)), own(keep(signs)), own(names); used = sorted({n[0] for n in names}); names = [(used.index(n[0]), *n[1:]) for n in names]; titles = [list(titles)[i] for i in used]
 THINGS, PICTURES = sorted({i[0] for i in items}), sorted({s[0] for s in signs})
 flat = lambda l, kinds: [round(v * 100) if k else (kinds.index(v) if kinds else v) for q in l for k, v in enumerate(q)]
 print("furniture", len(items), "signs", len(signs), count)
-dump("furniture.json", dict(things=THINGS, items=flat(items, THINGS), pictures=PICTURES, signs=flat(signs, PICTURES), streets=titles, names=flat(names, None)))
+dump("furniture.json", dict(lamps=[[int(n == "walk"), round(x * 100), round(z * 100), round(a * 100), k, s] for n, x, z, a, k, s in lamps], things=THINGS, items=flat(items, THINGS), pictures=PICTURES, signs=flat(signs, PICTURES), streets=titles, names=flat(names, None)))

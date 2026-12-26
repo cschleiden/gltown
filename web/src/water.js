@@ -72,21 +72,23 @@ function many(list, geometry, material, far, place) {
   m.computeBoundingSphere(); m.receiveShadow = true; m.userData.far = far; return m;
 }
 
-export function water(world, data) {
+export function* water(world, data) {
   const group = new THREE.Group(); if (!data) return group;
   const [x, z, y, deep, u, w, built] = data.v.map((l) => { let s = 0; return l.map((d) => (s += d) / 100); }); let s = 0; const t = data.t.map((d) => (s += d)), n = x.length;
   const bed = [], nor = new Array(n * 3).fill(0), top = [], uv = [], flow = [];
-  for (let i = 0; i < n; i++) { bed.push(x[i], y[i] - SEA, z[i]); top.push(x[i], y[i] + deep[i] - SEA, z[i]); uv.push(...world.onPicture(x[i], z[i])); flow.push(u[i], w[i], deep[i]); }
+  for (let i = 0; i < n; i++) { bed.push(x[i], y[i] - SEA, z[i]); top.push(x[i], y[i] + deep[i] - SEA, z[i]); uv.push(...world.onPicture(x[i], z[i])); flow.push(u[i], w[i], deep[i]); if (i % 500 === 499) yield; }
+  yield;
   for (let k = 0; k < t.length; k += 3) { const [a, b, c] = [t[k], t[k + 1], t[k + 2]], e = [x[b] - x[a], y[b] - y[a], z[b] - z[a]], f = [x[c] - x[a], y[c] - y[a], z[c] - z[a]], m = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]; for (const i of [a, b, c]) for (let j = 0; j < 3; j++) nor[i * 3 + j] += m[j]; }
+  yield;
   for (let i = 0; i < n * 3; i += 3) { const l = Math.hypot(nor[i], nor[i + 1], nor[i + 2]) || 1; for (let j = 0; j < 3; j++) nor[i + j] /= l; }
   const wet = []; for (let k = 0; k < t.length; k += 3) if (Math.max(deep[t[k]], deep[t[k + 1]], deep[t[k + 2]]) > -.02) wet.push(t[k], t[k + 1], t[k + 2]);
-  const land = mesh(bed, nor, null, soil(world, true), t); land.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); land.geometry.setAttribute('deep', new THREE.Float32BufferAttribute(deep.flatMap((d, i) => [d, built[i] * 100]), 2)); land.receiveShadow = true; group.add(land);
-  const skin = mesh(top, new Array(n).fill([0, 1, 0]).flat(), null, world.mats.pond ??= surface(), wet); skin.geometry.setAttribute('flow', new THREE.Float32BufferAttribute(flow, 3)); skin.receiveShadow = true; skin.onBeforeRender = () => { now.value = performance.now() / 1000 % 3600; }; group.add(skin);
+  const land = mesh(bed, nor, null, soil(world, true), t); land.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); land.geometry.setAttribute('deep', new THREE.Float32BufferAttribute(deep.flatMap((d, i) => [d, built[i] * 100]), 2)); land.receiveShadow = true; group.add(land); yield;
+  const skin = mesh(top, new Array(n).fill([0, 1, 0]).flat(), null, world.mats.pond ??= surface(), wet); skin.geometry.setAttribute('flow', new THREE.Float32BufferAttribute(flow, 3)); skin.receiveShadow = true; skin.onBeforeRender = () => { now.value = performance.now() / 1000 % 3600; }; group.add(skin); yield;
   shapes ??= { reed: reedShape(), stone: stoneShape() }; const green = new THREE.Color();
   if (data.reeds.length) group.add(many(data.reeds, shapes.reed.clone(), world.mats.reed ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide, userData: { shared: true } }), 130));
   if (data.stones.length) group.add(many(data.stones, shapes.stone.clone(), world.mats.pebble ??= new THREE.MeshStandardMaterial({ color: '#fff', roughness: .9, userData: { shared: true } }), 90, (x, z) => { const k = Math.abs(Math.sin(x * 12.99 + z * 78.2) * 43758.5) % 1; return green.setRGB(.2 + .16 * k, .19 + .15 * k, .165 + .12 * k); }));
 
-  // How high one stands in it, and how high the water is: the triangles by square of 4 m.
+  yield; // How high one stands in it, and how high the water is: the triangles by square of 4 m.
   const at = new Map(), key = (a, b) => a * 4096 + b;
   for (let k = 0; k < t.length; k += 3) { const q = [t[k], t[k + 1], t[k + 2]], X = q.map((i) => x[i] / 4), Z = q.map((i) => z[i] / 4); for (let a = Math.floor(Math.min(...X)); a <= Math.floor(Math.max(...X)); a++) for (let b = Math.floor(Math.min(...Z)); b <= Math.floor(Math.max(...Z)); b++) { const l = at.get(key(a, b)); if (l) l.push(k); else at.set(key(a, b), [k]); } }
   world.bed = (px, pz) => { // {y, top} or null

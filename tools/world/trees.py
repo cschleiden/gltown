@@ -13,7 +13,7 @@ from .base import E0, N0, SRC, X0, X1, Z0, Z1, inside, layer, name_of
 from .props import cars
 from .ground import mask, use
 from .buildings import solids
-from .sites import shrubs
+from .sites import own, plants, shrubs
 
 rnd = random.Random(23)
 free = np.asarray(mask) == 0
@@ -86,8 +86,10 @@ out = []
 for x, z, h, r in trees:
     p = shapely.Point(x, z); near = walls.query_nearest(p, max_distance=12, return_distance=True)[1]
     if len(near): r = min(r, max(.13 * h, near[0] + .4))  # crowns are cut back at houses
-    out += [round(x * 10), round(z * 10), round(h * 10), species(x, z, h), round(r * 10)]
+    kind = species(x, z, h)
+    if not own.contains(p): out += [round(x * 10), round(z * 10), round(h * 10), kind, round(r * 10)]
 out += [round(v) for x, z, h, r in shrubs for v in (x * 10, z * 10, h * 10, SHRUB, r * 10)]
+out += [round(v) for x, z, h, r, kind in plants for v in (x * 10, z * 10, h * 10, kind, r * 10)]
 print("trees", len(out) // 5, "by species", np.bincount(out[3::5]).tolist(), "radius to height", round(float(np.median(np.array(out[4::5]) / np.array(out[2::5]))), 2))
 crowns += [(out[i] / 10, out[i + 1] / 10, out[i + 2] / 10, out[i + 4] / 10) for i in range(0, len(out), 5)]
 planted = out  # goes to the city file: x, z, height, species, radius; lengths in decimetres

@@ -1,12 +1,14 @@
-// How much there is to draw in a few streets, for comparing two versions. usage: CHROME=... node cost.mjs URL STREET ...
-import { chromium } from 'playwright';
-const b = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 320, height: 200 } });
-await p.route(/googleapis/, (r) => r.abort()); await p.addInitScript(() => { window.__still = true; });
-const t = Date.now(); await p.goto(process.argv[2]); await p.waitForFunction(() => window.game, null, { timeout: 60000 }); console.log('loaded in', Date.now() - t, 'ms, memory', await p.evaluate(() => Math.round(performance.memory.usedJSHeapSize / 1e6)), 'MB');
-await p.evaluate(() => Promise.all(game.world.group.children.map((o) => o.userData.ready)));
-for (const name of process.argv.slice(3)) console.log(name, ...await p.evaluate(async (name) => { // the busiest of eight directions, and the longest time spent choosing what to draw
-  const l = game.world.names.get(name), q = l[l.length >> 1]; await game.go((q.ax + q.bx) / 2, (q.az + q.bz) / 2, 320); let best = [0, 0], slow = 0;
-  for (let i = 0; i < 8; i++) { game.look(i * Math.PI / 4, .1, 1, true); for (let k = 0; k < 3; k++) game.tick(1 / 60, { right: 0, up: 0, lookX: 0, lookY: 0, zoom: 0 }); const s = performance.now(); game.world.thin(game.camera.position); slow = Math.max(slow, performance.now() - s); game.draw(); const r = game.renderer.info.render; if (r.triangles > best[1]) best = [r.calls, r.triangles]; }
-  const s = performance.now(); game.world.thin(game.camera.position.clone().add({ x: 3, y: 0, z: 0 })); return [best[0], 'calls', best[1], 'triangles', Math.round(performance.now() - s), 'ms to choose'];
-}, name));
+// What a view costs: draw calls, triangles, corners in memory. usage: CHROME=... node cost.mjs URL '{"name":[x,y,z, tx,ty,tz]}' [phone]
+import { chromium, devices } from 'playwright';
+const [url, views, phone] = process.argv.slice(2);
+const b = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const p = await b.newPage(phone ? devices['iPhone 14 Pro'] : { viewport: { width: 640, height: 400 } });
+p.on('pageerror', (e) => console.log('pageerror', e.stack)); await p.route(/googleapis/, (r) => r.abort()); await p.addInitScript(() => { window.__still = true; });
+await p.goto(url); await p.waitForFunction(() => window.game, null, { timeout: 90000 }); await p.evaluate(() => Promise.all(game.world.group.children.map((o) => o.userData.ready)));
+for (const [n, c] of Object.entries(JSON.parse(views))) console.log(n, await p.evaluate(async (c) => {
+  await game.world.arrive(c[0], c[2], 320); const { me, camera: k, renderer: r } = game, still = { right: 0, up: 0, lookX: 0, lookY: 0, zoom: 0 }; me.place(c[0], c[2], 0); for (let i = 0; i < 6; i++) game.tick(1 / 60, still);
+  const on = (x, y, z) => [x, game.world.height(x, z) + y, z]; k.position.set(...on(c[0], c[1], c[2])); k.lookAt(...on(c[3], c[4], c[5])); k.updateMatrixWorld(); for (let i = 0; i < 3; i++) game.draw();
+  const seen = new Set(), size = (root) => { let s = 0; root.traverse((o) => { const g = o.geometry; if (!g || seen.has(g)) return; seen.add(g); for (const a of [...Object.values(g.attributes), g.index]) if (a && !seen.has(a)) { seen.add(a); s += a.count * a.itemSize * (a.array?.BYTES_PER_ELEMENT ?? 4); } }); return +(s / 1e6).toFixed(1); };
+  const trees = game.world.group.children.find((o) => o.userData.kinds); r.info.autoReset = false; r.info.reset(); game.draw(); const { calls, triangles } = r.info.render; r.info.autoReset = true; return JSON.stringify({ calls, triangles, treesMB: size(trees), allMB: size(game.world.group) });
+}, c));
 await b.close();
