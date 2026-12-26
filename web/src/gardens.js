@@ -9,7 +9,7 @@ import { box, tint } from './pieces.js';
 const [HEDGE, BARS, LATTICE, PICKETS, SCREEN, WALL] = [0, 1, 2, 3, 4, 5], TAU = Math.PI * 2, UP = new THREE.Vector3(0, 1, 0), CELL = 12, PATCH = 250, LOT = 80; // LOT: how many hedges and fences are built in one go
 const chance = (s) => () => (s = s * 16807 % 2147483647) / 2147483647, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const GREENS = [ // one line per kind of hedge: square of the leaf sheet, size of its twigs in metres, how wide it is cut, its colour near and from afar, conifer or not
-  { square: 3, card: .3, wide: .62, tone: '#bcd8c0' }, { square: 10, card: .24, wide: .55, tone: '#b0cbb4' }, { square: 6, card: .36, wide: .8, tone: '#bcd4ba' }, { square: 8, card: .34, wide: .7, tone: '#c0d8b8', conifer: true }, { square: 11, card: .3, wide: .62, tone: '#bccbb4' }];
+  { square: 3, card: .3, wide: .62, tone: '#bcd8c0' }, { square: 10, card: .24, wide: .55, tone: '#b0cbb4' }, { square: 6, card: .36, wide: .8, tone: '#bcd4ba' }, { square: 8, card: .27, wide: .7, tone: '#c0d8b8', conifer: true }, { square: 11, card: .3, wide: .62, tone: '#bccbb4' }];
 const WOOD = ['#9a7650', '#7d5a3c', '#b89b78', '#8d8a82', '#e9e6de', '#6b4a35', '#a58a68', '#5d6b52'], STEEL = ['#3f4a45', '#4c5054', '#2f5a41', '#8b9194'], STONES = [['stone', '#d8d0c2', 2.4], ['brickwall', '#c08a74', 5], ['render', '#e6e1d6', 2], ['stone', '#b9b4aa', 2.4], ['render', '#cfcac0', 2]];
 const SHRUBS = [ // leaves, how round, blossoms: picture and colours
   { square: 11, tall: .95 }, { square: 10, tall: .85, bloom: 6, colours: ['#d9629a', '#b04a8c', '#e8a6c4', '#d84a5a'] }, { square: 3, tall: 1 }, { square: 8, tall: 1.45, conifer: true },
@@ -32,12 +32,12 @@ function cards(list, square, cols, rows) { // [middle, up along the card, facing
   return shape(o);
 }
 
-function metre({ square, card }, n, larger, seed) { // twigs on a metre of hedge that is one high and one wide; the pieces are stretched to fit
+function metre({ square, card, conifer }, n, larger, seed) { // twigs on a metre of hedge that is one high and one wide; the pieces are stretched to fit
   const r = chance(seed), l = [], V = (x, y, z) => new THREE.Vector3(x, y, z);
   for (let k = 0; k < n; k++) {
     const z = (k + r()) / n - .5, t = k * .618 % 1 * 2.55, top = t > 1.0 && t < 1.55, side = t < 1 ? -1 : 1, y = t < 1 ? t : t - 1.55, across = top ? (t - 1.275) / .55 : side * .5;
-    const out = top ? V(across * .5, 1, 0) : V(side, .15 + .3 * y, 0), up = V((r() - .5) * .9, top ? .35 : 1, (r() - .5) * 1.3), face = out.clone().add(V((r() - .5) * .7, (r() - .5) * .5, (r() - .5) * .9)).normalize(); up.addScaledVector(face, -up.dot(face)).normalize();
-    const deep = r(); l.push([V(across * (.94 + .2 * deep), top ? .94 + .12 * deep : .04 + y * .95, z), up, face, card * larger * lerp(.6, 1.15, r()), lerp(larger > 1.5 ? .5 : .1, 1.05, (top ? 1 : .62 + .33 * y) * deep ** 1.3), out.normalize().addScaledVector(face, .8).normalize()]); // deep: how far out a twig reaches; those behind get little light, and each is turned a little differently
+    const out = top ? V(across * .5, 1, 0) : V(side, .15 + .3 * y, 0), up = V((r() - .5) * .9, top ? .35 : 1, (r() - .5) * (conifer ? 3.4 : 1.8)), face = out.clone().add(V((r() - .5) * .7, (r() - .5) * .5, (r() - .5) * .9)).normalize(); up.addScaledVector(face, -up.dot(face)).normalize();
+    const deep = r(); l.push([V(across * (.94 + .2 * deep), top ? .94 + .12 * deep : .04 + y * .95, z), up, face, card * larger * lerp(.6, 1.15, r()), lerp(larger > 1.5 ? .5 : conifer ? .3 : .16, 1.05, (top ? 1 : .62 + .33 * y) * deep ** 1.3), out.normalize().addScaledVector(face, .8).normalize()]); // deep: how far out a twig reaches; those behind get little light, and each is turned a little differently
   }
   return cards(l, square, 4, 3);
 }
@@ -159,7 +159,7 @@ export function greenery(mats, small) {
   const group = new THREE.Group(), lots = new Map(), colour = new THREE.Color(), last = new THREE.Vector3(1e9, 0, 0);
   const REACH = small ? { full: 9, less: 24, panel: 14, shrub: 20, lump: 90, plant: 14 } : { full: 17, less: 48, panel: 30, shrub: 34, lump: 140, plant: 32 };
   const copies = (geo, mat, most, { shadow = false, tinted = true } = {}) => { const o = new THREE.InstancedMesh(geo, mat, most); o.count = 0; o.visible = false; o.frustumCulled = false; o.castShadow = shadow; o.receiveShadow = true; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (tinted) o.setColorAt(0, new THREE.Color('#fff')); group.add(o); return o; };
-  const full = GREENS.map((g, k) => copies(metre(g, small ? 60 : 110, 1.08, 11 + k), mats.leaves, 480)), less = GREENS.map((g, k) => copies(metre(g, 24, 2, 31 + k), mats.leaves, 1300));
+  const full = GREENS.map((g, k) => copies(metre(g, (small ? 60 : 110) * (g.conifer ? 1.45 : 1), 1.08, 11 + k), mats.leaves, 480)), less = GREENS.map((g, k) => copies(metre(g, 24, 2, 31 + k), mats.leaves, 1300));
   const panels = Object.fromEntries(Object.entries(PANELS).map(([k, f]) => [k, copies(mergeGeometries(f().map((g) => (g.index ? g.toNonIndexed() : g))), mats.laths, 260)]));
   const bushes = SHRUBS.map((s) => bush(s, small ? 60 : 150)), leafy = bushes.map(([g]) => copies(g, mats.leaves, 160)), blooms = bushes.map(([, g]) => g && copies(g, mats.flora, 160)), body = lump(), lumps = [false, true].map((c) => copies(body, mats[c ? 'conifer' : 'hedge'], 2600, { shadow: true }));
   const quad = (square, n, wide, lift = 0) => cards(Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI; return [new THREE.Vector3(0, .5 + lift, 0), UP, new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), 1, 1, new THREE.Vector3(Math.sin(a) * .3, 1, Math.cos(a) * .3).normalize()]; }), square, 4, 2);
@@ -177,8 +177,9 @@ export function greenery(mats, small) {
         const [what, look, high, n, ax, az, bx, bz] = runs[Math.floor(u / 256)], end = u % 256 - 254, k = end < 0 ? u % 256 : end * (n - 1), hedge = what === HEDGE, x = lerp(ax, bx, (k + .5) / n), z = lerp(az, bz, (k + .5) / n), d = Math.hypot(x - p.x, z - p.z); if (d > (hedge ? REACH.less : REACH.panel)) continue;
         const dx = (bx - ax) / n, dz = (bz - az) / n, l = Math.hypot(dx, dz), g0 = y(ax + dx * k, az + dz * k), g1 = y(ax + dx * (k + 1), az + dz * (k + 1)), kind = Math.floor(look / 100), w = hedge ? GREENS[kind].wide : 1, h = high * (hedge ? 1 + .045 * wave(x, z) : 1);
         const rows = hedge ? Math.max(1, Math.round(h / 1.15)) : 1; for (let row = 0; row < rows; row++) { const low = h * row / rows, tall = h / rows; // a high hedge is several rows of twigs, or they would be drawn out into stripes
-        if (end >= 0) { const [X, Z, g] = end ? [bx, bz, g1] : [ax, az, g0], e = w * .74; m.set(-dx / l * .16, 0, dz / l * e, X, 0, tall, 0, g + low, -dz / l * .16, 0, -dx / l * e, Z, 0, 0, 0, 1); } else m.set(dz / l * w, 0, dx, x, 0, tall, g1 - g0, (g0 + g1) / 2 + low + (hedge ? 0 : .03), -dx / l * w, 0, dz, z, 0, 0, 0, 1);
-        if (hedge) put((d < REACH.full ? full : less)[kind], c.copy(toneOf(GREENS[kind].tone)).multiplyScalar((.82 + look % 100 / 100 * .28) * (GREENS[kind].conifer ? 1.6 : 1))); else put(panels[what], toneOf(what === BARS ? STEEL[look % 100 % 4] : WOOD[look % 100 % 8])); }
+        if (end >= 0) { const [X, Z, g] = end ? [bx, bz, g1] : [ax, az, g0], e = w * .74; m.set(-dx / l * .16, 0, dz / l * e, X, 0, tall, 0, g + low, -dz / l * .16, 0, -dx / l * e, Z, 0, 0, 0, 1); } else { const v = hedge ? (k * 7 + row * 3 + (look % 5)) % 4 : 0, a = v & 1 ? -1 : 1, b = v & 2 ? -1 : 1; m.set(dz / l * w * a, 0, dx * b, x, 0, tall, (g1 - g0) * b, (g0 + g1) / 2 + low + (hedge ? 0 : .03), -dx / l * w * a, 0, dz * b, z, 0, 0, 0, 1); } // the same metre turned and mirrored, so that it doesn't show that it repeats
+        
+        if (hedge) put((d < REACH.full ? full : less)[kind], c.copy(toneOf(GREENS[kind].tone)).multiplyScalar((.82 + look % 100 / 100 * .28) * (GREENS[kind].conifer ? 1.3 : 1))); else put(panels[what], toneOf(what === BARS ? STEEL[look % 100 % 4] : WOOD[look % 100 % 8])); }
       }
       if (reach < REACH.lump) for (const i of shrubs) {
         const x = q[i] / 10, z = q[i + 1] / 10, size = q[i + 2] / 10, k = SHRUBS[q[i + 3]], tone = q[i + 4], d = Math.hypot(x - p.x, z - p.z), v = .85 + tone / 100 * .25; if (d > REACH.lump) continue;
