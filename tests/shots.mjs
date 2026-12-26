@@ -6,7 +6,7 @@ const p = await b.newPage(phone ? { viewport: { width: 390, height: 760 }, hasTo
 p.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall|ERR_/.test(m.text()) && console.log(m.type(), m.text().slice(0, 400)));
 p.on('pageerror', (e) => console.log('pageerror', e.stack));
 await p.route(/googleapis/, (r) => r.abort()); await p.addInitScript(() => { window.__still = true; });
-const t = Date.now(); await p.goto(url); await p.waitForFunction(() => window.game, null, { timeout: 25000 }); console.log('loaded in', Date.now() - t, 'ms');
+const t = Date.now(); await p.goto(url); await p.waitForFunction(() => window.game, null, { timeout: 60000 }); console.log('loaded in', Date.now() - t, 'ms');
 const shot = async (name, code) => { const s = Date.now(), r = await p.evaluate(`(async()=>{const g=game,none={right:0,up:0,lookX:0,lookY:0,zoom:0},run=(n,i)=>{for(let k=0;k<n;k++)g.tick(1/60,{...none,...i})};${code};await g.world.arrive(g.me.x,g.me.z,320);run(8,{});g.draw();const i=g.renderer.info.render;return [i.calls,i.triangles,document.getElementById('street').textContent]})()`); await p.screenshot({ path: `${out}/${phone ? 'phone-' : ''}${name}.jpg`, type: 'jpeg', quality: 84, timeout: 60000 }); console.log(name, r.join(' '), Date.now() - s, 'ms'); };
 const g0 = "Irlenfelder Weg"; const street = (n) => `const l=g.world.names.get(${JSON.stringify(n)}),q=l[l.length>>1];await g.go((q.ax+q.bx)/2,(q.az+q.bz)/2,320);`;
 await shot('start', 'run(40,{up:1})');
