@@ -83,6 +83,31 @@ function rim(q, [nx, ny, nz], mask, reach) {
   return E.map((e, i) => { const k = q.length, p = E[(i + k - 1) % k], n = E[(i + 1) % k]; return e.on && e.w > .3 ? { ...e, c: past(e, p, e.a, p.a), d: past(e, n, e.b, n.b) } : null; }).filter(Boolean);
 }
 
+// The survey draws round walls in steps of half a metre. Steps that follow each other become one up to CHORD m long, as long as it stays within 5 cm of the old line, so that a window fits in.
+const CHORD = 2.3;
+function straightened(list) {
+  const key = (p) => `${p[0].toFixed(1)} ${p[2].toFixed(1)} ${p[1].toFixed(1)}`, starts = new Map(), steps = new Map();
+  for (const o of list) {
+    if (o.blocked || o.q.length !== 4) continue; const y = o.q.map((p) => p[1]), lo = Math.min(...y), hi = Math.max(...y); if (hi - lo < 2.6) continue;
+    const i = [0, 1, 2, 3].find((i) => o.q[i][1] < lo + .06 && o.q[(i + 1) % 4][1] < lo + .06); if (i === undefined) continue; const [a, b, c, d] = [0, 1, 2, 3].map((k) => o.q[(i + k) % 4]);
+    if (Math.min(c[1], d[1]) < hi - .06 || Math.hypot(b[0] - c[0], b[2] - c[2]) > .05 || Math.hypot(a[0] - d[0], a[2] - d[2]) > .05 || Math.hypot(b[0] - a[0], b[2] - a[2]) > 1.5) continue;
+    steps.set(o, { a, b, c, d }); starts.set(key(a), o);
+  }
+  if (steps.size < 4) return list;
+  const used = new Set(), out = [], ends = new Set([...steps.values()].map((t) => key(t.b)));
+  const chain = (o) => { let run = []; const close = () => { if (run.length > 1) { const s = steps.get(run[0]), e = steps.get(run.at(-1)); out.push({ q: [s.a, e.b, e.c, s.d] }); } else out.push(...run); run = []; };
+    while (o && !used.has(o)) { used.add(o); if (run.length) { const s = steps.get(run[0]).a, t = steps.get(o), dx = t.b[0] - s[0], dz = t.b[2] - s[2], l = Math.hypot(dx, dz); if (l > CHORD || Math.abs(t.c[1] - steps.get(run[0]).d[1]) > .06 || run.some((r) => { const m = steps.get(r).b; return Math.abs((m[0] - s[0]) * dz - (m[2] - s[2]) * dx) > .05 * l; })) close(); } run.push(o); o = starts.get(key(steps.get(o).b)); } close(); };
+  for (const [o, t] of steps) if (!ends.has(key(t.a))) chain(o); for (const o of steps.keys()) if (!used.has(o)) chain(o);
+  return [...list.filter((o) => !steps.has(o)), ...out];
+}
+
+// A window in every step of a round wall, so that they join to a band around it; a shop's ground floor has taller ones.
+function ribbon({ f, ground, tall, first, last, shop }) {
+  const free = [], holes = [];
+  for (let k = first; k < last; k++) { free.push(k * 100); const low = shop && k === 0, a = ground + k * tall + (low ? .3 : .95); holes.push({ c: (f.s0 + f.s1) / 2, h: f.w / 2 - .1, a, b: ground + k * tall + (low ? 2.65 : 2.35), cell: k * 100 }); }
+  return { free, holes };
+}
+
 export function* houses(world, list, mats, looks, seen = {}, from = 0, to = Infinity) { // seen: roof colours known from the air; from, to: which of the list. One house at a time
   if (world.city?.small) NEAR.value = 18; // phones
   const bin = bins(), fine = bins(200), stones = bins(100), glass = collector(), A = new THREE.Color(), B = new THREE.Color(), C = new THREE.Color(), white = new THREE.Color('#fff');
@@ -105,15 +130,20 @@ export function* houses(world, list, mats, looks, seen = {}, from = 0, to = Infi
 
     // First look at every wall: its outline [metres along it, height], and how high a neighbour covers it.
     const faces = [], outside = (s, k = .5) => { const m = s.at(k, 0); return world.height(m[0] + s.n[0] * .5, m[2] + s.n[2] * .5); };
-    for (const [k, f] of walls.entries()) {
-      const [q] = rings(f); let nx = 0, nz = 0; q.forEach((a, i) => { const b = q[(i + 1) % q.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); nz += (a[0] - b[0]) * (a[1] + b[1]); });
+    const outlines = walls.map((f, k) => ({ q: rings(f)[0], blocked: blocked?.[k] }));
+    for (const { q, blocked } of look ? outlines : straightened(outlines)) {
+      let nx = 0, nz = 0; q.forEach((a, i) => { const b = q[(i + 1) % q.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); nz += (a[0] - b[0]) * (a[1] + b[1]); });
       const l = Math.hypot(nx, nz); if (l < .1) continue; nx /= l; nz /= l; const n = [nx, 0, nz];
       const along = (p) => p[0] * nz - p[2] * nx; let s0 = Infinity, s1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const p of q) { const s = along(p); s0 = Math.min(s0, s); s1 = Math.max(s1, s); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
       const w = s1 - s0, foot = y0 < base + 1.5, at = (s, y) => { const p = q[0], d = s - along(p); return [p[0] + nz * d, y, p[2] - nx * d]; };
       if (foot && use !== 1) { const a = at(s0, y0), b = at(s1, y0); world.wall([a[0], a[2]], [b[0], b[2]], y1); }
       let eave = y1; for (const s of [s0, s1]) { let h = -Infinity; for (const p of q) if (Math.abs(along(p) - s) < .15) h = Math.max(h, p[1]); if (h > y0 + .3) eave = Math.min(eave, h); } // above it is the gable
-      const cover = blocked?.[k] ? base + blocked[k] / 10 : -Infinity, boxy = q.length < 6 && foot && eave > y0 + 1 && q.every((p) => p[1] < y0 + .15 || p[1] > eave - .15);
+      const cover = blocked ? base + blocked / 10 : -Infinity, boxy = q.length < 6 && foot && eave > y0 + 1 && q.every((p) => p[1] < y0 + .15 || p[1] > eave - .15);
       if (!look?.hidden) faces.push({ q, n, s0, s1, y0, y1, eave, at, w, foot, cover, boxy, poly: q.map((p) => [along(p), foot && !look && use !== 1 && p[1] < y0 + .15 ? p[1] - .3 : p[1]]) });
+    }
+    if ((use === 0 || use === 3) && !look) { // walls that go round in narrow steps
+      const ends = faces.map((f) => [f.s0, f.s1].map((s) => f.at(s, 0))), bend = (i, k) => faces.findIndex((g, j) => j !== i && g.w < 3.5 && g.boxy && faces[i].n[0] * g.n[0] + faces[i].n[2] * g.n[2] > .87 && faces[i].n[0] * g.n[0] + faces[i].n[2] * g.n[2] < .9999 && Math.abs(g.eave - faces[i].eave) < 1 && Math.hypot(ends[j][1 - k][0] - ends[i][k][0], ends[j][1 - k][2] - ends[i][k][2]) < .1);
+      const arc = faces.filter((f, i) => f.boxy && f.w >= .9 && f.w < 3.5 && f.eave - f.y0 > 2.6 && f.cover < f.y0 + 1 && (bend(i, 0) >= 0 || bend(i, 1) >= 0)); if (arc.length >= 4) for (const f of arc) f.round = true;
     }
     const era = Math.floor(toned / 1000), tallest = faces.reduce((m, f) => (f.foot && f.w > 2.5 ? Math.max(m, f.eave) : m), ground + 2.5), floors_ = storeysOf(tallest - ground, old), char = (use === 0 || use === 3) && !look ? character({ period: era, alike, storeys: floors_, kind: style, wall: A, pitched }) : null, bay = char?.bay ?? BAY; if (char?.wide) home = 'widehome';
     // The ground floor lies a few steps above the ground at the front door, which is on the wall nearest to a street; storeys follow from there up to the eaves. Downhill a basement shows, uphill the earth covers the lowest windows.
@@ -143,7 +173,7 @@ export function* houses(world, list, mats, looks, seen = {}, from = 0, to = Infi
       const under = y1 > eave + .5 || faces.some((g) => g !== f && Math.abs(g.y0 - y1) < .4 && g.n[0] * n[0] + g.n[2] * n[2] > .99 && Math.abs((g.q[0][0] - q[0][0]) * n[0] + (g.q[0][2] - q[0][2]) * n[2]) < .2 && g.s1 > s0 + .2 && g.s0 < s1 - .2) ? Infinity : y1; // the height of the roof over this wall, where it is level
       const m = look?.scale ?? 5, plain = (shape) => sheet(look?.cloth ?? wall, shape, (s, y) => [s / m, y / m]);
       const empty = () => { if (foot && !look?.scale && !world.city?.small && cover < y0 + 1) dressBlank({ f, foot: (k) => outside(f, k), roofed: under < 1e4 ? roofs.length > 0 && pitched : true, tone: A, base: B.clone().multiplyScalar(.72), rnd: (k) => rnd(k + face_ * 31), box: (a, b, c, d, out, colour) => ledge(fine, fine.at(hx, hz, 'render'), at, n, a, b, c, d, out, colour), leaf: (p, N, u, v, colour) => fine.put(fine.at(hx, hz, 'hedge'), p, N, u, v, colour) }); };
-      if (look || use === 1 || use === 2 || w < 1.9 || (use === 4 && w < 3.5)) { plain(poly); if (!look && use !== 1) empty(); if (look && w > .8) sides.push({ s0, s1, y0, y1, eave, at, n, w, q }); continue; }
+      if (look || use === 1 || use === 2 || (w < 1.9 && !f.round) || (use === 4 && w < 3.5)) { plain(poly); if (!look && use !== 1) empty(); if (look && w > .8) sides.push({ s0, s1, y0, y1, eave, at, n, w, q }); continue; }
       if (use === 5) { if (!boxy || eave - ground < 2.2) plain(poly); else { const lie = [clip(poly, 1, eave, -1), clip(poly, 1, eave, 1)], u = Math.max(1, Math.round(w / 5)); sheet('church', lie[0], (s, y) => [(s - s0) / w * u, (y - ground) / (eave - ground)]); plain(lie[1]); } continue; }
       // Rows and columns of cells. A cell gets a window where the whole window lies in the wall, above the ground and above a neighbour's roof; the others are bare wall.
       const works = use === 4, bays = Math.max(1, Math.round(w / (works ? 6 : bay))), cw = w / bays, tall = works ? (eave - ground) / Math.max(1, Math.round((eave - ground) / 5.5)) : fh, shift = Math.floor(rnd(9 + (s0 | 0)) * 4) / 4, taken = [];
@@ -153,7 +183,7 @@ export function* houses(world, list, mats, looks, seen = {}, from = 0, to = Infi
       const opening = (name, cw, tall, floor) => { const [half, lo, hi, nx, ny, raise] = OPENING[name], small = Math.min(1, cw / nx, tall / ny), lift = raise && small > .999 ? Math.max(0, Math.min(.55, raise + (tall - 2.8) * .35)) : 0; return { small, lift, h: Math.min(half * small, cw / 2 - .02), a: floor + lo * small + lift, b: Math.min(floor + tall + .3, floor + hi * small + lift) }; };
       const fits = ({ h, a, b }, c, e) => a > e + .15 && a > cover + .2 && [[-h, a], [0, a], [h, a], [-h, (a + b) / 2], [h, (a + b) / 2], [-h, b], [0, b], [h, b]].every(([d, y]) => within(poly, c + d, y));
       // What sets a street front, a side and a garden wall apart: some cells lose their window of the usual kind and get another one, or none.
-      const plan = lived && front ? layout({ f, front, door, period, bays, cw, tall, ground, earth, storeys: Math.max(1, Math.round((eave - ground) / tall)), shop: use === 3, street: () => { const m = at((s0 + s1) / 2, 0); return world.street(m[0] + n[0] * 2, m[2] + n[2] * 2, 9); }, hung: hung?.wall === f ? hung : null, rnd: (k) => rnd(100 + face_ * 17 + k) }) : null;
+      const plan = f.round ? ribbon({ f, ground, tall, first, last, shop: use === 3 }) : lived && front ? layout({ f, front, door, period, bays, cw, tall, ground, earth, storeys: Math.max(1, Math.round((eave - ground) / tall)), shop: use === 3, street: () => { const m = at((s0 + s1) / 2, 0); return world.street(m[0] + n[0] * 2, m[2] + n[2] * 2, 9); }, hung: hung?.wall === f ? hung : null, rnd: (k) => rnd(100 + face_ * 17 + k) }) : null;
       if (char?.blocks && plan) { const steps = plan.holes.filter((o) => o.stairs); if (steps.length) { plan.holes = plan.holes.filter((o) => !o.stairs); plan.holes.push({ ...steps[0], h: .48, a: steps[0].a, b: Math.min(eave - .45, steps.at(-1).b + .5), blocks: true }); } } // one tall strip of glass bricks lights the stairs
       const holes = (plan?.holes ?? []).filter((o) => fits(o, o.c, o.patio ? o.a - 1 : (earth[Math.max(0, Math.min(bays - 1, Math.floor((o.c - s0) / cw)))]))), gone = new Set(plan ? [...plan.free, ...holes.map((o) => o.cell)] : []);
       const even = Array.from({ length: bays + 1 }, (_, i) => s0 + i * cw);
