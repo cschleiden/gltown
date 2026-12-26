@@ -99,7 +99,13 @@ async function start() {
   addEventListener('resize', resize); resize();
   $('note').textContent = 'Building the streets around you'; bar(1);
   const s = window.claude?.hot?.data;
-  if (new URLSearchParams(location.search).get('view') === 'pw39') {
+  const preview = new URLSearchParams(location.search).get('view');
+  if (preview === 'ncg') {
+    await world.arrive(-534, -626, 160);
+    yaw = -2.61;
+    me.place(-534, -626, yaw);
+    own = true; tilt = -.085;
+  } else if (preview === 'pw39') {
     const x = -2604, z = -24;
     await world.arrive(x, z, 160);
     yaw = Math.atan2(-2606.3 - x, -5.7 - z);
