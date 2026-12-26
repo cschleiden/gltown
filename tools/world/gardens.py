@@ -73,7 +73,7 @@ feet = parts_of_houses; tree = shapely.STRtree([f[0] for f in feet]); root = lis
 def first(i):
     while root[i] != i: i = root[i]
     return i
-a, b = tree.query([f[0] for f in feet], predicate="dwithin", distance=.3)
+a, b = tree.query(np.array([f[0] for f in feet], dtype=object), predicate="dwithin", distance=.3)
 for i, j in zip(a, b):
     if i < j and feet[i][1] == feet[j][1]: root[max(first(i), first(j))] = min(first(i), first(j))
 groups = {}

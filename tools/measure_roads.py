@@ -1,5 +1,5 @@
 """How wide the carriageways are, from what the map knows, the cadastre, the NRW aerial photos and the surveyed houses.
-usage: measure_roads.py DATA PACK.bin [PACK.bin ...]     the packs come from tools/fetch_aerial.js
+usage: measure_roads.py DATA PACK.bin [PACK.bin ...]     the packs come from tools/fetch_state.js
 Writes DATA/road-widths.json {id of a segment: metres}. levels.py reads it; a street that is not in it gets the usual width of its class.
 
 The map gives a width for few streets (width:carriageway or width, from Overture or DATA/osm-streets.json of tools/fetch_osm.py). Most others lie in the cadastre's

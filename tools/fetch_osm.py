@@ -28,6 +28,11 @@ def no_sidewalks(t):
     return t.get("sidewalk") in ("no", "none") or t.get("sidewalk:both") == "no" or (t.get("sidewalk:left") == "no" and t.get("sidewalk:right") == "no")
 
 
+def keep(ways):
+    """What goes into osm-streets.json: the tags we use, by way."""
+    return json.dumps({str(w["id"]): t for w in ways if (t := {k: v for k, v in w["tags"].items() if k in KEEP or k.startswith("parking:")})}, separators=(",", ":"), sort_keys=True)
+
+
 if __name__ == "__main__":
     from box import BOX
     W, S, E, N = BOX
@@ -38,6 +43,4 @@ if __name__ == "__main__":
             ways = json.load(urllib.request.urlopen(ask, timeout=180))["elements"]; break
         except Exception as e: print(url, e, file=sys.stderr)
     else: sys.exit("no Overpass server answered")
-    out = {str(w["id"]): t for w in ways if (t := {k: v for k, v in w["tags"].items() if k in KEEP or k.startswith("parking:")})}
-    open(sys.argv[1], "w").write(json.dumps(out, separators=(",", ":"), sort_keys=True))
-    print(len(ways), "ways,", len(out), "with tags we use")
+    open(sys.argv[1], "w").write(keep(ways)); print(len(ways), "ways")
