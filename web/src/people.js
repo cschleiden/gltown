@@ -91,9 +91,10 @@ export class Crowd {
       if (o.pause > 0) o.pause -= dt; else if (gx * dx / l + gz * dz / l < .8) { o.next += o.way * 2; if (o.next < 0 || o.next >= p.length) this.#turn(o); if (o.line.kind !== CROSSING && Math.random() < .04) o.pause = 3 + Math.random() * 9; }
       this.#cross(o);
       let ax = gx / (Math.hypot(gx, gz) || 1), az = gz / (Math.hypot(gx, gz) || 1); const mx = o.x - eye.x, mz = o.z - eye.z; const wide = eye.wide ?? 1.6; if (d < wide && d > .01) { const k = Math.min(4, (wide - d) * 1.6); ax += mx / d * k - mz / d * k * .6; az += mz / d * k + mx / d * k * .6; } // they step around you
-      const want = eye.wide && d < wide ? 3.4 : o.pause > 0 && d > 1 ? 0 : o.speed; o.pace += (want - o.pace) * Math.min(1, dt * 4); if (want) { const to = Math.atan2(ax, az); o.heading += Math.atan2(Math.sin(to - o.heading), Math.cos(to - o.heading)) * Math.min(1, dt * 4); }
+      const way = this.world.traffic?.aside(o); if (way) { ax = ax * .2 + way.x; az = az * .2 + way.z; } // and make room for a bus behind them
+      const want = way ? 1.7 : eye.wide && d < wide ? 3.4 : o.pause > 0 && d > 1 ? 0 : o.speed; o.pace += (want - o.pace) * Math.min(1, dt * 4); if (want) { const to = Math.atan2(ax, az); o.heading += Math.atan2(Math.sin(to - o.heading), Math.cos(to - o.heading)) * Math.min(1, dt * (way ? 8 : 4)); }
       const x = o.x, z = o.z; o.x += Math.sin(o.heading) * o.pace * dt; o.z += Math.cos(o.heading) * o.pace * dt; this.world.push(o, .35); if (this.world.inside(o.x, o.z)) { o.x = x; o.z = z; } eye.aside?.(o); // out of the way of a car
-      if (want && Math.hypot(o.x - x, o.z - z) < o.pace * dt * .3) { if ((o.stuck = (o.stuck ?? 0) + dt) > 1.5) { o.stuck = 0; o.off = -o.off * .5; o.way = -o.way; o.next = Math.min(p.length - 2, Math.max(0, o.next + o.way * 2)); } } else o.stuck = 0;
+      if (want && Math.hypot(o.x - x, o.z - z) < o.pace * dt * .3) { if ((o.stuck = (o.stuck ?? 0) + dt) > (way ? 2.5 : 1.5)) { o.stuck = 0; if (way) { o.side = -o.side; this.#show(o, dt, d); return true; } o.off = -o.off * .5; o.way = -o.way; o.next = Math.min(p.length - 2, Math.max(0, o.next + o.way * 2)); } } else o.stuck = 0;
       this.#show(o, dt, d); return true; });
   }
 

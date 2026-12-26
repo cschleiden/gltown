@@ -15,6 +15,16 @@ function reach(upper, lower, end, to, bend) { // two bones so that their end is 
   K.copy(A).addScaledVector(way, x).addScaledVector(side, h); T.copy(A).addScaledVector(way, d); const end_ = T.clone(); aim(upper, lower, K.clone()); aim(lower, end, end_);
 }
 
+// Somebody on a seat: feet on the floor at y = 0, their back at z = 0, looking along z. p.object is moved so that they sit there. drives: with both hands on a steering wheel
+export function sit(p, { drives = false } = {}) {
+  const by = Object.fromEntries(p.bones.map((b) => [b.name.slice(6), b])), o = p.object, X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, .4, 1); o.position.set(0, 0, 0); p.pose(0, 0); o.updateMatrixWorld(true); place(by.Pelvis, A); o.position.set(-A.x, .56 - A.y, .17 - A.z); o.updateMatrixWorld(true);
+  swing(by.Spine, Q.setFromAxisAngle(X, drives ? -.02 : -.08)); swing(by.Neck, Q.setFromAxisAngle(X, .08 + (drives ? 0 : Math.random() * .3)));
+  for (const [s, n] of [[1, 'L'], [-1, 'R']]) {
+    const foot = new THREE.Vector3(s * .13, .1, drives ? .78 : .56 + Math.random() * .06); reach(by[`${n}_Thigh`], by[`${n}_Calf`], by[`${n}_Foot`], foot, Z); aim(by[`${n}_Foot`], by[`${n}_Toe0`], foot.clone().add(new THREE.Vector3(s * .02, -.05, .15)));
+    reach(by[`${n}_UpperArm`], by[`${n}_Forearm`], by[`${n}_Hand`], drives ? new THREE.Vector3(s * .2, .66, .56) : new THREE.Vector3(s * .1, .66, .46), new THREE.Vector3(s * .6, -1, -.4));
+  }
+}
+
 export class Riders { // the same questions as `movers` in cars.js
   constructor(most) { this.group = new THREE.Group(); this.slots = Array.from({ length: most }, () => null); this.shape = { bike: true, long: 1.8, wide: .3, high: 1.75, front: .52, rear: -.52, radius: .34, track: .1 }; }
   take() {
