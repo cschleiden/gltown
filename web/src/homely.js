@@ -88,9 +88,9 @@ export function* settle(world, data, items, small) {
     world.walls.near(x, z, r + .2, (w) => { const dx = w.bx - w.ax, dz = w.bz - w.az, t = Math.min(1, Math.max(0, ((x - w.ax) * dx + (z - w.az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(w.ax + dx * t - x, w.az + dz * t - z) < wall) ok = false; }); if (!ok) return false;
     world.solids.near(x, z, .1, (rings) => { if (inside(rings[0], x, z)) ok = false; }); return ok;
   };
-  const put = (n, x, y, z, a) => { const k = spot(x, z); (cells.get(k) ?? cells.set(k, []).get(k)).push([n, x, y, z, a]); }, count = {};
+  const put = (n, x, y, z, a) => { const k = spot(x, z); (cells.get(k) ?? cells.set(k, []).get(k)).push([n, x, y, z, a]); };
   const stand = (n, x, z, a, r = HOME[n][2] ?? .3, wall = r, flat = false) => { // on the ground, if there is room
-    if (!clear(x, z, r, wall)) return false; const y = world.height(x, z) + (flat ? .16 : grows(x, z) ? .03 : .1); put(n, x, y, z, a); hold(x, z, r); count[n] = (count[n] ?? 0) + 1;
+    if (!clear(x, z, r, wall)) return false; const y = world.height(x, z) + (flat ? .16 : grows(x, z) ? .03 : .1); put(n, x, y, z, a); hold(x, z, r);
     const block = HOME[n][3]; if (typeof block === 'number') world.trunk(x, z, block); else if (block) { const [w, d, h] = block, s = Math.sin(a), k = Math.cos(a), q = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([f, c]) => [x + s * f * d / 2 + k * c * w / 2, z + k * f * d / 2 - s * c * w / 2]); q.forEach((e, i) => world.wall(e, q[(i + 1) % 4], y + h)); } return true;
   };
   const ends = paths.flatMap((d) => { let x = 0, z = 0; const p = []; for (let i = 0; i < d.length; i += 2) p.push([(x += d[i]) / 100, (z += d[i + 1]) / 100]); return [p[0], p.at(-1)]; }), gated = (x, z) => ends.some((p) => Math.hypot(p[0] - x, p[1] - z) < 2.6), open = (x, z) => { let ok = true; world.solids.near(x, z, .1, (rings) => { if (inside(rings[0], x, z)) ok = false; }); return ok; }; // gated: tools/world/gardens.py has already led a path to this door
@@ -110,7 +110,7 @@ export function* settle(world, data, items, small) {
     // Beds along the front, and a way from the door to the street
     if (door && !big && luck(17) < .3 + .5 * care) { const kind = care < .4 ? 'bed5' : one(['bed1', 'bed1', 'bed2', 'bed3', 'bed4', 'bed2'], 18); for (const [a, b] of [[front.s0 + .12, door.c - 1.4], [door.c + 1.4, front.s1 - .12]]) { const n = Math.floor((b - a) / 1.66); for (let i = 0; i < n; i++) {
       const s = (a + b) / 2 + (i - (n - 1) / 2) * 1.66, spots = [-.4, .4].map((e) => at(front, s + e, .5)); if (!spots.every(([x, z]) => clear(x, z, .42, .3)) || (front.taken ?? []).some((o) => o.patio && Math.abs(o.c - s) < o.h + .9)) continue;
-      const [x, z, w] = at(front, s, .04), y = spots.map((p) => world.height(p[0], p[1])); if (Math.abs(y[0] - y[1]) > .2) continue; put(kind, x, Math.max(...y) + .09, z, w); count.beds = (count.beds ?? 0) + 1; for (const [x, z] of spots) hold(x, z, .42); } } }
+      const [x, z, w] = at(front, s, .04), y = spots.map((p) => world.height(p[0], p[1])); if (Math.abs(y[0] - y[1]) > .2) continue; put(kind, x, Math.max(...y) + .09, z, w); for (const [x, z] of spots) hold(x, z, .42); } } }
     if (door) world.doorsteps.push(at(front, door.c, .9));
     if (door) { const [x, z] = at(front, door.c, .9), s = world.street(x, z, 26); if (s && !gated(x, z)) { const l = Math.hypot(s.x - x, s.z - z), stop = l - s.s.w / 2 - 1.9, q = [x + (s.x - x) * stop / l, z + (s.z - z) * stop / l]; if (stop > 1) { world.gates.push([[x, z], [s.x, s.z]]); if ([.35, .7].some((f) => grows(x + (q[0] - x) * f, z + (q[1] - z) * f)) && [.2, .4, .6, .8].every((f) => open(x + (q[0] - x) * f, z + (q[1] - z) * f))) world.terraces.push([[x, z], q, 1.15]); } } }
     // Bins: beside the house near the street if there is room, else along the front, away from the door
@@ -138,7 +138,7 @@ export function* settle(world, data, items, small) {
     if (luck(60) < (big ? .35 : .26)) lawn('dryer', 4.5, 9, 400); if (big) continue;
     if (luck(61) < .3) lawn(luck(62) < .65 ? 'shed1' : 'shed2', 7, 15, 420); const young = luck(63) < .3; if (young) { lawn(luck(64) < .55 ? 'jump' : 'swing', 5, 11, 440); if (luck(65) < .4) lawn('sand', 4, 8, 460); if (luck(66) < .6) lawn('football', 4, 10, 480); } if (luck(67) < .2) lawn('raised', 4, 9, 500);
   }
-  if (globalThis.__still) console.error('homely', world.key, JSON.stringify(count)); return { cells };
+  return { cells };
 }
 
 // Draws the things around the player, those of all tiles in one batch. A tile hands its cells over when it is ready and takes them back when it goes.
