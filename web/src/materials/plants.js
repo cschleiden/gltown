@@ -20,7 +20,7 @@ export function plants(anisotropy, scans) {
       #else // cut to shape as a part of a building's garden: hardly stirs
       { vec3 at = position * 1.7; transformed += .012 * vec3(sin(time * 2.3 + at.x + at.y), sin(time * 2.9 + at.z), cos(time * 2.1 + at.y + at.z)); }
       #endif`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 sunward;').replace(both, oneWay).replace('#include <map_fragment>', fuller('.28') + '\n  { float l = dot(diffuseColor.rgb, vec3(.25, .65, .1)); diffuseColor.rgb *= clamp(pow(l / .15, .7), .3, 1.45); }') // the scans are evenly lit: let leaves behind others be darker
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 sunward;').replace(both, oneWay).replace('#include <map_fragment>', fuller('.28') + '\n  { float l = dot(diffuseColor.rgb, vec3(.25, .65, .1)); diffuseColor.rgb *= clamp(pow(l / (vMapUv.y < .3333 && vMapUv.x < .5 ? .055 : .15), .55), .45, 1.4); }') // the scans are evenly lit: let leaves behind others be darker; needles (the first two squares of the lowest row) are dark to begin with
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  { float through = pow(max(0., dot(normalize(-vViewPosition), normalize((viewMatrix * vec4(sunward, 0.)).xyz))), 3.); totalEmissiveRadiance += diffuseColor.rgb * vec3(1.1, 1.15, .45) * (through * .12 + .02); }'); // the sun behind the leaves
   };
   // Far away: a picture of the tree that turns to the viewer. `kind` is the picture's corner in the sheet, its width there (less than 0: mirrored), and whether it is drawn.
@@ -37,7 +37,7 @@ export function plants(anisotropy, scans) {
     s.fragmentShader = s.fragmentShader.replace(both, oneWay).replace('#include <map_fragment>', fuller('.08').replace('<map_fragment>\n', '<map_fragment>\n  diffuseColor.rgb = sampledDiffuseColor.rgb * sampledDiffuseColor.rgb * diffuse * vColor.rgb * 1.15;')).replace('#include <color_fragment>', '');
   };
   const portrait = new THREE.MeshBasicMaterial({ map: leaves.map, vertexColors: true, alphaTest: .4, side: THREE.DoubleSide, toneMapped: false, fog: false }), root = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  gl_FragColor.rgb = sqrt(gl_FragColor.rgb);').replace('#include <colorspace_fragment>', ''); }; // stored as a root: 8 bits are enough then
-  const bark = std(scan('bark', 1), { vertexColors: true }), white = std(make(birch()), { vertexColors: true }), of = (m) => { const p = portrait.clone(); p.map = m.map; p.alphaTest = 0; p.onBeforeCompile = root; return p; };
+  const bark = std(scan('bark', 1), { vertexColors: true, color: new THREE.Color(.8, .96, 1.1) }), white = std(make(birch()), { vertexColors: true }), of = (m) => { const p = portrait.clone(); p.map = m.map; p.alphaTest = 0; p.onBeforeCompile = root; return p; };
   portrait.onBeforeCompile = (s) => { root(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float up;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  up = normal.y;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float up;').replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= .82 + .42 * up;'); }; // clumps keep their light and dark side
   return { leaves, bark, birch: white, trees: { far, shadow, tick, leaves: portrait, bark: of(bark), birch: of(white) } };
 }

@@ -166,6 +166,7 @@ export function trees(world, mats, most) { // the trees of the squares that are 
     if (s.at.length) { for (const t of s.at) t.y = world.height(t.x, t.z); s.far = field(s.at); const kind = s.far.geometry.attributes.kind; for (const t of s.at) t.kinds = kind; } squares.set(key, s); last.set(1e9, 0, 0);
   };
   group.userData.remove = (key) => { const s = squares.get(key); if (!s) return; squares.delete(key); for (const t of s.at) drawn.delete(t); if (s.far) { group.remove(s.far); s.far.geometry.dispose(); s.far.dispose(); } last.set(1e9, 0, 0); };
+  group.userData.crowns = (x, z, r, visit) => { for (const { at } of squares.values()) for (const t of at) if (Math.abs(t.x - x) < r && Math.abs(t.z - z) < r) visit(t); };
   group.userData.near = (x, z, r, visit) => { squares.get(world.squareOf(world.keyAt(x, z)))?.trunks.near(x, z, r, visit); };
   group.userData.settle = (key) => { const s = squares.get(world.squareOf(key)), [a, b] = s?.owner.get(key) ?? [0, 0]; for (let i = a; i < b; i++) { s.at[i].y = world.height(s.at[i].x, s.at[i].z); stand(s.far, s.at[i], i); } if (b > a) { s.far.instanceMatrix.addUpdateRange(a * 16, (b - a) * 16); s.far.instanceMatrix.needsUpdate = true; } last.set(1e9, 0, 0); };
   group.userData.look = (p) => { // called a few times a second with the viewer's place

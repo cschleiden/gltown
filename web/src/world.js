@@ -10,6 +10,7 @@ import { fleet } from './cars.js';
 import { greenery } from './gardens.js';
 import { Tile, Hash } from './tile.js';
 import { meadow } from './lawn.js';
+import { roadPlan } from './roadplan.js';
 import { Trains } from './trains.js';
 import { daylight } from './daylight.js';
 import { Levels } from './levels.js';
@@ -51,7 +52,7 @@ export class World {
       this.roads.push(r); const [q, w, kind, name, , level] = r;
       for (let i = 0; i + 3 < q.length; i += 2) { const s = { ax: q[i] / 10, az: q[i + 1] / 10, bx: q[i + 2] / 10, bz: q[i + 3] / 10, w, kind, name, level }; this.streets.add(s.ax, s.az, s.bx, s.bz, s); if (name) (this.names.get(name) ?? this.names.set(name, []).get(name)).push(s); }
     }
-    this.#horizon(city.horizon); this.trunk = (x, z, r) => this.trunks.add(x, z, x, z, { x, z, r }); this.backdrop = backdrop(this); this.trees = trees(this, this.mats, small ? 10000 : 60000); this.cars = fleet(small); this.trains = new Trains(this, city.rail); this.greenery = greenery(this.mats, small); this.lawn = meadow(this, small); this.group.add(this.lawn.group, this.backdrop.group, pylons(this, city.lines), this.trees, this.cars.group, this.greenery.group, this.trains.group);
+    this.#horizon(city.horizon); this.trunk = (x, z, r) => this.trunks.add(x, z, x, z, { x, z, r }); this.backdrop = backdrop(this); this.trees = trees(this, this.mats, small ? 10000 : 60000); this.cars = fleet(small); this.trains = new Trains(this, city.rail); this.greenery = greenery(this.mats, small); this.lawn = meadow(this, small); this.wear = small ? () => false : roadPlan(this); this.group.add(this.lawn.group, this.backdrop.group, pylons(this, city.lines), this.trees, this.cars.group, this.greenery.group, this.trains.group);
     spent([sheet, ...Object.values(scans)]); this.walls = this.#all('walls'); this.solids = this.#all('solids');
   }
 
@@ -88,6 +89,7 @@ export class World {
   #missed(list, key, e) { list.delete(key); if ((this.tries = (this.tries ?? 0) + 1) > 6) this.failed = e; } // the next roam() tries again
   // Resolves when everything within reach is built. Without a drawing loop it does the building itself.
   async arrive(x, z, reach = 60) {
+    for (const [k, t] of [...this.tiles]) if (this.#distance(k, x, z) > this.REACH + 150) this.#drop(k, t); // after a leap, before anything new comes: tiles 3.2 km apart share a place in the picture of the light (daylight.js)
     this.#at = { x, z }; const n = this.city.square, near = Math.max(700, reach), around = [...this.squares.keys()].filter((k) => this.#distance(k, x, z, n) < near), keys = this.#wanted(x, z, reach); this.#spread(x, z, near, 99); for (const k of keys) if (!this.tiles.has(k) && !this.#fetching.has(k)) this.#fetch(k);
     while (keys.some((k) => !this.tiles.has(k)) || around.some((k) => !this.squares.get(k).there)) { if (this.failed) throw this.failed; if (!this.running) while (this.#work.length || this.#steps.length) this.build(1e3); await new Promise((r) => setTimeout(r, 4)); }
   }

@@ -39,7 +39,7 @@ async function start() {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .15, 9000), heaven = sky(renderer, scene, data.sky, touch);
   scene.environmentIntensity = .88;
   let busy = false; // the wide shadows are drawn in this frame
-  const signs = new THREE.Scene(), picture = touch ? null : finish(renderer, scene, camera, signs), reflect = touch ? null : mirror(renderer, scene), paint = () => { const plan = world.lawn.move(camera, me.x, me.z); reflect?.(ride.car ? ride : me, busy || plan, paced.driving); if (picture) { const train = world.trains.at, { box } = trips; if (box) picture.follow(box, traffic.buses.half); else if (ride.car || !train) picture.follow(ride.car && ride.object, ride.half); else picture.follow(train.box, train.half); picture.draw(); } else renderer.render(scene, camera); };
+  const signs = new THREE.Scene(), picture = touch ? null : finish(renderer, scene, camera, signs), reflect = touch ? null : mirror(renderer, scene), paint = () => { const plan = world.lawn.move(camera, me.x, me.z); world.wear(me.x, me.z); reflect?.(ride.car ? ride : me, busy || plan, paced.driving); if (picture) { const train = world.trains.at, { box } = trips; if (box) picture.follow(box, traffic.buses.half); else if (ride.car || !train) picture.follow(ride.car && ride.parts.body, ride.half); else picture.follow(train.box, train.half); picture.draw(); } else renderer.render(scene, camera); };
   const world = new World(data, { small: touch, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), renderer }); scene.add(world.group); world.warm = warm(renderer, scene, camera, picture?.target ?? null);
   const me = new Walker(world), map = new CityMap(world, $, { jump: (p) => jump(p), close: () => show(false) }), input = new Input($('view'), $('stick'), document.querySelectorAll('[data-do]')); const crowd = new Crowd(world, touch); scene.add(me.object, crowd.group); me.dress('Male_Adult_20'); const ride = new Driving(world, me, scene, $), rail = new Passenger(world, me, $), bus = new BusRide(world, me, $), trips = new Trips(rail, bus), traffic = world.traffic = new Traffic(world, touch), birds = new Birds(world, touch), sound = new Sound(world, $), chase = new Chase(world), hud = new Hud($); scene.add(traffic.group, birds.mesh);
   for (const p of world.places) { // signs over the landmarks
@@ -92,7 +92,7 @@ async function start() {
     if (!open && (drawn += dt) > (touch ? .1 : .03)) { map.drawMini(me, yaw, ride.car?.speed ?? me.pace, drawn); drawn = 0; }
     if (open) map.step(dt, me);
   }
-  const paced = pace(ratio, touch ? .75 : Math.min(1, ratio));
+  const paced = touch ? pace(ratio, .75, Math.min(1.2, ratio)) : pace(ratio, Math.min(1, ratio)); // phones show the drawn pixels as they are, without the blend of frames that makes up for fewer of them on computers
   function sharpen() { ratio = paced.ratio; if (picture) picture.resize(ratio / shown); else renderer.setPixelRatio(ratio); } // leaves the canvas alone where it can, since setting its size empties it
   function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(picture ? shown : ratio); renderer.setSize(w, h, false); picture?.resize(ratio / shown); camera.aspect = w / h; camera.fov = lens(); camera.updateProjectionMatrix(); if (open) map.redraw(); }
   addEventListener('resize', resize); resize();
