@@ -12,7 +12,7 @@ export const MIRROR = `
   uniform samplerCube streetView; uniform vec4 streetFrom;
   vec3 inStreet(vec3 p, vec3 r, float blur, vec3 sky) { // the pictures hang on a ball around the place they were taken from
     vec3 d = p - streetFrom.xyz; float l = length(d), much = streetFrom.w * (1. - smoothstep(35., 75., l)); if (much <= 0.) return sky;
-    float R = max(13., l + 5.), b = dot(d, r); return mix(sky, min(textureLod(streetView, d + r * (sqrt(b * b - dot(d, d) + R * R) - b), blur).rgb, 12.), much);
+    float R = max(13., l + 5.), b = dot(d, r); return mix(sky, min(textureLod(streetView, d + r * (sqrt(b * b - dot(d, d) + R * R) - b), blur + 1.5 * min(1., mood.x)).rgb, mix(12., 1.1, min(1., mood.x))), much); // lamps are only a few points in these pictures: as bright as they are, they would show as white squares
   }`;
 Object.assign(THREE.ShaderLib.physical.uniforms, mirrored);
 THREE.ShaderChunk.normal_fragment_maps += '\n#ifdef PANES\nif (pane > .5) normal = nonPerturbedNormal;\n#endif'; // glass has no grain

@@ -22,7 +22,7 @@ import { Loose } from './loose.js';
 import { Sound } from './sound.js';
 import { Chase } from './chase.js';
 import { Hud } from './hud.js';
-import { Night, TIMES } from './night.js';
+import { Night, TIMES, GLOWS } from './night.js';
 
 const LIGHT = .8; // how much light the film (film.js) gets on a sunny street
 
@@ -38,7 +38,7 @@ async function start() {
   if (touch) renderer.capabilities.maxTextureSize = 2560; // larger pictures are made smaller
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = LIGHT * (touch ? 1.16 : 1); // no eye that gets used to the light there (finish.js)
   setup(renderer, new URLSearchParams(location.search).get('pack')); if (!touch) crisp();
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .15, 9000), heaven = sky(renderer, scene, data.sky, touch);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .15, 9000), heaven = sky(renderer, scene, data.sky, touch); camera.layers.enable(GLOWS);
   scene.environmentIntensity = .88;
   let busy = false; // the wide shadows are drawn in this frame
   const signs = new THREE.Scene(), picture = touch ? null : finish(renderer, scene, camera, signs), reflect = touch ? null : mirror(renderer, scene), paint = () => { const plan = world.lawn.move(camera, me.x, me.z); world.wear(me.x, me.z); reflect?.(ride.car ? ride : me, busy || plan, paced.driving); if (picture) { const train = world.trains.at, { box } = trips; if (box) picture.follow(box, traffic.buses.half); else if (ride.car || !train) picture.follow(ride.car && ride.parts.body, ride.half); else picture.follow(train.box, train.half); picture.draw(); } else renderer.render(scene, camera); };
@@ -89,7 +89,7 @@ async function start() {
     const s = Math.sin(yaw), c = Math.cos(yaw); let jump = i.jump; const wish = { x: s * i.up - c * i.right, z: c * i.up + s * i.right, run: i.run }, change = () => { from.copy(last); glide = 1; jumpCamera = true; };
     if (ride.car) { ride.step(dt, i); ride.settle(dt); } else if (trips.on) { if (trips.step(dt, wish)) { own = walked; if (!own) tilt = level(); change(); } } else if (trips.through(wish)) { walked = own; own = true; if (!walked) tilt = 0; change(); } else for (let k = 0, t = Math.min(dt, .1), n = Math.max(1, Math.ceil(t / STEP - 1e-6)); k < n; k++) { me.step(t / n, { ...wish, jump }); jump = false; } // steps that fill the frame exactly
     world.trains.inside = own; world.trains.step(dt, me, ride.car); trips.follow(); const edge = trips.border(); if (edge) { go(edge.x, edge.z).then(() => { yaw = me.heading; }); trips.say(edge.text ?? 'This is the edge of the city. The train goes on to Köln without you.'); }
-    if (!ride.car) { if (!trips.on) { me.settle(dt); ride.search(dt); } else if (ride.near) { ride.near = null; ride.show(); } } trips.search(dt, !!ride.car); if (!open) { crowd.step(Math.min(dt, .1), ride.car ? ride : me); traffic.step(Math.min(dt, .1), ride.car ? ride : me, me, ride, crowd.list, { x: camera.position.x, z: camera.position.z, yaw }); birds.step(Math.min(dt, .1), ride.car ? ride : me, crowd, traffic); loose.step(Math.min(dt, .1), ride.car ? ride : me); } bus.follow(dt); view(dt, i); if (i.time) later(); night.step(dt, camera.position, renderer.domElement.height, open ? [] : traffic.shining(), ride.car && { x: ride.car.x, y: ride.car.y, z: ride.car.z, heading: ride.car.heading, long: ride.car.spec.length, brake: ride.car.brake > .05 }); if (i.sound) { sound.toggle(); hud.glance(); } sound.step(dt, { me, ride, rail: trips, traffic, birds }, { x: camera.position.x, z: camera.position.z, yaw, own });
+    if (!ride.car) { if (!trips.on) { me.settle(dt); ride.search(dt); } else if (ride.near) { ride.near = null; ride.show(); } } trips.search(dt, !!ride.car); if (!open) { crowd.step(Math.min(dt, .1), ride.car ? ride : me); traffic.step(Math.min(dt, .1), ride.car ? ride : me, me, ride, crowd.list, { x: camera.position.x, z: camera.position.z, yaw }); birds.step(Math.min(dt, .1), ride.car ? ride : me, crowd, traffic); loose.step(Math.min(dt, .1), ride.car ? ride : me); } bus.follow(dt); view(dt, i); if (i.time) later(); night.step(dt, camera.position, renderer.domElement.height, open ? [] : traffic.shining(), ride.car && { x: ride.car.x, y: ride.car.y, z: ride.car.z, heading: ride.car.heading, long: ride.car.spec.length, lamps: ride.lamps, brake: ride.car.brake > .05 }); if (i.sound) { sound.toggle(); hud.glance(); } sound.step(dt, { me, ride, rail: trips, traffic, birds }, { x: camera.position.x, z: camera.position.z, yaw, own });
     hud.step(dt, ride.car ? 'car' : trips.on ? 'train' : 'foot', open);
     if ((told += dt) > .1) { const since = told; told = 0; const near = world.street(me.x, me.z, 25, (q) => q.name)?.s.name; if (near && near !== named) $('street').textContent = named = near; $('street').hidden = !named; if (hud.info) $('alt').textContent = `${Math.round(me.y + SEA)} m above sea level`; map.guide(since, me, !!ride.car); }
     if (!open && (drawn += dt) > (touch ? .1 : .03)) { map.drawMini(me, yaw, ride.car?.speed ?? me.pace, drawn); drawn = 0; }
