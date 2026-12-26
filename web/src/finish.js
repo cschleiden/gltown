@@ -87,10 +87,11 @@ export function finish(renderer, scene, camera, signs) { let share = 1, drawn = 
     void main(){
       vec3 c = texture2D(picture, vUv).rgb, n = texture2D(picture, vUv + vec2(dot_.x, 0.)).rgb, s = texture2D(picture, vUv - vec2(dot_.x, 0.)).rgb, o = texture2D(picture, vUv + vec2(0., dot_.y)).rgb, w = texture2D(picture, vUv - vec2(0., dot_.y)).rgb;
       c = clamp(c + (c - (n + s + o + w) / 4.) * .75, min(c, min(min(n, s), min(o, w))), max(c, max(max(n, s), max(o, w)))); // gives back the edge that blending takes
+      vec4 g = vec4(0.); for (int i = 0; i < 8; i++) g += texture2D(glow, vUv + vec2(cos(float(i) * 2.4), sin(float(i) * 2.4)) * sqrt(float(i) / 8.) * 36. * dot_); // how bright it is around here
       c += texture2D(glow, vUv).rgb * .22; { vec3 b = vec3(0.); for (int i = 0; i < 4; i++) b += texture2D(beams, vUv + (vec2(i & 1, i >> 1) - .5) * 5. * dot_).rgb; c += b * .25 * .42 * (.3 + .7 * smoothstep(4., 90., texture2D(picture, vUv).a)); }
       vec2 e = vUv - .5; c *= 1. - dot(e, e) * .32;
       #ifdef TONE_MAPPING
-      c = CustomToneMapping(c * exp2(texture2D(eye, vec2(.5)).r));
+      c = CustomToneMapping(c * exp2(texture2D(eye, vec2(.5)).r + clamp((${EYE.rests.toFixed(2)} - g.a / 8.) * .3, -.62, .3))); // as the eye does: a wall in the sun is held back a little, a street in the shade lifted a little
       #endif
       gl_FragColor = vec4(c, 1.);
       #include <colorspace_fragment>
