@@ -14,6 +14,7 @@ import { meadow } from './lawn.js';
 import { roadPlan } from './roadplan.js';
 import { Trains } from './trains.js';
 import { daylight } from './daylight.js';
+import { shine } from './night.js';
 import { Levels } from './levels.js';
 import { spent } from './press.js';
 import { half, release } from './thrift.js';
@@ -108,13 +109,13 @@ export class World {
       const [d, t] = this.#work.map((t) => [this.#distance(t.key, this.#at.x, this.#at.z), t]).reduce((a, b) => (!a[1].busy && (b[1].busy || b[0] < a[0]) ? b : a)); // the nearest first, but no step is left half done
       if (d > this.REACH + 150) { this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); t.dispose(); continue; } // you have moved on
       if (!t.step()) { if (t.waits) break; continue; }
-      if (!t.lit) { t.lit = true; t.steps.push(() => daylight(t.day, [t.x0, t.z0, t.x1, t.z1], (x, z) => t.lie(x, z), this.drawn ? this.renderer : null)); continue; }
+      if (!t.lit) { t.lit = true; t.steps.push(() => daylight(t.day, [t.x0, t.z0, t.x1, t.z1], (x, z) => t.lie(x, z), this.drawn ? this.renderer : null, t.lamps, t.shopfronts)); continue; }
       if (this.running && !t.warmed) { t.warmed = true; release(t.group); t.steps.push(() => this.warm(t.group)); continue; } // what the graphics card needs for it goes there first, a bit at a time
-      this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); this.tiles.set(t.key, t); this.group.add(t.group); if (!t.warmed) release(t.group);
+      this.#work.splice(this.#work.indexOf(t), 1); this.#fetching.delete(t.key); this.tiles.set(t.key, t); shine(t.key, t.lamps); this.group.add(t.group); if (!t.warmed) release(t.group);
       this.backdrop.show(t.key, false); this.trees.userData.settle(t.key); this.#changed();
     }
   }
-  #drop(key, t) { this.tiles.delete(key); this.group.remove(t.group); t.dispose(); this.backdrop.show(key, true); this.trees.userData.settle(key); this.#steps.push(daylight(null, [t.x0, t.z0, t.x1, t.z1], null, this.renderer)); this.#changed(); }
+  #drop(key, t) { this.tiles.delete(key); shine(key, null); this.group.remove(t.group); t.dispose(); this.backdrop.show(key, true); this.trees.userData.settle(key); this.#steps.push(daylight(null, [t.x0, t.z0, t.x1, t.z1], null, this.renderer)); this.#changed(); }
   #changed() { this.version = (this.version ?? 0) + 1; this.fading = [...this.tiles.values()].flatMap((t) => t.fading); this.thinAt = null; }
 
   // Small things far away are not drawn. A group with userData.look(p), or a tile with look(p), picks for itself what to draw from here.

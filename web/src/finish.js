@@ -40,11 +40,11 @@ export function finish(renderer, scene, camera, signs) { let share = 1, drawn = 
       for (int i = -6; i <= 6; i++) { float x = float(i), w = exp(-x * x / 14.); vec4 c = texture2D(from, vUv + step * x); if (first > .5) { c.a = log2(max(dot(c.rgb, vec3(.2126, .7152, .0722)), .002)); c.rgb = min(max(c.rgb - 1.25, 0.), 6.); } s += c * w; n += w; }
       gl_FragColor = s / n; }` });
   // The eye: opens in the shade and closes a little in the glare, but only part of the way, or shade would no longer look like shade.
-  const eyes = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter })), seen = { light: { value: glow[1].texture }, last_: { value: null }, much: { value: 1 } };
-  const adapt = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: seen, vertexShader, fragmentShader: `uniform sampler2D light, last_; uniform float much;
+  const eyes = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter })), seen = { light: { value: glow[1].texture }, last_: { value: null }, much: { value: 1 }, used: { value: 1 } }; // used: less in the evening, or the dark would not stay dark
+  const adapt = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: seen, vertexShader, fragmentShader: `uniform sampler2D light, last_; uniform float much, used;
     void main(){ float s = 0., n = 0.;
       for (int y = 0; y < 9; y++) for (int x = 0; x < 16; x++) { vec2 q = (vec2(x, y) + .5) / vec2(16., 9.), d = (q - vec2(.5, .42)) * vec2(1.5, 1.9); float w = .25 + exp(-2. * dot(d, d)); s += clamp(texture2D(light, q).a, -7., 1.) * w; n += w; }
-      float open_ = clamp((${EYE.rests.toFixed(2)} - s / n) * ${EYE.share}, ${EYE.least.toFixed(2)}, ${EYE.most.toFixed(2)}); gl_FragColor = vec4(mix(texture2D(last_, vec2(.5)).r, open_, much), s / n, 0., 1.); }` });
+      float open_ = used * clamp((${EYE.rests.toFixed(2)} - s / n) * ${EYE.share}, ${EYE.least.toFixed(2)}, ${EYE.most.toFixed(2)}); gl_FragColor = vec4(mix(texture2D(last_, vec2(.5)).r, open_, much), s / n, 0., 1.); }` });
   // Rays: where the sun or bright sky shines past trees and roofs, the haze in between lights up. From each point toward the sun: how much open sky lies on the way.
   const beams = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }), sunAt = { value: new THREE.Vector3() }, sunDir = SUN_AT.clone().normalize(), aim = new THREE.Vector3();
   const rays = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { depth: shared.depth, picture: { value: target.texture }, sunAt }, vertexShader, fragmentShader: `varying vec2 vUv; uniform highp sampler2D depth; uniform sampler2D picture; uniform vec3 sunAt;
@@ -83,15 +83,15 @@ export function finish(renderer, scene, camera, signs) { let share = 1, drawn = 
       k = 1. - (1. - k) * mix(1., clamp(best * 1.7, .12, 1.), step(1.02, tight) * step(.001, k)); // what fell between the drawn pixels this time counts for less
       gl_FragColor = vec4(hard(mix(c, p, k)), away(texture2D(depth, vUv + off).r)); // and how far away it is, for what water mirrors (water.js)
     }` });
-  const last = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { dot_: then.dot_, glow: { value: glow[1].texture }, beams: { value: beams.texture }, picture: { value: null }, eye: { value: null } }, vertexShader, fragmentShader: `varying vec2 vUv; uniform sampler2D picture, glow, eye, beams; uniform vec2 dot_;
+  const last = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { dot_: then.dot_, glow: { value: glow[1].texture }, beams: { value: beams.texture }, picture: { value: null }, eye: { value: null }, bloom: { value: .22 }, used: seen.used }, vertexShader, fragmentShader: `varying vec2 vUv; uniform float bloom, used; uniform sampler2D picture, glow, eye, beams; uniform vec2 dot_;
     void main(){
       vec3 c = texture2D(picture, vUv).rgb, n = texture2D(picture, vUv + vec2(dot_.x, 0.)).rgb, s = texture2D(picture, vUv - vec2(dot_.x, 0.)).rgb, o = texture2D(picture, vUv + vec2(0., dot_.y)).rgb, w = texture2D(picture, vUv - vec2(0., dot_.y)).rgb;
       c = clamp(c + (c - (n + s + o + w) / 4.) * .75, min(c, min(min(n, s), min(o, w))), max(c, max(max(n, s), max(o, w)))); // gives back the edge that blending takes
       vec4 g = vec4(0.); for (int i = 0; i < 8; i++) g += texture2D(glow, vUv + vec2(cos(float(i) * 2.4), sin(float(i) * 2.4)) * sqrt(float(i) / 8.) * 36. * dot_); // how bright it is around here
-      c += texture2D(glow, vUv).rgb * .22; { vec3 b = vec3(0.); for (int i = 0; i < 4; i++) b += texture2D(beams, vUv + (vec2(i & 1, i >> 1) - .5) * 5. * dot_).rgb; c += b * .25 * .42 * (.3 + .7 * smoothstep(4., 90., texture2D(picture, vUv).a)); }
+      c += texture2D(glow, vUv).rgb * bloom; { vec3 b = vec3(0.); for (int i = 0; i < 4; i++) b += texture2D(beams, vUv + (vec2(i & 1, i >> 1) - .5) * 5. * dot_).rgb; c += b * .25 * .42 * used * (.3 + .7 * smoothstep(4., 90., texture2D(picture, vUv).a)); }
       vec2 e = vUv - .5; c *= 1. - dot(e, e) * .32;
       #ifdef TONE_MAPPING
-      c = CustomToneMapping(c * exp2(texture2D(eye, vec2(.5)).r + clamp((${EYE.rests.toFixed(2)} - g.a / 8.) * .3, -.62, .3))); // as the eye does: a wall in the sun is held back a little, a street in the shade lifted a little
+      c = CustomToneMapping(c * exp2(texture2D(eye, vec2(.5)).r + clamp((${EYE.rests.toFixed(2)} - g.a / 8.) * .3, -.62, .3) * used)); // as the eye does: a wall in the sun is held back a little, a street in the shade lifted a little
       #endif
       gl_FragColor = vec4(c, 1.);
       #include <colorspace_fragment>
@@ -99,7 +99,7 @@ export function finish(renderer, scene, camera, signs) { let share = 1, drawn = 
   const HAIR = [[.5, .333], [.25, .667], [.75, .111], [.125, .444], [.625, .778], [.375, .222], [.875, .556], [.0625, .889], [.5625, .037], [.3125, .37], [.8125, .704], [.1875, .148], [.6875, .481], [.4375, .815], [.9375, .259], [.03125, .593]].map(([x, y]) => [(x - .5), (y - .5)]), wasAt = new THREE.Vector3(); let count = 0, fresh = true;
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shading), stage = new THREE.Scene(), eye = new THREE.Camera(); quad.frustumCulled = false; stage.add(quad);
   const carWas = new THREE.Matrix4(); let followed = null, looked = performance.now();
-  return { target,
+  return { target, mood(t) { seen.used.value = t.eye; last.uniforms.bloom.value = t.bloom; fresh = true; }, // another time of day (night.js)
     follow(o, half) { // the body of the car that is driven, which leans on its springs when it pulls away (or null), once a frame before draw()
       then.carHalf.value.set(0, 0, 0); if (o) { o.updateWorldMatrix(true, false); then.carIn.value.copy(o.matrixWorld).invert(); then.carMove.value.multiplyMatrices(o === followed ? carWas : o.matrixWorld, then.carIn.value); carWas.copy(o.matrixWorld); then.carHalf.value.copy(half); } followed = o;
     },

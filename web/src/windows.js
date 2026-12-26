@@ -69,15 +69,15 @@ export function glazing() { // the material of all of them
     s.uniforms.sunAt = { value: SUN };
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
         attribute vec3 anchor; attribute vec2 part; attribute vec3 spot; attribute vec2 way; attribute vec4 room; attribute vec4 look; attribute vec3 tone, paint;
-        flat varying vec4 vRoom, vLook; flat varying vec3 vTone, vPaint, wallN; flat varying float vPart; varying vec3 vIn, wallP;`) // room: half the width, height, depth, 0; look: parts, chance, how far the blind is down, floor below the opening
+        flat varying vec4 vRoom, vLook; flat varying vec3 vTone, vPaint, wallN; flat varying float vPart; flat varying vec3 vHome; varying vec3 vIn, wallP;`) // room: half the width, height, depth, 0; look: parts, chance, how far the blind is down, floor below the opening
       .replace('#include <beginnormal_vertex>', 'vec3 along = vec3(way.y, 0., -way.x), forth = vec3(way.x, 0., way.y), objectNormal = along * normal.x + vec3(0., normal.y, 0.) + forth * normal.z;')
       .replace('#include <begin_vertex>', `
         float has = part.y < .5 ? 1. : mod(floor(look.x / part.y + .001), 2.);
         vIn = vec3(anchor.x * room.x, anchor.y > 1.5 ? room.y * (1. - look.z) : anchor.y * room.y, anchor.z * room.z) + position; if (has < .5) vIn = vec3(0., 0., -room.z);
-        vec3 transformed = spot + along * vIn.x + vec3(0., vIn.y, 0.) + forth * vIn.z; vRoom = room; vLook = look; vTone = tone; vPaint = paint; vPart = part.x; wallN = forth; wallP = transformed;`)
+        vec3 transformed = spot + along * vIn.x + vec3(0., vIn.y, 0.) + forth * vIn.z; vRoom = room; vLook = look; vTone = tone; vPaint = paint; vPart = part.x; wallN = forth; wallP = transformed; vHome = spot;`)
       .replace('#include <shadowmap_vertex>', 'worldPosition.xyz += forth * (.07 + max(0., -vIn.z)); // the wall in front would shade it all; how the hole shades it is worked out below\n#include <shadowmap_vertex>');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        flat varying vec4 vRoom, vLook; flat varying vec3 vTone, vPaint, wallN; flat varying float vPart; varying vec3 vIn, wallP; uniform vec3 sunAt; float pane, reveal, slats; vec3 inside_;
+        flat varying vec4 vRoom, vLook; flat varying vec3 vTone, vPaint, wallN; flat varying float vPart; varying vec3 vIn, wallP; flat varying vec3 vHome; uniform vec3 sunAt; float pane, reveal, slats, dayIn = 1.; vec3 inside_, lampIn = vec3(0.); // dayIn, lampIn: light in the room from the sky and from its lamp
         float chance(float k) { return fract(sin(vLook.y * 91.7 + k * 37.3) * 4375.85); }
         vec3 roomAt(vec3 ray) { // what is seen through the glass: a room 4 m deep, with curtains right behind it
           vec3 T = vec3(wallN.z, 0., -wallN.x), go = vec3(dot(ray, T), ray.y, max(.02, -dot(ray, wallN))); vec2 at = vIn.xy; float w = vRoom.x + .9 + chance(1.) * .8, deep = 3.2 + chance(2.) * 1.6, off = (chance(3.) - .5) * 1.2;
@@ -87,12 +87,12 @@ export function glazing() { // the material of all of them
           else { float u = d == t.z ? q.x - off : q.z - deep * .5, v = q.y + vLook.w; c = wall; float s = d == t.z ? 0. : 5.;
             float x = (chance(7. + s) - .5) * w, tall = 1.1 + chance(8. + s) * 1., half_ = .45 + chance(9. + s) * .5; if (abs(u - x) < half_ && v < tall) { c = mix(vec3(.30, .19, .11), vec3(.72, .69, .63), step(.45, chance(10. + s))); vec2 g = vec2(fract((u - x) / .45), fract(v / .38)); if (g.y < .08) c *= .55; else if (chance(11. + s) > .5 && g.y < .75) c = mix(vec3(.45, .2, .14), vec3(.2, .32, .42), fract(sin(floor(u * 22.) * 12.9 + floor(v / .38) * 7.1) * 43.7)); }
             float y = 1.65, px = x + (x > 0. ? -1. : 1.) * (half_ + .55); vec2 b = abs(vec2(u - px, v - y)); if (b.x < .34 && b.y < .26) c = b.x > .3 || b.y > .22 ? vec3(.16, .13, .1) : mix(vec3(.30, .42, .46), vec3(.72, .5, .32), smoothstep(-.2, .2, v - y + .1 * sin(u * 9.))); }
-          c *= .16 + .75 * exp(-q.z * .55); float lamp = step(.8, chance(12.)); c += lamp * wall * vec3(.55, .36, .16) * exp(-1.1 * length(q - vec3(off, hi.y - .6, deep * .55)));
+          vec3 bulb = q - vec3(off, hi.y - .6, deep * .55); c *= dayIn * (.16 + .75 * exp(-q.z * .55)) + lampIn * (.45 + 1.5 / (.6 + dot(bulb, bulb))) * (.9 + .5 * step(hi.y - .01, q.y)); float lamp = step(.8, chance(12.)) * dayIn; c += lamp * wall * vec3(.55, .36, .16) * exp(-1.1 * length(q - vec3(off, hi.y - .6, deep * .55)));
           vec2 m = at + go.xy / go.z * .13; float folds = .5 + .5 * sin(m.x * 34. + sin(m.y * 2.1 + vLook.y * 9.) * .8 + sin(m.x * 13.) * 1.5), kind = chance(13.), side = vRoom.x - abs(m.x), cloth = 0.; vec3 fabric = mix(vec3(.93, .91, .86), mix(vec3(.72, .60, .46), vec3(.50, .56, .60), chance(14.)), step(.62, chance(15.)));
           if (kind < .42) cloth = .5 + .25 * folds; // a net across all of it
           else if (kind < .58) cloth = step(m.y, vRoom.y * .5) * (.7 + .2 * folds); // or across the lower half
           else if (kind < .86) { cloth = step(side, vRoom.x * (.2 + .2 * chance(16.)) + .02 * folds); }
-          if (kind < .58) fabric = vec3(.93, .92, .89); return mix(c, fabric * (.20 + .17 * folds), cloth);
+          if (kind < .58) fabric = vec3(.93, .92, .89); return mix(c, fabric * (.20 + .17 * folds) * (dayIn + lampIn * 3.2 * (.75 + .5 * smoothstep(1.6, .2, length(m - vec2(off, vRoom.y * .7))))), cloth);
         }`)
       .replace('#include <color_fragment>', `
         pane = 0.; reveal = 0.; slats = 0.; inside_ = vec3(0.); vec3 c = vPaint; float k = vPart; float rough_ = .42;
@@ -100,13 +100,13 @@ export function glazing() { // the material of all of them
         else if (k == 4.) { c = vec3(.025, .105, .075); slats = 1.; rough_ = .55; } else if (k == 6.) { { float t = chance(21.); c = t < .4 ? vec3(.60, .60, .57) : t < .65 ? vec3(.40, .40, .385) : t < .85 ? vec3(.50, .45, .36) : vec3(.27, .20, .14); } slats = 2.; } else if (k == 7.) { c = vec3(.09, .10, .105); rough_ = .45; } else if (k == 8.) c = vTone;
         if (slats == 1.) { float x = abs(vIn.x) - vRoom.x - .335, edge = max(abs(x) - .15, max(-(vIn.y - .07), max(vIn.y - vRoom.y + .07, .05 - abs(vIn.y - vRoom.y * .5)))); float y = fract(vIn.y / .055); if (edge < 0.) c *= .35 + .75 * smoothstep(0., .7, y) * (1. - .5 * step(.92, y)); }
         if (slats == 2.) { float y = fract((vIn.y - vRoom.y * (1. - vLook.z)) / .052); c *= .72 + .28 * smoothstep(.02, .2, y) * smoothstep(1., .85, y); }
-        diffuseColor.rgb = c; if (k == 5.) { pane = 1.; inside_ = roomAt(normalize(wallP - cameraPosition)); diffuseColor.rgb = vec3(.012); rough_ = .05; }
+        diffuseColor.rgb = c; if (k == 5.) { float home_ = mood.x > 0. ? litHome(vHome) : 0.; dayIn = mix(1., .07 * (1. - mood.w), min(1., mood.x)); lampIn = home_ * lampOf(vHome) * 1.15; pane = 1.; inside_ = roomAt(normalize(wallP - cameraPosition)); diffuseColor.rgb = vec3(.012); rough_ = .05; }
         if (vIn.z < -.001) { // the shadow of the hole's edge
           float face = dot(sunAt, wallN); vec2 hit = vIn.xy + vec2(dot(sunAt, vec3(wallN.z, 0., -wallN.x)), sunAt.y) / max(face, .05) * -vIn.z, e = max(vec2(-vRoom.x, 0.) - hit, hit - vec2(vRoom.x, vRoom.y)); float lit = 1. - smoothstep(-.012, .012, max(e.x, e.y));
           diffuseColor.rgb *= mix(1., mix(.42, 1., lit), step(0., face)) * (.8 + .2 * smoothstep(0., .3, vRoom.y - vIn.y)); inside_ *= .85 + .15 * lit;
         }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough_;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += inside_ * .62;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += inside_ * .62; if (vPart == 6. && mood.x > 0.) totalEmissiveRadiance += litHome(vHome) * lampOf(vHome) * diffuseColor.rgb * .22; // a blind lets a little through');
   };
   return m;
 }
@@ -128,8 +128,9 @@ export const collector = () => {
   } };
 };
 
+// A window that reaches above the front keeps its upper part, or the wall would have a hole there.
 // Takes away the windows and doors behind a shop front: x, z and n: its middle and where it looks, w: its width, up to the height top.
 export function behind(world, x, z, n, w, low, top) {
   for (const m of world.glazed ?? []) { const { spot, room } = m.geometry.attributes; if (Math.hypot(m.boundingSphere.center.x - x, m.boundingSphere.center.z - z) > m.boundingSphere.radius + w) continue;
-    for (let i = 0; i < spot.count; i++) { const dx = spot.getX(i) - x, dz = spot.getZ(i) - z; if (Math.abs(dx * n[0] + dz * n[2]) < .6 && Math.abs(dx * n[2] - dz * n[0]) < w / 2 + room.getX(i) + .1 && spot.getY(i) < top && spot.getY(i) > low - 1) room.setXYZ(i, 0, 0, 0), spot.setY(i, -500); } }
+    for (let i = 0; i < spot.count; i++) { const dx = spot.getX(i) - x, dz = spot.getZ(i) - z; if (Math.abs(dx * n[0] + dz * n[2]) < .6 && Math.abs(dx * n[2] - dz * n[0]) < w / 2 + room.getX(i) + .1 && spot.getY(i) < top && spot.getY(i) > low - 1) { const y = spot.getY(i), more = y + room.getY(i) - top; if (more > .5) { spot.setY(i, top); room.setY(i, more); } else { room.setXYZ(i, 0, 0, 0); spot.setY(i, -500); } } } }
 }
