@@ -36,10 +36,13 @@ jobs:
           for p in pathlib.Path('web').rglob('*.json'):
               json.loads(p.read_bytes())
           PY
+      - name: Test content versioning
+        run: python3 tests/stamp_web.py
       - name: Test vehicle physics
         run: node tests/drive.mjs
 
   publish:
+    if: github.ref == 'refs/heads/main'
     needs: validate
     permissions:
       contents: write
@@ -68,6 +71,8 @@ jobs:
           git read-tree --empty
           git read-tree --prefix=web/ HEAD:web
           git read-tree --prefix=landing/ origin/main:landing
+          index=$(python3 tools/stamp_web.py web | git hash-object -w --stdin)
+          git update-index --cacheinfo "100644,$index,web/index.html"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           release=$(git commit-tree "$(git write-tree)" "${parent[@]}" -m "Publish $GITHUB_SHA from $GITHUB_REF_NAME")

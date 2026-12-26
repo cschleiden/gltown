@@ -1,4 +1,6 @@
-// Run before the module graph loads. Artwork never blocks entry into the city.
+import { assetURL } from './assets.js';
+
+// Start the artwork without blocking entry into the city.
 (() => {
   const load = document.getElementById('load'), art = document.getElementById('art');
   // The original paintings include their logo. Each place gets a separate logo and ink panel.
@@ -81,10 +83,10 @@
       img.onerror = null;
       place = null;
       img.alt = 'GL Town';
-      if (scene !== images[0]) img.src = './splash/' + images[0];
+      if (scene !== images[0]) img.src = assetURL('./splash/' + images[0]);
     };
     if (!art.childElementCount) document.getElementById('tip').textContent = tip;
-    img.src = './splash/' + scene;
+    img.src = assetURL('./splash/' + scene);
   }
   show();
   const observer = new MutationObserver(() => {

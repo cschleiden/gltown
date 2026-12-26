@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import { half } from './thrift.js';
 import { mayWalk } from './signals.js';
 import { chosen } from './settings.js';
+import { assetURL } from './assets.js';
 
 const NAMES = ['Male_Adult_20', 'Male_Adult_04', 'Female_Adult_01', 'Female_Adult_09', 'Male_Adult_08', 'Female_Adult_06', 'Male_Adult_11', 'Female_Adult_12', 'Business_Male_03', 'Female_Adult_03', 'Male_Adult_15', 'Male_Adult_01'];
 const KINDS = { Int8Array, Uint8Array, Int16Array, Uint16Array, Float32Array };
-const fetched = async (f) => { const r = await fetch(`./people/${f}`); if (!r.ok) throw new Error(f); return r; };
+const fetched = async (f) => { const r = await fetch(assetURL(`./people/${f}`)); if (!r.ok) throw new Error(f); return r; };
 async function read(name) {
   const b = await (await fetched(name + '.bin')).arrayBuffer(), n = new DataView(b).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), a = {};
   for (const [k, [kind, at, count]] of Object.entries(head.arrays)) a[k] = new KINDS[kind](b, 4 + n + at, count);

@@ -5,6 +5,7 @@ import { triples } from './pieces.js';
 import { Hash } from './tile.js';
 import { frame, patch, patches, single } from './undercar.js';
 import { fine } from './settings.js';
+import { assetURL } from './assets.js';
 
 // Paint by how often new cars in Germany have it (KBA 2024: grey and silver 33 %, black 27 %, white 20 %, blue 9 %, green 3 %).
 const PAINT = [[9, '#8b9095'], [10, '#5b6064'], [6, '#3d4246'], [8, '#b4b8bb'], [27, '#0d0f11'], [20, '#e9ebea'], [5, '#1d3a63'], [4, '#3f6289'], [5, '#8c1a1c'], [3, '#38503f'], [3, '#a08f76']];
@@ -127,7 +128,7 @@ function cabin(at, look, n) {
 }
 
 async function build(few) {
-  const get = async (f) => { const r = await fetch(`./cars/${f}`); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r; };
+  const get = async (f) => { const r = await fetch(assetURL(`./cars/${f}`)); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r; };
   const [{ models }, data] = await Promise.all([get('cars.json').then((r) => r.json()), get('shapes.json').then((r) => r.json()).then((s) => new Response(new Blob([Uint8Array.from(atob(s), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())]);
   const all = models.flatMap((m) => m.levels);
   const shape = ([n, count, start]) => { // see store() in tools/pack_cars.mjs
