@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from './merge.js';
 import { cell, sheet, SIGNS, NAME, nameCell, nameSheets } from './signs.js';
+import { fine } from './settings.js';
 
 const FIN = { dull: [.85, 0], paint: [.5, .05], shine: [.28, .1], metal: [.42, .75], cloth: [.95, 0], sign: [.42, 0], light: [.3, .02] }; // light: shines in the evening (skinOf)
 const C = new THREE.Color();
@@ -115,7 +116,7 @@ class Batch extends THREE.BatchedMesh {
     for (const s of shapes.values()) { s.id = this.addGeometry(s.geo); if (s.low) s.lowId = this.addGeometry(s.low); }
     this.places = places.map(([n, m], i) => { const s = shapes.get(n), k = this.addInstance(s.id); this.setMatrixAt(k, m); this.setVisibleAt(k, false); return { k: i, what: n, x: m.elements[12], z: m.elements[14], s, now: -1 }; });
   }
-  look(x, z) { for (const p of this.places) { const d = Math.hypot(p.x - x, p.z - z), want = d > p.s.far ? -1 : p.s.low && d > p.s.from ? p.s.lowId : p.s.id; if (want === p.now) continue; if (want < 0 || p.now < 0) this.setVisibleAt(p.k, want >= 0); if (want >= 0) this.setGeometryIdAt(p.k, want); p.now = want; } }
+  look(x, z) { for (const p of this.places) { const d = Math.hypot(p.x - x, p.z - z), want = d > p.s.far * fine.k ? -1 : p.s.low && d > p.s.from * fine.k ? p.s.lowId : p.s.id; if (want === p.now) continue; if (want < 0 || p.now < 0) this.setVisibleAt(p.k, want >= 0); if (want >= 0) this.setGeometryIdAt(p.k, want); p.now = want; } }
 }
 
 // Shapes and the sheet of pictures are made once and serve every part of the city.
@@ -135,6 +136,6 @@ export function clutter(items, signs, names, list, few) {
     const sheetOf = (w, h, x, y, z, turn) => new THREE.PlaneGeometry(w, h).rotateY(turn).translate(x, y, z), glass = new THREE.InstancedMesh(mergeGeometries([sheetOf(3.7, 1.95, 0, 1.3, -.7, 0), sheetOf(1.05, 1.95, -1.9, 1.3, -.12, Math.PI / 2)]), pane(), huts.length);
     huts.forEach(([, q], i) => glass.setMatrixAt(i, q)); glass.computeBoundingSphere(); group.add(glass);
   }
-  let X = 1e9, Z = 1e9; group.userData.look = (p) => { if (Math.hypot(p.x - X, p.z - Z) < 2) return; X = p.x; Z = p.z; for (const b of batches) b.look(X, Z); };
+  let X = 1e9, Z = 1e9, stamp = -1; group.userData.look = (p) => { if (Math.hypot(p.x - X, p.z - Z) < 2 && stamp === fine.stamp) return; stamp = fine.stamp; X = p.x; Z = p.z; for (const b of batches) b.look(X, Z); };
   return group;
 }

@@ -5,7 +5,17 @@
     'sunset.jpg': 50, 'rathaus.webp': 69, 'golf.webp': 99, 'rain.jpg': 50, 'bahnhof.webp': 39, 'kombibad.webp': 35, 'winter.jpg': 50,
   };
   const images = Object.keys(screens), stay = 5500; // drawn by tools/ink_splash.py, except the .jpg ones
-  const tips = [
+  let german = false; // as texts.js decides it, which is not loaded yet
+  try { const own = JSON.parse(localStorage.getItem('gltown-settings'))?.language; german = own && own !== 'auto' ? own === 'de' : (navigator.languages ?? [navigator.language]).map((l) => l.slice(0, 2)).find((l) => l === 'de' || l === 'en') === 'de'; } catch { german = /^de/.test(navigator.language); }
+  if (german) { document.documentElement.lang = 'de'; document.querySelector('#busy strong').textContent = 'TIPP'; document.getElementById('note').textContent = 'Die Stadt wird geladen'; }
+  const tips = german ? [
+    'Steig in die S11 und fahr bis Duckterath.',
+    'Geh zu einem geparkten Auto und fahr damit los.',
+    'Such auf der Karte eine Straße nach ihrem Namen.',
+    'Nimm einen Bus und steig an einer anderen Haltestelle aus.',
+    'Sieh dir die Stadt in der Ich-Ansicht aus Augenhöhe an.',
+    'Erkunde die Straßen von Hand und Paffrath zu Fuß.',
+  ] : [
     'Board the S11 and ride to Duckterath.',
     'Walk up to a parked car to take it for a drive.',
     'Open the map to search for a street by name.',
@@ -13,13 +23,21 @@
     'Switch to first person to see the city at street level.',
     'Explore the streets of Hand and Paffrath on foot.',
   ];
-  if (!matchMedia('(pointer: coarse)').matches) tips.push(
+  if (!matchMedia('(pointer: coarse)').matches) tips.push(...(german ? [
+    'Mit M öffnest du den Stadtplan.',
+    'Halt beim Gehen Umschalt gedrückt, um zu rennen.',
+    'Mit E steigst du in ein geparktes Auto.',
+    'Mit F wechselst du die Ansicht.',
+    'Mit R kommst du zurück zur nächsten Straße.',
+    'Mit O öffnest du die Einstellungen.'
+  ] : [
     'Press M to open the city map.',
     'Hold Shift while walking to run.',
     'Press E beside a parked car to get in.',
     'Press F to switch between camera views.',
-    'Press R to return to the nearest street.'
-  );
+    'Press R to return to the nearest street.',
+    'Press O to open the settings.'
+  ]));
   const key = 'glTown.loading';
   const drift = ['in', 'left', 'out', 'right']; // how a picture moves while it is shown
   let previous = {}, timer, shown = 0;

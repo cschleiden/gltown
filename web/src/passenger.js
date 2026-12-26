@@ -1,6 +1,7 @@
 // Riding the S-Bahn: calling a train to the platform, getting on at a door, walking through the unit while it runs, and getting off. How trains look and when they run is in trains.js.
 import * as THREE from 'three';
 import { HALF, FLOOR, UNIT, GAP } from './trains.js';
+import { t as say } from './texts.js';
 
 const NEAR = 18, REACH = 2.6, ONTO = .9, SILL = HALF + .4, AISLE = 1.08, clamp = THREE.MathUtils.clamp; // how near the track beside a platform you can call a train; how near a door you must stand; how far from the train you are set down; from the middle of the train: where you step off, and how far you get beside closed doors
 const town = (to) => (/Düsseldorf/.test(to) ? 'Köln' : to); // what a sign would say first
@@ -52,7 +53,7 @@ export class Passenger {
     const d = this.door; if (!d || this.on) return false; this.me.pace = 0; this.#board(d, d.u, d.side * .8); this.me.heading = this.on.h - d.side * Math.PI / 2; this.#show(); return true; // from the door you look into the train
   }
   leave() {
-    const { on, me } = this, st = this.state; if (!on) return false; if (!st.stop || st.doors < .35) { this.say(st.stop ? (st.left < 5 ? 'The doors are closing' : 'The doors open in a moment') : 'You can get off at the next stop'); return false; }
+    const { on, me } = this, st = this.state; if (!on) return false; if (!st.stop || st.doors < .35) { this.say(say(st.stop ? (st.left < 5 ? 'The doors are closing' : 'The doors open in a moment') : 'You can get off at the next stop')); return false; }
     const side = st.stop.side > 0 ? -1 : 1, d = this.#at(on.u); on.u = d; on.v = side * (HALF + ONTO); this.#place(); const h = on.h + side * Math.PI / 2, { x, y, z } = me; this.#off(); me.place(x, z, h, y); return true;
   }
   #off() { this.on = null; this.trains.guest = null; document.body.classList.remove('riding'); this.me.pace = 0; this.turned = 0; this.age = 1; }
@@ -66,7 +67,7 @@ export class Passenger {
 
   // T: calls a train to the station I am at, or sends off the one I sit in
   call() {
-    if (this.on) { const l = this.trains.lines[this.on.line], st = this.state; if (!st.stop) this.say('The train is on its way'); else if (st.left > 7) { l.hurry(this.trains.time(), 6); this.say('Off we go'); } return; }
+    if (this.on) { const l = this.trains.lines[this.on.line], st = this.state; if (!st.stop) this.say(say('The train is on its way')); else if (st.left > 7) { l.hurry(this.trains.time(), 6); this.say(say('Off we go')); } return; }
     if (!this.stop) return; const { line, stop } = this.stop, ways = line.ways(stop), was = this.trains.called, again = was && was.stop === stop && ways.length > 1 && was.left > 3;
     this.trains.call(line, stop, again ? -was.way : ways.length > 1 ? line.next(stop, this.trains.time(), 1)[0].way : ways[0]); this.age = 1;
   }
@@ -82,16 +83,16 @@ export class Passenger {
   #show() {
     const { on, door, stop, $ } = this, rows = [], name = (t) => this.trains.lines[t.line].name, call = this.trains.called, b = document.body.classList; if (this.said && performance.now() < this.until) rows.push(['', this.said]);
     if (on) {
-      const l = this.trains.lines[on.line], st = this.state, to = st.way > 0 ? l.stops.at(-1).name : town(l.to); if (st.stop && st.doors > .3) { if (!rows.length) rows.push(['', `${st.stop.name}${st.way > 0 && st.stop === l.stops.at(-1) ? '' : `. Next: ${l.after(st) ?? `${to}, beyond the city`}`}`]); rows.push(['E', 'Get off']); if (st.left > 7) rows.push(['T', 'Leave now']); } else if (!rows.length) rows.push(['', `${l.name} to ${to}. Next stop: ${l.after(st) ?? 'beyond the edge of the city'}`]);
-    } else if (door) { const l = this.trains.lines[door.line], st = door.train.now; rows.push(['E', `Get on the ${name(door)} to ${st.stop === l.stops.at(-1) || st.way < 0 ? town(l.to) : l.stops.at(-1).name}`]); }
+      const l = this.trains.lines[on.line], st = this.state, to = st.way > 0 ? l.stops.at(-1).name : town(l.to); if (st.stop && st.doors > .3) { if (!rows.length) rows.push(['', st.way > 0 && st.stop === l.stops.at(-1) ? st.stop.name : say('{0}. Next: {1}', st.stop.name, l.after(st) ?? say('{0}, beyond the city', to))]); rows.push(['E', say('Get off')]); if (st.left > 7) rows.push(['T', say('Leave now')]); } else if (!rows.length) rows.push(['', say('{0} to {1}. Next stop: {2}', l.name, to, l.after(st) ?? say('beyond the edge of the city'))]);
+    } else if (door) { const l = this.trains.lines[door.line], st = door.train.now; rows.push(['E', say('Get on the {0} to {1}', name(door), st.stop === l.stops.at(-1) || st.way < 0 ? town(l.to) : l.stops.at(-1).name)]); }
     else if (stop) {
       const { line, stop: s } = stop, here = this.trains.trains[this.trains.lines.indexOf(line)].now, both = line.ways(s).length > 1, to = (w) => (w > 0 ? line.stops.at(-1).name : town(line.to));
-      if (call?.stop === s) { if (!rows.length) rows.push(['', call.waits ? 'Your train comes once this one has left' : `${line.name} to ${to(both ? call.way : -1)} arrives in ${Math.max(1, Math.ceil(call.left))} s`]); if (both && call.left > 3) rows.push(['T', `One to ${to(-call.way)} instead`]); }
-      else if (here?.stop === s) { if (!rows.length) rows.push(['', `${line.name} to ${to(s === line.stops.at(-1) ? -1 : here.way)} leaves in ${Math.ceil(here.left)} s`]); }
-      else if (!rows.length) rows.push(['T', `Call the ${line.name}`]);
+      if (call?.stop === s) { if (!rows.length) rows.push(['', call.waits ? say('Your train comes once this one has left') : say('{0} to {1} arrives in {2} s', line.name, to(both ? call.way : -1), Math.max(1, Math.ceil(call.left)))]); if (both && call.left > 3) rows.push(['T', say('One to {0} instead', to(-call.way))]); }
+      else if (here?.stop === s) { if (!rows.length) rows.push(['', say('{0} to {1} leaves in {2} s', line.name, to(s === line.stops.at(-1) ? -1 : here.way), Math.ceil(here.left))]); }
+      else if (!rows.length) rows.push(['T', say('Call the {0}', line.name)]);
     }
     b.toggle('station', !!(rows.some((r) => r[0] === 'T'))); b.toggle('board', !!(rows.some((r) => r[0] === 'E'))); const text = JSON.stringify(rows); if (text === this.text) return; this.text = text;
-    $('rail').hidden = !rows.length; $('rail').replaceChildren(...rows.map(([k, t]) => { const p = document.createElement('p'); if (k) { const e = document.createElement('kbd'); e.textContent = b.contains('touch') ? { T: 'S-Bahn', E: 'Get in/out' }[k] : k; p.append(e); } p.append(t); return p; }));
+    $('rail').hidden = !rows.length; $('rail').replaceChildren(...rows.map(([k, t]) => { const p = document.createElement('p'); if (k) { const e = document.createElement('kbd'); e.textContent = b.contains('touch') ? { T: 'S-Bahn', E: say('Get in/out') }[k] : k; p.append(e); } p.append(t); return p; }));
   }
 }
 const P = new THREE.Vector3();

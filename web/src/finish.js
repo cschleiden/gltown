@@ -15,7 +15,7 @@ export const crisp = () => { for (const [chunk, of] of Object.entries({ map_frag
 
 export function finish(renderer, scene, camera, signs) { let share = 1, drawn = new THREE.Vector2(); // signs: drawn last, over the finished picture
   const LEAN = { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type }; // half the bytes of half floats; no sign and no alpha, and light needs neither
-  const target = new THREE.WebGLRenderTarget(1, 1, { ...LEAN, samples: 4 }); target.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+  const target = new THREE.WebGLRenderTarget(1, 1, { ...LEAN, samples: 4 }), how = { corners: true, rays: true }, blank = new THREE.Color(); target.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
   const shade = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }), size = new THREE.Vector2();
   const shared = { depth: { value: target.depthTexture }, inv: { value: camera.projectionMatrixInverse }, range: { value: new THREE.Vector2(camera.near, camera.far) }, texel: { value: new THREE.Vector2() } };
   const shading = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...shared, spread: { value: 1 }, turning: { value: 0 }, picture: { value: target.texture } }, vertexShader, fragmentShader: `varying vec2 vUv; uniform sampler2D picture; uniform float turning; uniform vec2 texel; uniform float spread; ${depthTools}
@@ -99,7 +99,9 @@ export function finish(renderer, scene, camera, signs) { let share = 1, drawn = 
   const HAIR = [[.5, .333], [.25, .667], [.75, .111], [.125, .444], [.625, .778], [.375, .222], [.875, .556], [.0625, .889], [.5625, .037], [.3125, .37], [.8125, .704], [.1875, .148], [.6875, .481], [.4375, .815], [.9375, .259], [.03125, .593]].map(([x, y]) => [(x - .5), (y - .5)]), wasAt = new THREE.Vector3(); let count = 0, fresh = true;
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shading), stage = new THREE.Scene(), eye = new THREE.Camera(); quad.frustumCulled = false; stage.add(quad);
   const carWas = new THREE.Matrix4(); let followed = null, looked = performance.now();
-  return { target, mood(t) { seen.used.value = t.eye; last.uniforms.bloom.value = t.bloom; fresh = true; }, // another time of day (night.js)
+  const wipe = (to, alpha) => { const a = renderer.getClearAlpha(); renderer.getClearColor(blank); renderer.setRenderTarget(to); renderer.setClearColor(0, alpha); renderer.clear(); renderer.setClearColor(blank, a); }; let wiped = '';
+  return { target, set({ smooth, corners, rays }) { Object.assign(how, { corners, rays }); wiped = ''; if (target.samples !== smooth) { target.samples = smooth; target.dispose(); } fresh = true; }, // from the settings
+    mood(t) { seen.used.value = t.eye; last.uniforms.bloom.value = t.bloom; fresh = true; }, // another time of day (night.js)
     follow(o, half) { // the body of the car that is driven, which leans on its springs when it pulls away (or null), once a frame before draw()
       then.carHalf.value.set(0, 0, 0); if (o) { o.updateWorldMatrix(true, false); then.carIn.value.copy(o.matrixWorld).invert(); then.carMove.value.multiplyMatrices(o === followed ? carWas : o.matrixWorld, then.carIn.value); carWas.copy(o.matrixWorld); then.carHalf.value.copy(half); } followed = o;
     },
@@ -111,9 +113,9 @@ export function finish(renderer, scene, camera, signs) { let share = 1, drawn = 
       const [hx, hy] = HAIR[count % HAIR.length], m = camera.projectionMatrix.elements, real = camera.projectionMatrix.clone(), pass = (material, to) => { quad.material = material; renderer.setRenderTarget(to); renderer.render(stage, eye); };
       m[8] += hx * 2 / drawn.x; m[9] += hy * 2 / drawn.y; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); then.off.value.set(-hx / drawn.x, -hy / drawn.y);
       before.was.value = past[count % 2].texture; before.seen.value = fresh ? 0 : 1; renderer.setRenderTarget(target); renderer.render(scene, camera); before.seen.value = 0; const shadows = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; const { calls, triangles } = renderer.info.render;
-      pass(shading, shade); pass(mix, mixed);
+      if (how.corners) pass(shading, shade); if (wiped !== `${drawn.x} ${drawn.y}`) { wiped = `${drawn.x} ${drawn.y}`; if (!how.corners) wipe(shade, 1); if (!how.rays) wipe(beams, 0); } pass(mix, mixed); // what is off stays empty
       for (const i of [0, 1]) { from.value = i ? glow[0].texture : target.texture; first.value = 1 - i; step.value.set(i ? 0 : 1.6 / glow[0].width, i ? 1.6 / glow[0].height : 0); pass(blur, glow[i]); }
-      aim.copy(sunDir).transformDirection(camera.matrixWorldInverse); const front = -aim.z; if (front > .05) { sunAt.value.set(-aim.x / aim.z * real.elements[0] * .5 + .5, -aim.y / aim.z * real.elements[5] * .5 + .5, THREE.MathUtils.smoothstep(front, .15, .6)); } else sunAt.value.set(.5, .5, 0); if (seen.used.value > .5) pass(rays, beams); // no rays after sunset
+      aim.copy(sunDir).transformDirection(camera.matrixWorldInverse); const front = -aim.z; if (front > .05) { sunAt.value.set(-aim.x / aim.z * real.elements[0] * .5 + .5, -aim.y / aim.z * real.elements[5] * .5 + .5, THREE.MathUtils.smoothstep(front, .15, .6)); } else sunAt.value.set(.5, .5, 0); if (how.rays && seen.used.value > .5) pass(rays, beams); // no rays after sunset
       const t = performance.now(), dt = Math.min((t - looked) / 1000, .5); looked = t; seen.last_.value = eyes[count % 2].texture; seen.much.value = fresh ? 1 : 1 - Math.exp(-dt / 1.1); pass(adapt, eyes[1 - count % 2]); last.uniforms.eye.value = eyes[1 - count % 2].texture;
       then.was.value = past[count % 2].texture; then.toWorld.value.copy(camera.matrixWorld); then.keep.value = fresh ? 0 : .9; pass(blend, past[1 - count % 2]);
       last.uniforms.picture.value = past[1 - count % 2].texture; pass(last, null);

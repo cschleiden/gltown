@@ -1,5 +1,6 @@
 // The camera that follows the player from behind: over the shoulder on foot, low behind the car when driving. Everything eases by time, not by frames, so that a late frame does not show.
 import * as THREE from 'three';
+import { chosen } from './settings.js';
 
 const clamp = THREE.MathUtils.clamp, ease = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-dt * rate));
 const SWIFT = 24, RAISED = .3; // how fast the eye follows its place; how much steeper it looks down when something low, like a parked car, is in the way
@@ -10,7 +11,7 @@ export class Chase {
 
   rest(car) { return car ? .1 : .07; } // how far down it looks when nobody says otherwise
   // Height of the picture in degrees: narrow at rest, wider with speed. Upright screens need more.
-  lens(car, pace) { return innerWidth < innerHeight ? 72 + (car ? Math.min(6, car.speed * .2) : 0) : car ? 53 + Math.min(15, car.speed * .45) : 54 + 6 * clamp((pace - 2.1) / 4.4, 0, 1); }
+  lens(car, pace) { return (car ? chosen.carView - 53 : chosen.footView - 54) + (innerWidth < innerHeight ? 72 + (car ? Math.min(6, car.speed * .2) : 0) : car ? 53 + Math.min(15, car.speed * .45) : 54 + 6 * clamp((pace - 2.1) / 4.4, 0, 1)); }
 
   // me: where the player is; snap: be there at once, after a jump to another place or a change of view
   step(dt, camera, me, car, { yaw, tilt, zoom, snap }) {

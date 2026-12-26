@@ -8,6 +8,7 @@ const chance = (s) => () => (s = s * 16807 % 2147483647) / 2147483647, TAU = Mat
 const SIDE = 1536, WIDE = 115, AGAIN = 18; // the plan: pixels, metres, and how far you walk until the next
 export const LAYER = 1; // the blades, and small things in gardens (gardens.js), are on a layer of their own, which windows and cars do not mirror
 const PATCH = 2, MOST = 3000, REACH = 40, NEAR = 7, MIDDLE = 18; // blades come in squares of 2 m; how many stand in one at your feet, and up to where each kind of them is drawn
+export const turf_ = { reach: { value: REACH }, full: { value: 5.5 }, on: true }; // how far the blades reach and up to where all of them stand, from the settings
 const thinned = (d) => Math.min(1, (FULL / Math.max(d, .1)) ** FEWER), FULL = 5.5, FEWER = 1.45; // share of the blades that is left at a distance; those are wider
 
 // How far grass creeps over each surface: 1 as over gravel, 0 not at all. A flat surface that is not named here is bare.
@@ -77,12 +78,12 @@ function turf(renderer, anisotropy) {
 function grass() {
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .75 }), eye = { value: new THREE.Vector3() }; m.userData = { eye, shared: true };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, lawn, { air, eye });
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 root, form; attribute vec3 spot; ${GUST} uniform vec3 eye; varying vec3 vBlade; varying vec4 vHead; ${GROWN} ${BEND} ${SHADE}`)
+    Object.assign(s.uniforms, lawn, { air, eye, reach_: turf_.reach, full_: turf_.full });
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 root, form; attribute vec3 spot; ${GUST} uniform vec3 eye; uniform float reach_, full_; varying vec3 vBlade; varying vec4 vHead; ${GROWN} ${BEND} ${SHADE}`)
       .replace('#include <beginnormal_vertex>', `vec3 objectNormal, transformed; {
         vec2 q = root.xy - ${(PATCH / 2).toFixed(1)}; float turn = mod(spot.z, 4.); q = turn < 1. ? q : turn < 2. ? vec2(-q.y, q.x) : turn < 3. ? -q : vec2(q.y, -q.x); q += spot.xy + ${(PATCH / 2).toFixed(1)};
-        vec4 plan = planOf(q); float d = distance(vec3(q.x, planAt.w + plan.a, q.y), eye), left = min(1., pow(${FULL.toFixed(1)} / max(d, .1), ${FEWER.toFixed(2)})), t = form.x, own = form.w, rag = ragged(q);
-        float here = smoothstep(0., .22, left - root.w) * (1. - smoothstep(${(REACH * .72).toFixed(1)}, ${REACH.toFixed(1)}, d + own * 5.)) * step(.02 + .1 * fract(own * 3.7), grown(plan.r, plan, rag));
+        vec4 plan = planOf(q); float d = distance(vec3(q.x, planAt.w + plan.a, q.y), eye), left = min(1., pow(full_ / max(d, .1), ${FEWER.toFixed(2)})), t = form.x, own = form.w, rag = ragged(q);
+        float here = smoothstep(0., .22, left - root.w) * (1. - smoothstep(reach_ * .72, reach_, d + own * 5.)) * step(.02 + .1 * fract(own * 3.7), grown(plan.r, plan, rag));
         float edge = 4. * plan.r * (1. - plan.r), clump = texture2D(lawnNoise, q / 2.7).b, tuft = tufts(q), tall = spot.z >= 4. ? 3.2 : 1.; // spot.z: 4 more on a meadow, which nobody mows
         float high = (.06 + .07 * own * clump + .03 * clump + .09 * tuft) * (1. + .8 * edge * clump) * tall * here, wide = .0034 * (tall > 1. ? 1.3 : 1.) * pow(left, -.62) * step(.001, here);
         float bloom = step(.972, fract(own * 57.3)) * smoothstep(.56, .62, texture2D(lawnNoise, q / 19.).g) * step(d, ${NEAR.toFixed(1)}) * step(root.w, left * .8); // daisies and dandelions stand together
@@ -107,7 +108,7 @@ export function meadow(world, small) {
   const view = new THREE.Frustum(), m = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), PATCH * .71 + .5), dice = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
   const tall = (t, i, j) => { let n = 0; for (const x of [.3, 1, 1.7]) for (const z of [.3, 1, 1.7]) n += t.covers(i * PATCH + x, j * PATCH + z) === 2; return n > 4; }; // a meadow, which nobody mows
   return { group, move(camera, x, z) { // once a frame, before it is drawn; true when the plan was taken again
-    camera.layers.enable(LAYER); const p = camera.position, taken = take(x, world.lie(x, z), z); eye.value.copy(p); camera.updateMatrixWorld(); view.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const k of kinds) k.n = 0;
+    camera.layers.enable(LAYER); group.visible = turf_.on; if (!turf_.on) return false; const REACH = turf_.reach.value, p = camera.position, taken = take(x, world.lie(x, z), z); eye.value.copy(p); camera.updateMatrixWorld(); view.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const k of kinds) k.n = 0;
     const I = Math.floor(p.x / PATCH), J = Math.floor(p.z / PATCH), N = Math.ceil(REACH / PATCH);
     for (let j = J - N; j <= J + N; j++) for (let i = I - N; i <= I + N; i++) {
       const X = i * PATCH, Z = j * PATCH, dx = Math.max(X - p.x, 0, p.x - X - PATCH), dz = Math.max(Z - p.z, 0, p.z - Z - PATCH), d2 = dx * dx + dz * dz; if (d2 > REACH * REACH) continue;
