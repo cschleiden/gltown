@@ -31,13 +31,15 @@ function plan(world, renderer) {
     const data = new Uint8Array(few * few * 4), mine = ++turn, put = () => { if (mine === turn) Object.assign(seen, { i, j, data }); }; corner.value.set(i * PATCH, j * PATCH); renderer.setRenderTarget(squares); renderer.render(sieve, eye);
     if (wait) { renderer.readRenderTargetPixels(squares, 0, 0, few, few, data); put(); } else renderer.readRenderTargetPixelsAsync(squares, 0, 0, few, few, data).then(put, () => sift(i, j, true));
   };
-  let version = -1; const at = new THREE.Vector3(1e9, 0, 0);
+  const over = (t, x, z) => { const far = WIDE / 2 + 60; return x + far >= t.x0 && x - far <= t.x1 && z + far >= t.z0 && z - far <= t.z1; }, under = (x, z) => [...world.tiles.values()].filter((t) => over(t, x, z)); // the tiles that the plan shows
+  let version = -1, had = []; const at = new THREE.Vector3(1e9, 0, 0);
   return Object.assign((x, y, z) => { // where the player will be for the next metres
-    if (Math.hypot(x - at.x, z - at.z) < AGAIN && version === world.version) return false; version = world.version; const jump = !seen.data || Math.hypot(x - at.x, z - at.z) > 2 * AGAIN;
+    if (Math.hypot(x - at.x, z - at.z) < AGAIN && (version === world.version || under(at.x, at.z).every((t) => had.includes(t)))) { version = world.version; return false; } version = world.version; // a tile that comes or goes further off changes nothing here
+    const jump = !seen.data || Math.hypot(x - at.x, z - at.z) > 2 * AGAIN;
     const g = WIDE / SIDE, X = Math.round(x / g) * g, Z = Math.round(z / g) * g; at.set(X, y, Z); base.value = Math.round(y); eye.position.set(X, y + 300, Z); eye.lookAt(X, y, Z); eye.updateMatrixWorld();
-    const kinds = new Map(Object.entries(world.mats).filter(([k, m]) => k in CREEPS || m?.polygonOffset).map(([k, m]) => [m, hard[k] ?? hard.bare])), shown = [], put = [], far = WIDE / 2; world.group.updateMatrixWorld(); // blades and all else is left out: only what is flat is drawn, in the materials of the plan
+    const kinds = new Map(Object.entries(world.mats).filter(([k, m]) => k in CREEPS || m?.polygonOffset).map(([k, m]) => [m, hard[k] ?? hard.bare])), shown = had = [], put = []; world.group.updateMatrixWorld(); // blades and all else is left out: only what is flat is drawn, in the materials of the plan
     for (const t of world.tiles.values()) {
-      if (x + far < t.x0 - 60 || x - far > t.x1 + 60 || z + far < t.z0 - 60 || z - far > t.z1 + 60) continue; shown.push(t);
+      if (!over(t, x, z)) continue; shown.push(t);
       t.group.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material)) return; const m = o.material.userData.painted ? soil(o.material) : kinds.get(o.material); if (m) { put.push([o, o.material]); o.material = m; o.layers.enable(3); } }); if (t.footprints) { t.group.add(t.footprints); t.footprints.layers.set(3); t.footprints.material = hard.bare; }
     }
     const target = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate, clear = renderer.getClearAlpha(); renderer.shadowMap.autoUpdate = false; renderer.setClearAlpha(0); eye.layers.set(3); renderer.setRenderTarget(raw); renderer.clear(); renderer.autoClear = false; for (const t of shown) renderer.render(t.group, eye); renderer.autoClear = true;
