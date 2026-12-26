@@ -40,7 +40,8 @@ export function maker(anisotropy, scans, start = 1) {
   const picture = (name, repeat = 1, wrap = THREE.RepeatWrapping) => { const t = shared(scans[name]), normal = name.endsWith('-n'); t.flipY = false; t.wrapS = t.wrapT = wrap; t.repeat.set(repeat, repeat); t.anisotropy = anisotropy; t.needsUpdate = true; if (!normal) t.colorSpace = THREE.SRGBColorSpace; return press(t, { normal, alpha: name === 'leaves' }); };
   const scan = (name, repeat, deep = 1) => ({ map: picture(name, repeat), normalMap: picture(`${name}-n`, repeat), normalScale: new THREE.Vector2(deep, deep) });
   const make = (set, repeat = [1, 1], alpha = false) => Object.fromEntries(Object.entries(set).map(([k, g]) => { const t = new THREE.CanvasTexture(fit(g.canvas)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); t.anisotropy = anisotropy; if (k === 'map') t.colorSpace = THREE.SRGBColorSpace; return [k, press(t, { normal: k === 'normalMap', alpha })]; })); // alpha: parts of it are clear
+  const leafy = (m) => { m.defines = { ...m.defines, LEAFY: '' }; return m; };
   const std = (set, o = {}) => new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...set, ...o });
   const flat = (level) => ({ polygonOffset: true, polygonOffsetFactor: -level, polygonOffsetUnits: -level * 4, side: THREE.DoubleSide }); // a level of flat surfaces: the higher one wins
-  return { picture, scan, make, std, flat, tint: { vertexColors: true } };
+  return { picture, scan, make, std, leafy, flat, tint: { vertexColors: true } };
 }

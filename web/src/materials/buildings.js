@@ -153,6 +153,7 @@ export function buildings(anisotropy, scans) {
     stone: std(scan('stone', 1.6, 1.3), { ...tint, side: THREE.DoubleSide }),
     band: std(make(banded()), { ...tint, bumpScale: 2, side: THREE.DoubleSide }),
     panel: std(make(panels()), { ...tint, bumpScale: 2, roughness: .55, side: THREE.DoubleSide }),
+    panel: std({}, { vertexColors: true, roughness: .2, envMapIntensity: .7 }), // solar panels
     render: std(render(2), { ...tint, side: THREE.DoubleSide }),
     openings: std(make(openings(), [1, 1], true), { ...tint, alphaTest: .5, roughness: .45, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }),
   };

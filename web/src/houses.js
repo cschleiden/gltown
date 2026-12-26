@@ -1,4 +1,5 @@
 // The surveyed buildings: every wall and roof stands as NRW measured it. Windows, doors and colours are ours.
+import { roofscape } from './roofs.js';
 import { gone } from './station.js';
 import * as THREE from 'three';
 import { signboard } from './photographed.js';
@@ -112,7 +113,7 @@ export function* houses(world, list, mats, looks, seen = {}, from = 0, to = Infi
       if (!look?.hidden) faces.push({ q, n, s0, s1, y0, y1, eave, at, w, foot, cover, boxy, poly: q.map((p) => [along(p), foot && !look && use !== 1 && p[1] < y0 + .15 ? p[1] - .3 : p[1]]) });
     }
     // The ground floor lies a few steps above the ground at the front door, which is on the wall nearest to a street; storeys follow from there up to the eaves. Downhill a basement shows, uphill the earth covers the lowest windows.
-    const bare = faces.filter((f) => f.foot && f.cover < f.y0 + 2 && f.w > 2.5), period = Math.floor(toned / 1000), lived = (use === 0 || use === 3) && !look; let door = null, front = null; const slopes = [];
+    const bare = faces.filter((f) => f.foot && f.cover < f.y0 + 2 && f.w > 2.5), period = Math.floor(toned / 1000), lived = (use === 0 || use === 3) && !look; let door = null, front = null; const slopes = [], flats = [];
     if (lived && top - ground > 3.5) {
       for (const s of bare) if (s.w > 3 && s.eave - ground > 2.4) { const bays = Math.max(1, Math.round(s.w / BAY)), way = Math.floor((bays - 1) / 2 + rnd(6) * .99), c = s.s0 + (way + .5) * s.w / bays, m = s.at(c, 0), r = world.street(m[0] + s.n[0] * 2, m[2] + s.n[2] * 2, 40); if (r && (!front || r.d < front.d)) front = { d: r.d, s, m, way, c }; }
       if (front) { const y = outside(front.s, front.c), up = use === 3 ? .08 : (PLINTH[period] ?? .3) * (.6 + rnd(13) * .5); if (front.s.eave - y - up > 2.3) { ground = y + up; if (use === 0) door = { s: front.s, m: front.m, way: front.way, y: ground, below: y }; } }
@@ -203,7 +204,7 @@ export function* houses(world, list, mats, looks, seen = {}, from = 0, to = Infi
       const rs = rings(f), q = rs[0]; let nx = 0, ny = 0, nz = 0; q.forEach((a, i) => { const b = q[(i + 1) % q.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); });
       const l = Math.hypot(nx, ny, nz); if (l < .05) continue; if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; } nx /= l; ny /= l; nz /= l; const n = [nx, ny, nz], level = ny > .985 || use === 1, h = Math.hypot(nx, nz) || 1;
       const o = bin.at(hx, hz, level ? 'gravel' : slate ? 'slates' : 'tiles'), col = level ? flat : C, up = (p) => (level ? [p[0] / 6, p[2] / 6] : [(p[0] * nz - p[2] * nx) / h / 3.4, p[1] / h / 3.4]);
-      if (!level && rs.length === 1) slopes.push({ q, n });
+      if (rs.length === 1) (level ? flats : slopes).push({ q, n });
       const v = rs.map((r) => r.map((p) => new THREE.Vector2(p[0], p[2]))), all = rs.flat();
       for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(v[0], v.slice(1))) { const [a, b, c] = [all[i], all[j], all[k]], turn = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0; for (const p of turn ? [a, b, c] : [a, c, b]) { const t = up(p); bin.put(o, p, n, t[0], t[1], col); } }
       const mask = open?.[k]; if (!mask || ny < .15) continue;
@@ -224,7 +225,8 @@ export function* houses(world, list, mats, looks, seen = {}, from = 0, to = Infi
         flat4(fine, 'render', [P(-.045, .12, neck), P(.045, .12, neck), P(.045, r + .05, c[1] - .12), P(-.045, r + .05, c[1] - .12)], [ox * .7, -.7, oz * .7], ZINC);
       }
     }
-    if ((use === 0 || use === 3) && !look && top - ground > 4.5) extras({ bin, hx, hz, period: Math.floor(toned / 1000), rnd, skin: wall, wall: A, roof: { name: slate ? 'slates' : 'tiles', colour: C }, roofs: slopes, hung, patios, door, ground, frame, glass });
+    const busy = (use === 0 || use === 3) && !look && top - ground > 4.5 && extras({ bin, hx, hz, period: Math.floor(toned / 1000), rnd, skin: wall, wall: A, roof: { name: slate ? 'slates' : 'tiles', colour: C }, roofs: slopes, hung, patios, door, ground, frame, glass });
+    if (!look && top - ground > 3.2) roofscape({ bin, fine, hx, hz, period: Math.floor(toned / 1000), rnd, slopes, flats, colour: C, dwelling: (use === 0 || use === 3) && top - ground > 4.5, busy });
     if (look?.details) look.details({ bin, sides, hx, hz, base, ground, white, world });
   };
   for (const [n, h] of list.slice(from, to).entries()) { build(h, n); yield; }
