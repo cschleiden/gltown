@@ -13,13 +13,20 @@ A clone of `main` on GitHub has everything: the game, the built city in `web/dat
 
   ```nginx
   set $gltown_cache "no-cache";
+  set $gltown_hashed "";
   if ($uri ~ "\.[0-9a-f]{16}\.[A-Za-z0-9]+$") {
+      set $gltown_hashed "name";
+  }
+  if (-f $request_filename) {
+      set $gltown_hashed "${gltown_hashed}+file";
+  }
+  if ($gltown_hashed = "name+file") {
       set $gltown_cache "public, max-age=31536000, immutable";
   }
-  add_header Cache-Control $gltown_cache;
+  add_header Cache-Control $gltown_cache always;
   ```
 
-  The `if` only sets a variable, so it decides by the request path before nginx picks a location. nginx allows `add_header` only at server or location level, so the server-level line reaches every location that sets no `add_header` of its own; Plesk's static-file and Apache proxy locations set none. Check a hashed URL from the page and `/` with `curl -sS -D - -o /dev/null`.
+  The `if`s only set variables, so they decide by the request path and the file on disk before nginx picks a location. A hashed name gets `immutable` only when its file exists; everything else, 404s included (hence `always`), gets `no-cache`, so a hashed URL missing for a moment during a deploy is never cached for a year. nginx allows `add_header` only at server or location level, so the server-level line reaches every location that sets no `add_header` of its own; Plesk's static-file and Apache proxy locations set none. Check a hashed URL from the page and `/` with `curl -sS -D - -o /dev/null`.
 - `web/data/` stands in `.gitignore`, so that branches of single pieces do not carry it. On `main` it is tracked; new files in it need `git add -f web/data`.
 
 `web/` is the game: plain modules, no build step. Serve it with any file server and open index.html.
