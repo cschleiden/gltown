@@ -59,8 +59,10 @@ kbd{font:600 13px Barlow,sans-serif;color:var(--ink);background:#fff;border-radi
 #wait{position:absolute;left:0;right:0;top:46%;margin:0;text-align:center;font-weight:600;color:#6b6259;padding:0 24px}
 #load{position:fixed;inset:0;z-index:9;overflow:hidden;background:#07191d;color:#fff;transition:opacity .6s}
 #load.gone{opacity:0;pointer-events:none}
-#load img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:reveal .65s both}
+#load img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:reveal .8s both,in 9s linear both;will-change:transform,opacity}
+#load .left{animation-name:reveal,left}#load .right{animation-name:reveal,right}#load .out{animation-name:reveal,out}
 @keyframes reveal{from{opacity:0}to{opacity:1}}
+@keyframes in{from{scale:1}to{scale:1.07}}@keyframes out{from{scale:1.07}to{scale:1}}@keyframes left{from{scale:1.05;translate:1.6% 0}to{scale:1.05;translate:-1.6% 0}}@keyframes right{from{scale:1.05;translate:-1.6% 0}to{scale:1.05;translate:1.6% 0}}
 #busy{position:absolute;bottom:0;width:100%;padding:clamp(46px,9vh,140px) 5vw max(3vh,env(safe-area-inset-bottom),14px);background:linear-gradient(transparent,#061215c9 48%,#041011fa);text-shadow:0 2px 4px #000}
 #busy section{display:flex;align-items:center;justify-content:space-between;gap:2em}
 #busy strong{font:italic 900 clamp(14px,1.45vw,24px) system-ui;color:#ffcd69;letter-spacing:.06em;margin-right:.7em}
@@ -69,7 +71,7 @@ kbd{font:600 13px Barlow,sans-serif;color:var(--ink);background:#fff;border-radi
 #track{margin-top:1em;background:#ffffff40;height:5px;overflow:hidden;border-radius:3px}
 #bar{display:block;height:100%;background:#ffca61;transform:translateX(-100%);transition:transform .45s}
 @media(max-aspect-ratio:4/5){
- #load img{height:min(75vh,120vw);top:42%;transform:translateY(-50%);mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent)}
+ #load img{height:min(75vh,120vw);top:42%;object-position:var(--at) 50%;transform:translateY(-50%);mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent)}
  #busy section{display:grid;gap:1rem}#note{text-align:left}#tip{font-size:20px}
 }
 @media(min-aspect-ratio:2/1){#load img{object-fit:contain}}
