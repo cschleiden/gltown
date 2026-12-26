@@ -120,7 +120,7 @@ for b in LOD2:
     if use != 1: survey.append(foot); rises.append(high - low)
     if high - low > 3.8 and foot.area > 30 and use in (0, 3, 4): fronts.append((foot,))
     mark = next((n for n, m in hands if m.intersection(foot).area > .5 * foot.area or (foot.area < 25 and m.distance(foot) < 1)), None) or pictured(foot) or (WHOLE[b[4]] + "~" if b[4] in WHOLE and not len(NUMBERS_AT.query(foot.buffer(.5), predicate="contains")) else None)
-    if (mark or b[0] in REPLACED) and fronts and fronts[-1][0] is foot: fronts.pop()  # drawn by hand, with its own signs
+    if (mark or {b[0], key} & REPLACED) and fronts and fronts[-1][0] is foot: fronts.pop()  # drawn by hand, with its own signs
     if not mark:
         part = next((n for n, m in TOWERS if m.distance(foot) < 30 and high - low > 30), None)
         if part and use == 1: continue  # its balconies, which the survey has as closed boxes
@@ -135,7 +135,7 @@ for b in LOD2:
         q = list(foot.minimum_rotated_rectangle.exterior.coords); (p0, p1), (r0, r1) = sorted(((q[i], q[i + 1]) for i in (0, 1)), key=lambda e: -math.dist(*e)); fill = min(1, foot.area / (math.dist(p0, p1) * math.dist(r0, r1))) ** .5
         eave = min(min(f[1][2::3]) for f in b[5] if f[0] == 1) / 100 if pitched else high; m = foot.centroid
         blocks += [round(m.x * 10), round(m.y * 10), round(math.dist(p0, p1) * fill * 10), round(math.dist(r0, r1) * fill * 10), round(math.atan2(p1[1] - p0[1], p1[0] - p0[0]) * 100), round(low * 10), round((max(eave, low + 1) - low) * 10), round((high - low) * 10), int((colour[0 if pitched else 1] or colour[0] or "#0")[1:], 16)]
-    if b[0] in REPLACED: continue
+    if {b[0], key} & REPLACED: continue  # the building, or the one it is a part of
     spots, seen, faces = [], {}, ([], [], [])
     ox, oz, oy = round(ground[0][0, 0] * 10), round(ground[0][0, 1] * 10), round(low * 10)
     for kind, *rings in b[5]:
