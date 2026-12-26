@@ -16,7 +16,10 @@ DEEP, SIDE = 13, 16  # how far a front yard reaches from the front wall, and how
 LEAST = 2.5  # square metres, below which a part stays what the photo shows
 STONE = .1  # width of the stones along an edge
 walls = Land(shapely.union_all([s.buffer(.02) for s in solids])); taken = Land(shapely.union_all([drives, walked, sites.own, clear_of]))
-smooth = lambda g, r: g.buffer(-r, join_style="mitre", mitre_limit=2).buffer(r, join_style="mitre", mitre_limit=2).intersection(g)
+def smooth(g, r):  # without corners and tongues narrower than 2 r
+    o = g.buffer(-r, join_style="mitre", mitre_limit=2).buffer(r, join_style="mitre", mitre_limit=2)
+    try: return o.intersection(g)
+    except shapely.errors.GEOSException: return shapely.intersection(shapely.make_valid(o), shapely.make_valid(g), grid_size=.001)  # edges a hair apart
 
 def planted(g):  # how much of a shape is green in the photo, 0 to 1, at points half a metre apart
     x0, z0, x1, z1 = g.bounds; x, z = (a.ravel() for a in np.meshgrid(np.arange(x0 + .25, x1, .5), np.arange(z0 + .25, z1, .5))); m = shapely.contains_xy(g, x, z)
