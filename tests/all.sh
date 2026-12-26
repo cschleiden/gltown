@@ -9,7 +9,7 @@ run drive drive.mjs & e=$!; run train train.mjs "$url" "$out" & T=$!; run ride r
 run driving driving.mjs "$url" "$out" # alone, since it needs much memory
 run traffic1 traffic.mjs "$url" "$out" 45 gohrsmuehle,odenthaler,market & t=$!; run traffic2 traffic.mjs "$url" "$out" 45 paffrather,home,bensberger,station & u=$!; wait $t $u
 run bus bus.mjs "$url" "$out"
-run busstation bus.mjs "$url" "$out" -399,35
+run busstation bus.mjs "$url" "$out" -412,47 # bay 6; at bay 7 (-395,34) buses only arrive
 run map map.mjs "$url" "$out" & m=$!; run mapphone map.mjs "$url" "$out" touch & n=$!; wait $m $n
 run press press.mjs "$url" & p=$!; run squares squares.mjs "$url" & s=$!; run squaresphone squares.mjs "$url" touch & q=$!; wait $p $s $q
 run grass grass.mjs "$url" 16 & k=$!; run levels levels.mjs "$url" & e=$!; run return return.mjs "$url" "$out" & d=$!; run desktop shots.mjs "$url" "$out" & a=$!; run phone shots.mjs "$url" "$out" touch & b=$!; wait $a $b $d $e $k
