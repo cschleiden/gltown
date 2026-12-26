@@ -79,10 +79,10 @@ function boards(names, kinds) { // the names, 96 boards to a sheet
 }
 
 let panes = null; // the same for all tiles
-export function shops(world, { kinds, shops: list }, mats) {
+export function* shops(world, { kinds, shops: list }, mats) {
   if (!list.length) return new THREE.Group();
   const bin = bins(), C = new THREE.Color(), white = new THREE.Color('#fff'), pane = { p: [], n: [], u: [], r: [] }, group = new THREE.Group(), signs = boards(list.map((s) => [s[6], s[5]]), kinds);
-  list.forEach(([ox, oz, nx, nz, w10, kind, name], id) => {
+  const build = ([ox, oz, nx, nz, w10, kind, name], id) => {
     const x = ox / 10, z = oz / 10, n = [nx / 1000, 0, nz / 1000], w = w10 / 10, T = [n[2], 0, -n[0]], look = LOOK[kinds[kind]], up = [-.5, 0, .5].map((k) => world.height(x + T[0] * w * k + n[0], z + T[2] * w * k + n[2])), base = Math.max(...up) + .02, low = Math.min(...up) - .3 - base;
     const at = (s, y, out) => [x + T[0] * (s - w / 2) + n[0] * out, base + y, z + T[2] * (s - w / 2) + n[2] * out];
     const quad = (m, P, N, hex, uv) => { const o = bin.at(x, z, m); C.set(hex); for (const i of [0, 1, 2, 0, 2, 3]) bin.put(o, at(...P[i]), N, ...(uv ? uv[i] : [P[i][0] / 2, P[i][1] / 2]), C); };
@@ -94,7 +94,8 @@ export function shops(world, { kinds, shops: list }, mats) {
     const n2 = Math.max(1, Math.round((b - a) / 1.7)); for (let i = 1; i < n2; i++) slab(frame, a + (b - a) * i / n2 - .03, a + (b - a) * i / n2 + .03, .38, top, .11); slab('#c9cbcc', id % 2 ? 1.02 : w - 1.05, id % 2 ? 1.05 : w - 1.02, .9, 1.35, .16);
     slab(look[2], 0, w, 2.56, 3.16, .15); const i = id % 96, u = (i % 4) / 4, rows = Math.ceil(Math.min(96, list.length - id + i) / 4), v = 1 - Math.floor(i / 4) / rows, h = 1 / rows, mid = w / 2, half = Math.min(w / 2 - .05, 2.4); quad(`sign${Math.floor(id / 96)}`, [[mid - half, 2.58, .17], [mid + half, 2.58, .17], [mid + half, 3.14, .17], [mid - half, 3.14, .17]], n, '#fff', [[u + .001, v - h * .984], [u + .249, v - h * .984], [u + .249, v - h * .024], [u + .001, v - h * .024]]);
     if (look[0] && id % 3) for (let s = 0, k = 0; s < w - .01; s += .4, k++) { const e = Math.min(w, s + .4), hex = k % 2 ? '#f3eee2' : look[0], N = [n[0] * .5, .86, n[2] * .5]; for (const m of [N, N.map((q) => -q)]) quad('render', m === N ? [[s, 2.3, 1.15], [e, 2.3, 1.15], [e, 2.72, .16], [s, 2.72, .16]] : [[e, 2.3, 1.15], [s, 2.3, 1.15], [s, 2.72, .16], [e, 2.72, .16]], m, hex); quad('render', [[s, 2.12, 1.16], [e, 2.12, 1.16], [e, 2.3, 1.15], [s, 2.3, 1.15]], n, hex); } // the awning
-  });
+  };
+  for (const [id, s] of list.entries()) { yield; build(s, id); } yield;
   const g = new THREE.BufferGeometry(); for (const [k, v, s] of [['position', pane.p, 3], ['normal', pane.n, 3], ['uv', pane.u, 2], ['room', pane.r, 4]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, s));
   group.add(new THREE.Mesh(g, panes ??= Object.assign(glass(rooms(kinds), kinds), { userData: { shared: true } })), bin.meshes({ render: mats.render, ...Object.fromEntries(signs.map((m, i) => [`sign${i}`, m])) }));
   return group;

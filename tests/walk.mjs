@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 const b = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const p = await b.newPage(); p.on('pageerror', (e) => console.log('pageerror', e.stack)); await p.addInitScript(() => { window.__still = true; });
-await p.goto(process.argv[2]); await p.waitForFunction(() => window.game, null, { timeout: 25000 });
+await p.goto(process.argv[2]); await p.waitForFunction(() => window.game, null, { timeout: 90000 });
 console.log(JSON.stringify(await p.evaluate(async () => {
   const { me, world } = game, { tile, off, tiles } = world.city; let n = 1, inside = 0, stuck = 0, far = 0, runs = 0, bad = [], gone = 0, most = 0; const rnd = () => (n = n * 16807 % 2147483647) / 2147483647;
   let time = 0, steps = 0; const mid = new Map([...world.names].map(([name, l]) => { const q = l[l.length >> 1], s = world.spot((q.ax + q.bx) / 2, (q.az + q.bz) / 2); return [name, { s, key: world.keyAt(s.x, s.z) }]; }));
