@@ -131,7 +131,7 @@ export class World {
       const x = x0 + i * step, z = z0 + j * step, h = m[j * cols + i], e = step * .9;
       const inside = ours(x, z) || ours(x - e, z) || ours(x + e, z) || ours(x, z - e) || ours(x, z + e), deep = ours(x, z) && ours(x - e, z) && ours(x + e, z) && ours(x, z - e) && ours(x, z + e);
       pos.push(x, h - SEA - (deep ? 40 : inside ? 6 : 3), z);
-      c.set(h > 130 ? (i * 7 + j * 13) % 3 ? '#5f7c43' : '#6d8a4c' : (i * 5 + j * 3) % 4 ? '#93a36c' : '#a59f80'); col.push(c.r, c.g, c.b);
+      c.set(h > 130 ? (i * 7 + j * 13) % 3 ? '#5f7c43' : '#6d8a4c' : (i * 5 + j * 3) % 4 ? '#93a36c' : '#a59f80'); if (deep) c.set('#0b0b0a'); /* under the city: nothing may shine through the hair-thin seams of a road */ col.push(c.r, c.g, c.b);
       if (i < cols - 1 && j < rows - 1) { const k = j * cols + i; index.push(k, k + cols, k + 1, k + 1, k + cols, k + cols + 1); }
     }
     this.group.add(mesh(pos, null, col, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), index));
