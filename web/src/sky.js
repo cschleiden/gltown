@@ -41,7 +41,7 @@ Object.assign(THREE.ShaderChunk, {
     RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
     #ifdef LEAFY
     { float behind = max(0., .35 - .65 * dot(geometryNormal, directLight.direction)), against = pow(max(0., dot(-geometryViewDir, directLight.direction)), 4.); // sunlight comes through a leaf and leaves it yellower, most when you look toward the sun
-      reflectedLight.directDiffuse += directLight.color * material.diffuseColor * vec3(1.15, 1.2, .38) * RECIPROCAL_PI * behind * (.55 + 1.9 * against); }
+      reflectedLight.directDiffuse += directLight.color * material.diffuseColor * vec3(1.02, 1.05, .4) * RECIPROCAL_PI * behind * (.4 + 1.9 * against) * smoothstep(.1, .85, vColor.g); }
     #endif
   #endif` + all.slice(to);
 }
