@@ -35,7 +35,7 @@ A clone of `main` on GitHub has everything: the game, the built city in `web/dat
 
 `tools/world/areas.json` lists the areas, `[x0, x1, z0, z1]` in metres from Konrad-Adenauer-Platz (x east, z south). They are cut into tiles of 500 m: tile `i_j` starts at x = 500 i, z = 500 j - 150. `build_world.py` makes each tile in a process of its own and writes `web/data/tiles/i_j.json`; `city.json` and `city.webp` hold what the game knows of the whole city from the start (streets and names, the rough lie of the land, railway, power lines, a coarse picture of the ground).
 
-What is only seen from afar comes in squares of 1 km, `web/data/far/I_J.json` (up to 2 x 2 tiles): a block for every house, trees, sidewalks and crossings, and a sharper picture of the ground. The game fetches those within 700 m before it starts and the rest within 2 km (1.3 km on phones) afterwards, and drops them when they are 400 m further away; `web/src/world.js` does that, `backdrop.js` and `trees.js` draw them. `tools/world/squares.py` cuts both these and the squares of the map. So the start grows only by about 4 KB a tile, however large the city gets. `tests/squares.mjs` crosses the city and checks that squares come and go.
+What is only seen from afar comes in squares of 1 km, `web/data/far/I_J.json` (up to 2 x 2 tiles): a block for every house, trees, sidewalks and crossings, and a sharper picture of the ground. The game fetches those within 700 m before it starts and the rest within 2 km (1.3 km on phones) afterwards, and drops them when they are 400 m further away; `web/src/world.js` does that, `backdrop.js` and `trees.js` draw them. `tools/world/squares.py` cuts both these and the squares of the map. So the start grows only by about 4 KB a tile, however large the city gets. `tests/squares.mjs` crosses the city and checks that squares come and go. Schloss and Rathaus Bensberg stand above the town, so they have a simple far version drawn by hand instead of blocks (`web/src/marks.js`; add a landmark that is seen from far away there).
 
 Tiles and squares are built between two pictures, about 5 ms at a time (`build` in `world.js`). A step of `Tile` that takes longer is a generator (`function*`) and gives way with `yield` after every house, piece of street and so on; what such a function returns comes through `yield*`. Write new steps that way when they take more than a few milliseconds.
 
@@ -194,7 +194,7 @@ Each piece changes its own files only:
 | `aerial` | `tools/fetch_state.js`, `unpack_state.py`, `fetch_aerial.py`, `DATA/aerial/` (ground colours for `streets` to use) |
 | `facades` | `facades/*.json`, `web/src/photographed.js` |
 | `map` | `web/src/map.js`, `paper.js`, `symbols.js`, `route.js`, `tools/build_map.py`, `tests/map.mjs`, the map's part of `index.html` |
-| `districts` | `web/src/world.js`, `tile.js`, `backdrop.js`, `towers.js`, `pylons.js`, `pools.js`, `kombibad.js`, `sites/`, `world/sites.py`, `tools/build_world.py`, `world/base.py`, `far.py`, `heights.py`, `relief.py`, `areas.json`, `tools/box.py`, `fetch_*` |
+| `districts` | `web/src/world.js`, `tile.js`, `backdrop.js`, `marks.js`, `towers.js`, `pylons.js`, `pools.js`, `kombibad.js`, `sites/`, `world/sites.py`, `tools/build_world.py`, `world/base.py`, `far.py`, `heights.py`, `relief.py`, `areas.json`, `tools/box.py`, `fetch_*` |
 | `main` | everything else: `main.js`, `pieces.js`, `materials/kit.js`, `textures.js`, `index.html`, `README.md`, merging, the preview |
 
 - Need a change in a shared file? Make it small, in a commit of its own, and say so when you hand over.
