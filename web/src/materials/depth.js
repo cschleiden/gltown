@@ -37,3 +37,6 @@ THREE.ShaderLib.physical.uniforms.deepReach = { value: 1 };
 export const shallow = () => { THREE.ShaderLib.physical.uniforms.deepReach.value = 0; }; // for phones, before anything is drawn
 THREE.ShaderChunk.roughnessmap_fragment += '\n#ifdef DEEP\ndeepOpen = texelRoughness.r;\n#endif';
 THREE.ShaderChunk.aomap_fragment += '\n#ifdef STANDARD\nreflectedLight.indirectDiffuse *= deepOpen; reflectedLight.indirectSpecular *= deepOpen; reflectedLight.directDiffuse *= mix(1., deepOpen, .35);\n#endif';
+
+// Rough stone and plaster hide their own glare in their grain: looking low toward the sun, three's standard surface would mirror nearly all of it there and light paving would burn out to white.
+THREE.ShaderChunk.lights_physical_fragment += '\nmaterial.specularF90 *= mix(1., .12, smoothstep(.35, .75, material.roughness));';
