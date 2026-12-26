@@ -1,4 +1,7 @@
 // Keyboard, mouse, touch and gamepad, all told to the game as the same few wishes.
+// In a car the thumbstick is everything: up is gas, down brakes and then reverses, sideways steers. Held sideways it only steers; halfway up there is full steering with most of the gas.
+const push = (v) => Math.min(1, Math.max(0, (v - .18) / .5)), turn = (v) => Math.sign(v) * Math.min(1, Math.abs(v) / .9) ** 1.6; // gentle near the middle
+
 export class Input {
   constructor(canvas, stick, buttons) {
     this.keys = new Set(); this.taps = new Set(); this.look = { x: 0, y: 0 }; this.zoom = 0; this.stick = { x: 0, y: 0 }; this.held = new Set();
@@ -16,13 +19,18 @@ export class Input {
     for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, (e) => last.delete(e.pointerId));
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom += e.deltaY; }, { passive: false });
     document.addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) { this.look.x += e.movementX; this.look.y += e.movementY; } });
-    const knob = stick.firstElementChild, move = (e) => {
-      const r = stick.getBoundingClientRect(), R = r.width / 2; let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R; const l = Math.max(1, Math.hypot(x, y)); x /= l; y /= l;
-      this.stick.x = x; this.stick.y = y; knob.style.transform = `translate(${x * R * .6}px,${y * R * .6}px)`;
+    // The thumbstick: its ring comes to where the thumb lands, and goes back when it is lifted.
+    const ring = stick.firstElementChild, knob = ring.lastElementChild; let from = null;
+    const move = (e) => {
+      const R = ring.offsetWidth / 2; let x = (e.clientX - from[0]) / R, y = (e.clientY - from[1]) / R; const l = Math.max(1, Math.hypot(x, y)); x /= l; y /= l;
+      this.stick.x = x; this.stick.y = y; knob.style.transform = `translate(${x * R * .62}px,${y * R * .62}px)`; ring.classList.toggle('go', push(-y) > 0); ring.classList.toggle('stop', push(y) > 0);
     };
-    stick.addEventListener('pointerdown', (e) => { stick.setPointerCapture(e.pointerId); move(e); });
-    stick.addEventListener('pointermove', (e) => { if (stick.hasPointerCapture(e.pointerId)) move(e); });
-    for (const t of ['pointerup', 'pointercancel']) stick.addEventListener(t, () => { this.stick.x = this.stick.y = 0; knob.style.transform = ''; });
+    stick.addEventListener('pointerdown', (e) => {
+      if (from) return; stick.setPointerCapture(e.pointerId); const r = ring.getBoundingClientRect(), R = r.width / 2, x = Math.max(R + 6, e.clientX), y = Math.min(innerHeight - R - 6, e.clientY);
+      ring.style.transform = `translate(${x - r.left - R}px,${y - r.top - R}px)`; ring.classList.add('held'); from = [x, y, e.pointerId]; move(e);
+    });
+    stick.addEventListener('pointermove', (e) => { if (from?.[2] === e.pointerId) move(e); });
+    for (const t of ['pointerup', 'pointercancel']) stick.addEventListener(t, (e) => { if (from?.[2] !== e.pointerId) return; from = null; this.stick.x = this.stick.y = 0; ring.style.transform = knob.style.transform = ''; ring.classList.remove('held', 'go', 'stop'); });
     for (const b of buttons) {
       b.addEventListener('pointerdown', (e) => { b.setPointerCapture(e.pointerId); this.held.add(b.dataset.do); this.taps.add(b.dataset.do); });
       for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, () => this.held.delete(b.dataset.do));
@@ -37,9 +45,10 @@ export class Input {
     const o = {
       right: k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + this.stick.x + dead(pad?.axes[0]), up: k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') - this.stick.y - dead(pad?.axes[1]),
       run: !!(k('ShiftLeft', 'ShiftRight') || h('run') || b(1)), jump: t('Space', 'jump') || press(0), swap: t('KeyF', 'swap') || press(3), reset: t('KeyR', 'reset') || press(8), map: t('KeyM') || press(9), pick: [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].findIndex((n) => t(`Digit${n}`, `Numpad${n}`)), close: t('Escape'),
-      enter: t('KeyE', 'enter') || press(2), sound: t('KeyN'), help: t('KeyH'), info: t('KeyI'), call: t('KeyT', 'call') || press(12), gas: Math.max(k('KeyW', 'ArrowUp'), h('gas'), b(7)), brake: Math.max(k('KeyS', 'ArrowDown'), h('brake'), b(6)), hand: !!(k('Space') || h('hand') || b(0) > .5), // for a car
+      enter: t('KeyE', 'enter') || press(2), sound: t('KeyN'), help: t('KeyH'), info: t('KeyI'), call: t('KeyT', 'call') || press(12), gas: Math.max(k('KeyW', 'ArrowUp'), b(7), push(-this.stick.y)), brake: Math.max(k('KeyS', 'ArrowDown'), b(6), push(this.stick.y)), hand: !!(k('Space') || h('hand') || b(0) > .5), // for a car
       lookX: this.look.x + dead(pad?.axes[2]) * 14, lookY: this.look.y + dead(pad?.axes[3]) * 9, zoom: this.zoom,
     };
+    o.steer = Math.max(-1, Math.min(1, o.right - this.stick.x + turn(this.stick.x)));
     if (pad) this.padWas = pad.buttons.map((x) => x.pressed);
     this.taps.clear(); this.look.x = this.look.y = this.zoom = 0;
     o.right = Math.max(-1, Math.min(1, o.right)); o.up = Math.max(-1, Math.min(1, o.up)); return o;
