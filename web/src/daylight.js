@@ -37,7 +37,7 @@ THREE.ShaderChunk.lights_physical_pars_fragment += `
     float sky = mix(1., mix(dot(dayAt(c, vec2(0.)), w), 1., high), known), up = max(n.y, 0.); up *= up;
     float open = mix(min(1., sky * 1.7), sky, up), under = .5 - .5 * n.y;
     vec3 ground = PI * envMapIntensity * vec3(.392, .332, .238) * under; // what the sky picture has below its horizon
-    vec3 back = PI * vec3(1., .9, .76) * (dot(below * below, w) * mix(vec3(1.), dayAt(c, vec2(1.)), .7) * under + dot(walls * walls, w) * (1. - high) * vec3(1., .94, .84) * mix(.75, .6, up));
+    vec3 back = PI * 1.45 * vec3(1., .86, .68) * (dot(below * below, w) * mix(vec3(1.), dayAt(c, vec2(1.)), .7) * under + dot(walls * walls, w) * (1. - high) * vec3(1., .94, .84) * mix(.75, .6, up));
     irradiance = max(irradiance - ground, 0.) * open * vec3(1.12, 1.17, 1.27) + mix(ground, back, known); // the open sky is bluer than its clouds in the photograph
     shine *= mix(.3, 1., open);
   }
