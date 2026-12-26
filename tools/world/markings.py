@@ -197,7 +197,7 @@ def markings(streets, points, bays, spaces, calm=lambda x, z: False, kerb=None):
         t = 1.
         while t < s.length: painted.append((t, min(s.length, t + DASH))); t += DASH + GAP
         run = middle(s); lines = [run(max(0, a), min(s.length, b)) for a, b in painted + firm if b > 0 and a < s.length]
-        g = shapely.unary_union([l for l in lines if l.length > .5]).intersection(keep.buffer(.02)); add("streets with lane lines", g.buffer(THIN / 2, cap_style="flat"))
+        g = shapely.unary_union([l for l in lines if l.length > .5]).intersection(keep.buffer(1.4, cap_style="flat")).difference(blanked); add("streets with lane lines", g.buffer(THIN / 2, cap_style="flat"))
     # Where two carriageways lie side by side without a strip between them: a solid line if they run against each other.
     lone = [i for i, s in enumerate(all_) if s.oneway and not s.ring]
     for i in lone:
