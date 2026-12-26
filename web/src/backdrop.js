@@ -2,6 +2,7 @@
 // come in squares of 1 km (world.js calls add and remove); further away than those there is only the ground of the whole city with a coarse picture.
 import * as THREE from 'three';
 import { SEA } from './pieces.js';
+import { marked, marks } from './marks.js';
 import { press } from './press.js';
 import { release } from './thrift.js';
 
@@ -16,11 +17,11 @@ export function backdrop(world) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index); g.computeVertexNormals(); return g;
   };
   const A = new THREE.Color(), B = new THREE.Color(), GLASS = new THREE.Color('#6f7a83');
-  const houses = (l) => {
+  const houses = (l, k) => {
     const pos = [], nor = [], col = [];
     const face = (P, c, up) => { const [a, b, d] = P, u = b.map((v, i) => v - a[i]), w = d.map((v, i) => v - a[i]), N = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], s = Math.hypot(...N) || 1; for (const i of P.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) { pos.push(...P[i]); nor.push(...N.map((v) => v / s)); col.push(c.r, c.g, c.b); } };
     for (let i = 0; i < l.length; i += 9) {
-      const [x, z, L, D, a, base, eave, top, roof] = l.slice(i, i + 9), c = Math.cos(a / 100), s = Math.sin(a / 100), r = (v) => { const q = Math.sin(i * 12.9 + v * 78.2 + x) * 43758.5; return q - Math.floor(q); };
+      const [x, z, L, D, a, base, eave, top, roof] = l.slice(i, i + 9); if (marked(x / 10, z / 10)) continue; const c = Math.cos(a / 100), s = Math.sin(a / 100), r = (v) => { const q = Math.sin(i * 12.9 + v * 78.2 + x) * 43758.5; return q - Math.floor(q); };
       A.set(top > 300 ? '#e4e1da' : WALLS[Math.floor(r(1) * WALLS.length)]); if (roof) B.setHex(roof); else B.set(ROOFS[Math.floor(r(2) * ROOFS.length)]); 
       const y0 = base / 10 - SEA - .5, y1 = (base + eave) / 10 - SEA, y2 = (base + top) / 10 - SEA, p = (u, v, y) => [x / 10 + (c * u * L - s * v * D) / 20, y, z / 10 + (s * u * L + c * v * D) / 20], q = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
       q.forEach((e, k) => { const f = q[(k + 1) % 4]; face([p(...f, y0), p(...e, y0), p(...e, y1), p(...f, y1)], A); });
@@ -28,6 +29,7 @@ export function backdrop(world) {
       if (top - eave < 5) face([p(-1, 1, y1), p(1, 1, y1), p(1, -1, y1), p(-1, -1, y1)], B);
       else { face([p(-1, 1, y1), p(1, 1, y1), p(1, 0, y2), p(-1, 0, y2)], B); face([p(1, -1, y1), p(-1, -1, y1), p(-1, 0, y2), p(1, 0, y2)], B); face([p(1, 1, y1), p(1, -1, y1), p(1, 0, y2)], A); face([p(-1, -1, y1), p(-1, 1, y1), p(-1, 0, y2)], A); }
     }
+    const [i, j] = k.split('_').map(Number); marks(i * S, j * S + off, i * S + S, j * S + off + S, face);
     const g = new THREE.BufferGeometry(); if (!pos.length) for (let i = 0; i < 9; i++) { pos.push(0); nor.push(0); col.push(0); } for (const [name, v] of [['position', pos], ['normal', nor], ['color', col]]) g.setAttribute(name, new THREE.Float32BufferAttribute(v, 3)); return g;
   };
   const batch = (list, mat) => { const o = new THREE.BatchedMesh(list.length, list.reduce((s, g) => s + g.attributes.position.count, 0), list.reduce((s, g) => s + (g.index?.count ?? 0), 0), mat); o.sortObjects = false; o.receiveShadow = true; for (const g of list) { o.addInstance(o.addGeometry(g)); g.dispose(); } group.add(o); return o; };
@@ -36,7 +38,7 @@ export function backdrop(world) {
   return {
     group, show(key, yes) { if (yes) built.delete(key); else built.add(key); settle(key); },
     *add(key, data, image) { // step by step, so that no picture has to wait long
-      const [i, j] = key.split('_').map(Number), own = Object.keys(data), side = S * world.city.square, grounds = [], blocks = []; for (const k of own) { grounds.push(land(k, i * side, j * side + off, side, side)); blocks.push(houses(data[k].blocks)); yield; }
+      const [i, j] = key.split('_').map(Number), own = Object.keys(data), side = S * world.city.square, grounds = [], blocks = []; for (const k of own) { grounds.push(land(k, i * side, j * side + off, side, side)); blocks.push(houses(data[k].blocks, k)); yield; }
       const ground = new THREE.MeshStandardMaterial({ map: picture(image, { own: true }), roughness: 1 }), s = { keys: own, all: [batch(grounds, ground), batch(blocks, plain)], ground }; if (ground.map.isExternalTexture) image.close(); for (const o of s.all) { o.computeBoundingSphere(); release(o); } squares.set(key, s); own.forEach(settle); yield;
     },
     remove(key) { const s = squares.get(key); if (!s) return; squares.delete(key); for (const o of s.all) { group.remove(o); o.dispose(); } s.ground.map.dispose(); s.ground.dispose(); s.keys.forEach(settle); },
