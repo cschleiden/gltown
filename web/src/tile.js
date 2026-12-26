@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { buildings } from './buildings.js';
 import { furniture } from './furniture.js';
+import { lampsOf } from './night.js';
 import { houses } from './houses.js';
 import { LOOKS, landmarks } from './landmarks.js';
 import { photographed } from './photographed.js';
@@ -59,7 +60,7 @@ export class Tile {
     this.steps = [ // each takes a few milliseconds or gives way every now and then, so that walking on is smooth while a tile is built
       () => ground(this, city.anisotropy, data.areas.cut), () => areasBy(this, data.areas), function* () { put(yield* water(this, data.water)); }.bind(this), () => railsBy(this, own.rails.map((q) => q.map((v) => v / 10))), () => city.levels.add(this, data.levels), () => put(buildings(this, data.buildings, this.mats)),
       ...Array.from({ length: Math.ceil(data.houses.length / 120) }, (_, k) => function* () { this.fronts ??= data.shops.shops; this.numbers ??= data.numbers; this.doors ??= data.doors; this.garageDoors ??= data.garages; put(yield* houses(this, data.houses, this.mats, { ...photographed(data.facades), ...LOOKS }, data.roofs, k * 120, k * 120 + 120)); }.bind(this)),
-      function* () { put(yield* shops(this, data.shops, this.mats)); }.bind(this), () => { put(landmarks(this, this.mats)); put(garages(this, data.garages)); }, function* () { put(yield* railway(this, data.rail, city.trains)); }.bind(this), () => { put(pools(this, data.sites.pools)); for (const s of data.sites.sites) put(SITES[s.look](this, s)); }, () => { const f = furniture(this, data.props, this.mats, data.furniture, city.small); put(f); this.look = f.userData.look; this.signals = f.userData.signals; this.stops = f.userData.stops; this.placed = f.userData.items; city.cars.add(this, data.props.cars); },
+      function* () { put(yield* shops(this, data.shops, this.mats)); }.bind(this), () => { put(landmarks(this, this.mats)); put(garages(this, data.garages)); }, function* () { put(yield* railway(this, data.rail, city.trains)); }.bind(this), () => { put(pools(this, data.sites.pools)); for (const s of data.sites.sites) put(SITES[s.look](this, s)); }, () => { const f = furniture(this, data.props, this.mats, data.furniture, city.small); put(f); this.look = f.userData.look; this.signals = f.userData.signals; this.stops = f.userData.stops; this.placed = f.userData.items; this.lamps = [...lampsOf(this.placed), ...(this.lanterns ?? [])]; this.shopfronts = data.shops.shops.map(([x, z, nx, nz, w]) => [x / 10, z / 10, nx / 1000, nz / 1000, w / 10]); city.cars.add(this, data.props.cars); },
       function* () { city.household.add(this, yield* settle(this, data, this.placed, city.small)); this.homes = this.placed = null; }.bind(this),
       ...gardens(this, data.gardens, this.mats, city.greenery, data.garages),
       function* () { this.footprints = yield* footprints(this); yield* gather(this.group); this.fading = []; this.group.traverse((o) => { if (o.userData.far < 9000) this.fading.push(o); }); }.bind(this),

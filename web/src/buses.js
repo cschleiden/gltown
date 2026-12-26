@@ -14,10 +14,12 @@ function signs(LINES) { // one row for each line
   const map = new THREE.CanvasTexture(fit(c)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; const m = new THREE.MeshBasicMaterial({ map: press(map) }); m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float row;').replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv.y = (uv.y + row) / ${LINES.length}.;`); }; return m;
 }
 
+const lit = (m) => { m.customProgramCacheKey = () => 'bus windows'; m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += mood.x * vec3(.34, .31, .24);'); }; return m; }; // from afar: light behind the windows in the evening (night.js)
+
 export class Buses { // the same questions as `movers` in cars.js
   constructor(most, anisotropy, lines, small) { // lines: [number, where to]
     Object.assign(this, { most, lines, small, anisotropy, group: new THREE.Group(), slots: Array.from({ length: most }, () => null), near: [], deep: null, guest: null, turn: 0, lit: false }); this.group.visible = false;
-    const paint = finished(picture(anisotropy), { looks: LOOKS }), dark = new THREE.MeshStandardMaterial({ color: '#0b1013', roughness: .05 }), shell = body(); this.look = new Float32Array(most); shell.setAttribute('look', new THREE.InstancedBufferAttribute(this.look, 1)); this.paint = paint;
+    const paint = finished(picture(anisotropy), { looks: LOOKS }), dark = lit(new THREE.MeshStandardMaterial({ color: '#0b1013', roughness: .05 })), shell = body(); this.look = new Float32Array(most); shell.setAttribute('look', new THREE.InstancedBufferAttribute(this.look, 1)); this.paint = paint;
     this.bodies = this.#set(shell, paint, 1); this.wheels = this.#set(wheel(), paint, 4); this.leaves = this.#set(leaf(), paint, 4); this.dark = this.#set(panes(true), dark, 1); this.darkLeaves = this.#set(pane(), dark, 4); this.bodies.castShadow = this.wheels.castShadow = true;
     const plane = new THREE.PlaneGeometry(1, 1); this.rows = new Float32Array(most * 3); plane.setAttribute('row', new THREE.InstancedBufferAttribute(this.rows, 1)); this.signs = this.#set(plane, signs(lines), 3); this.lamps = this.#set(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), 6); for (let i = 0; i < most * 6; i++) this.lamps.setColorAt(i, OFF);
     this.shape = { bus: true, long: LONG, wide: HALF, high: HIGH, front: FRONT, rear: REAR, radius: WHEEL, track: 2.1 }; this.half = new THREE.Vector3(1.75, 3.6, L + .6);

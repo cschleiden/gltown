@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from './merge.js';
 import { cell, sheet, SIGNS, NAME, nameCell, nameSheets } from './signs.js';
 
-const FIN = { dull: [.85, 0], paint: [.5, .05], shine: [.28, .1], metal: [.42, .75], cloth: [.95, 0], sign: [.42, 0] };
+const FIN = { dull: [.85, 0], paint: [.5, .05], shine: [.28, .1], metal: [.42, .75], cloth: [.95, 0], sign: [.42, 0], light: [.3, .02] }; // light: shines in the evening (skinOf)
 const C = new THREE.Color();
 export function part(g, hex, fin = 'paint', at) { // at(u, v): where in the sheet of pictures; plain parts use its white field
   if (g.index) g = g.toNonIndexed(); C.set(hex); const n = g.attributes.position.count, col = new Float32Array(n * 3), f = new Float32Array(n * 2), uv = g.attributes.uv;
@@ -58,9 +58,9 @@ const weed = (k) => () => { // what grows in the joint of a kerb: a rosette of b
 // name: [parts, how far it is drawn in metres, what stops the walker: radius of a post, or [width, depth, height] of a block, simpler parts for farther away and from where]
 const FRUIT = ['apples', 'oranges', 'greens', 'tomatoes', 'potatoes'];
 export const THINGS = {
-  lamp: [() => [rod(.085, .045, 7.6, 0, -.3, 0, ZINC, 'metal'), rod(.1, .1, .75, 0, 0, 0, ZINC, 'metal'), bar([0, 7.2, 0], [0, 7.55, .85], .03, ZINC, 'metal'), box(.24, .07, .62, 0, 7.52, 1.05, '#8c9294', 'metal'), box(.17, .012, .46, 0, 7.51, 1.05, '#fff8df', 'shine')], 260, .1],
-  homelamp: [() => [rod(.06, .038, 4.3, 0, -.3, 0, '#5d6a62', 'paint'), rod(.075, .075, .6, 0, 0, 0, '#5d6a62', 'paint'), rod(.1, .17, .3, 0, 4, 0, '#e9e8df', 'shine', 14), part(new THREE.CylinderGeometry(.06, .34, .13, 16).translate(0, 4.36, 0), '#5d6a62', 'paint')], 240, .08],
-  globe: [() => [rod(.09, .06, 3.4, 0, -.3, 0, '#2c3234', 'paint'), rod(.12, .1, .5, 0, 0, 0, '#2c3234', 'paint'), ...[0, 1, 2, 3].flatMap((i) => { const x = Math.cos(i * Math.PI / 2) * .55, z = Math.sin(i * Math.PI / 2) * .55; return [bar([0, 3.02, 0], [x, 3.02, z], .022, '#2c3234'), bar([x, 3, z], [x, 3.3, z], .025, '#2c3234'), ball(.24, x, 3.5, z, '#efeee8', 'shine', 1, 14, 10)]; }), rod(.03, .03, .7, 0, 3.05, 0, '#2c3234', 'paint', 6), ball(.24, 0, 3.95, 0, '#efeee8', 'shine', 1, 14, 10)], 260, .12],
+  lamp: [() => [rod(.085, .045, 7.6, 0, -.3, 0, ZINC, 'metal'), rod(.1, .1, .75, 0, 0, 0, ZINC, 'metal'), bar([0, 7.2, 0], [0, 7.55, .85], .03, ZINC, 'metal'), box(.24, .07, .62, 0, 7.52, 1.05, '#8c9294', 'metal'), box(.17, .012, .46, 0, 7.51, 1.05, '#fff8df', 'light')], 260, .1],
+  homelamp: [() => [rod(.06, .038, 4.3, 0, -.3, 0, '#5d6a62', 'paint'), rod(.075, .075, .6, 0, 0, 0, '#5d6a62', 'paint'), rod(.1, .17, .3, 0, 4, 0, '#e9e8df', 'light', 14), part(new THREE.CylinderGeometry(.06, .34, .13, 16).translate(0, 4.36, 0), '#5d6a62', 'paint')], 240, .08],
+  globe: [() => [rod(.09, .06, 3.4, 0, -.3, 0, '#2c3234', 'paint'), rod(.12, .1, .5, 0, 0, 0, '#2c3234', 'paint'), ...[0, 1, 2, 3].flatMap((i) => { const x = Math.cos(i * Math.PI / 2) * .55, z = Math.sin(i * Math.PI / 2) * .55; return [bar([0, 3.02, 0], [x, 3.02, z], .022, '#2c3234'), bar([x, 3, z], [x, 3.3, z], .025, '#2c3234'), ball(.24, x, 3.5, z, '#efeee8', 'light', 1, 14, 10)]; }), rod(.03, .03, .7, 0, 3.05, 0, '#2c3234', 'paint', 6), ball(.24, 0, 3.95, 0, '#efeee8', 'light', 1, 14, 10)], 260, .12],
   signal: [() => [rod(.06, .06, 3.75, 0, -.3, 0, GREY, 'paint'), box(.46, 1.1, .02, 0, 2.38, .12, '#f2f2ee', 'sign'), box(.42, 1.06, .025, 0, 2.4, .122, '#191c1d'), ...head(0, 2.46, .19, 3)], 220, .09],
   walklight: [() => [rod(.05, .05, 3.2, 0, -.3, 0, GREY, 'paint'), ...head(0, 2.15, .13, 2), box(.13, .22, .09, .09, 1, 0, '#f0c419'), pic('request', .11, .18, .09, 1.11, .047)], 180, .08],
   post26: [post(2.65), 160, .06], post30: [post(3.15), 160, .06], post34: [post(3.65), 160, .06],
@@ -102,7 +102,8 @@ const skinOf = (map) => {
   const m = new THREE.MeshStandardMaterial({ map, vertexColors: true, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 finish; varying vec2 vFinish;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFinish = finish;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFinish;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFinish.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFinish;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFinish.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (abs(vFinish.y - .02) < .005) totalEmissiveRadiance += mood.x * vec3(5.5, 3.7, 1.9);');
   }; return m;
 };
 
