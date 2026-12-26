@@ -12,8 +12,12 @@ const mod = (a, n) => ((a % n) + n) % n;
 function put4(k, x, z, r, g, b) { const i = ((z + (k >> 1) * N) * N * 2 + x + (k & 1) * N) * 4, d = light.image.data; d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255; }
 for (let k = 0; k < 4; k++) for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) put4(k, x, z, ...PLAIN[k]);
 
+const live = new Map(); // the tiles whose light lies in the pictures
 // picture: light.webp for bounds [x0, z0, x1, z1]; height(x, z): the ground there. Without a picture the place becomes open country again. Give the renderer once the game is running. Bit by bit: all at once would be a jerk.
 export function* daylight(picture, [x0, z0, x1, z1], height, renderer) {
+  // Both pictures wrap around, so a tile that goes can share its place with one that has just come from the other side: then it must not wipe that one's light.
+  const key = `${x0},${z0}`, meets = (a, b, c, d) => mod(c - a, N * CELL) < b - a || mod(a - c, N * CELL) < d - c;
+  if (picture) live.set(key, [x0, z0, x1, z1]); else { live.delete(key); for (const [a0, b0, a1, b1] of live.values()) if (meets(x0, x1, a0, a1) && meets(z0, z1, b0, b1)) return; }
   const w = Math.round((x1 - x0) / CELL), h = Math.round((z1 - z0) / CELL), cx = Math.round(x0 / CELL), cz = Math.round(z0 / CELL); let d;
   if (picture) { const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = w; c.height = h * 4; g.drawImage(picture, 0, 0, w, h * 4); d = g.getImageData(0, 0, w, h * 4).data; yield; }
   for (let k = 0; k < 4; k++, yield) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = ((k * h + j) * w + i) * 4, x = mod(cx + i, N), z = mod(cz + j, N); if (d) put4(k, x, z, d[q], d[q + 1], d[q + 2]); else put4(k, x, z, ...PLAIN[k]); }
