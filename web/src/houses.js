@@ -80,10 +80,10 @@ function rim(q, [nx, ny, nz], mask, reach) {
   return E.map((e, i) => { const k = q.length, p = E[(i + k - 1) % k], n = E[(i + 1) % k]; return e.on && e.w > .3 ? { ...e, c: past(e, p, e.a, p.a), d: past(e, n, e.b, n.b) } : null; }).filter(Boolean);
 }
 
-export function houses(world, list, mats, looks, seen = {}, from = 0, to = Infinity) { // seen: roof colours known from the air; from, to: which of the list
+export function* houses(world, list, mats, looks, seen = {}, from = 0, to = Infinity) { // seen: roof colours known from the air; from, to: which of the list. One house at a time
   if (world.city?.small) NEAR.value = 18; // phones
   const bin = bins(), fine = bins(200), stones = bins(100), glass = collector(), A = new THREE.Color(), B = new THREE.Color(), C = new THREE.Color(), white = new THREE.Color('#fff');
-  list.slice(from, to).forEach(([use, ox, oz, oy, spots, walls, roofs, floors, toned, mark, open, row, blocked], n) => {
+  const build = ([use, ox, oz, oy, spots, walls, roofs, floors, toned, mark, open, row, blocked], n) => {
     if (gone(ox / 10, oz / 10)) return;
     const id = from + n;
     const tone = toned % 1000, age = AGES[Math.floor(toned / 1000)] ?? AGES[3];
@@ -226,7 +226,8 @@ export function houses(world, list, mats, looks, seen = {}, from = 0, to = Infin
     }
     if ((use === 0 || use === 3) && !look && top - ground > 4.5) extras({ bin, hx, hz, period: Math.floor(toned / 1000), rnd, skin: wall, wall: A, roof: { name: slate ? 'slates' : 'tiles', colour: C }, roofs: slopes, hung, patios, door, ground, frame, glass });
     if (look?.details) look.details({ bin, sides, hx, hz, base, ground, white, world });
-  });
+  };
+  for (const [n, h] of list.slice(from, to).entries()) { build(h, n); yield; }
   if (looks) mats.boards ??= new THREE.MeshStandardMaterial({ map: Object.assign(new THREE.CanvasTexture(signboard().canvas), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }), roughness: .7, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, userData: { shared: true } });
   if (looks && list.some((h) => h[9])) mats.boards.map.needsUpdate = true; // new names may have been painted on the sheet
   const group = bin.meshes(mats), trim = [...fine.meshes(mats).children.map((m) => [m, 140, false]), ...stones.meshes(mats).children.map((m) => [m, 160, true])]; for (const [m, far, shadow] of trim) { m.castShadow = shadow; m.userData.far = far; m.geometry.computeBoundingSphere(); m.boundingSphere = m.geometry.boundingSphere; group.add(m); } for (const m of glass.meshes(mats.glazing, world)) group.add(m); // edges, gutters, pipes and dressed stone: too thin to see from afar
