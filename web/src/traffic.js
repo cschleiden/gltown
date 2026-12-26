@@ -28,7 +28,7 @@ export class Traffic {
     this.walls = { near: (x, z, r, visit) => this.#walls(x, z, r, visit) };
   }
   // router: the streets of the map, which come after the first picture
-  async start(router) { const looks = await this.world.cars.movers(this.most); if (!looks) return; this.looks = looks; const list = await fetch('./data/buses.json').then((r) => r.json()).then((d) => d.lines, () => []), lanes = new Lanes(this.world, router); this.lines = lanes.lines(router.ways, list); this.buses = new Buses(this.small ? 2 : 6, this.world.anisotropy, lanes.signs); this.riders = new Riders(this.small ? 1 : 3); this.group.add(looks.group, this.buses.group, this.riders.group); this.lanes = lanes; }
+  async start(router) { const looks = await this.world.cars.movers(this.most); if (!looks) return; this.looks = looks; const list = await fetch('./data/buses.json').then((r) => r.json()).then((d) => d.lines, () => []), lanes = new Lanes(this.world, router); this.lines = lanes.lines(router.ways, list); this.buses = new Buses(this.small ? 2 : 6, this.world.anisotropy, lanes.signs, this.small); this.riders = new Riders(this.small ? 1 : 3); this.group.add(looks.group, this.buses.group, this.riders.group); this.lanes = lanes; }
 
   // Once a frame. eye: the player or their car; people: everybody on foot; view: { x, z, yaw } of the camera.
   step(dt, eye, me, ride, people, view) {
