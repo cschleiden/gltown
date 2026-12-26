@@ -3,7 +3,7 @@
 const EVEN = 1 / 60, LATE = EVEN * 1.2;
 
 export function pace(most, least) {
-  const p = { ratio: most, usual: 0, late: 0, driving: false }, times = [], floor = least * .8; // usual: seconds a frame takes; late: share of the last frames that missed the even rate
+  const p = { ratio: most, usual: 0, late: 0, driving: false }, times = [], floor = least * .68; // usual: seconds a frame takes; late: share of the last frames that missed the even rate
   let walk = most, drive = 0, moved = 99, settle = 0, calm = 0, pause = 12, raised = false; // walk, drive: how sharp for each; moved: seconds since the car last moved
   let wait = 0, rest = 15, age = 0, tried = -99, strong = false;
   const usual = () => { p.usual = times.sort((a, b) => a - b)[times.length >> 1]; p.late = times.filter((t) => t > LATE).length / times.length; times.length = 0; };
@@ -16,7 +16,7 @@ export function pace(most, least) {
   p.step = (dt, speed) => {
     age += dt; moved = speed === null ? 99 : Math.abs(speed) > 3 ? 0 : moved + dt; const on = moved < 4;
     if (on !== p.driving) { // the first time a guess from how long frames took on foot, later what worked before
-      p.driving = on; calm = 0; raised = false;
+      p.driving = on; calm = 0; raised = false; pause = 12;
       if (on) { walk = p.ratio; strong = p.usual > 0 && p.usual < 1 / 100; if (!drive) drive = p.usual > LATE ? Math.max(floor, walk * Math.sqrt(EVEN * .85 / p.usual)) : walk; }
       times.length = 0; settle = 12; return set(on ? Math.min(drive, walk) : walk);
     }
@@ -28,8 +28,9 @@ export function pace(most, least) {
       if (p.usual < 1 / 54 && p.ratio < most && wait < 0) { tried = age; return set(Math.min(most, p.ratio * 1.1)); }
       return false;
     }
-    if (times.length < 60) return false; usual(); calm = p.late < .03 ? calm + 1 : 0;
-    if (p.late > .12 && p.ratio > floor) { if (raised) pause = Math.min(300, pause * 2); raised = false; return set(drive = Math.max(floor, p.ratio * (p.late > .5 ? .85 : .93))); }
+    const bad = times.length === 24 && times.filter((t) => t > LATE).length > 12; if (times.length < 60 && !bad) return false; usual(); // where most frames are late it doesn't wait for the rest
+    calm = p.late < .03 ? calm + 1 : 0;
+    if (p.late > .12 && p.ratio > floor) { if (raised) pause = Math.min(300, pause * 2); raised = false; return set(drive = Math.max(floor, p.ratio * (p.late > .5 ? .82 : .93))); }
     if (calm > pause && p.ratio < walk) { calm = 0; raised = true; return set(drive = Math.min(walk, p.ratio * 1.06)); }
     return false;
   };
