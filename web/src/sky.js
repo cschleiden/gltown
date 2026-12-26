@@ -4,9 +4,10 @@ import { SUN_AT } from './pieces.js';
 import './materials/depth.js';
 import './materials/weather.js'; // its noise shapes the clouds' shadows
 
-const PHOTO = { top: 4, below: 4, sunAt: .60046 }, BRIGHT = 1.25; // BRIGHT: how the photo's light is scaled to the city's
-const HAZE = new THREE.Color(.47, .61, .78), GLOW = new THREE.Color(.98, .89, .74);
+const PHOTO = { top: 4, below: 4, sunAt: .60046, sunUp: 43.07 }, BRIGHT = 1.15; // BRIGHT: how the photo's light is scaled to the city's
+const HAZE = new THREE.Color(.5, .59, .72), GLOW = new THREE.Color(1.25, .93, .6);
 const vec = (c) => `vec3(${[c.r ?? c.x, c.g ?? c.y, c.b ?? c.z].map((v) => v.toFixed(4)).join(', ')})`, SUN = SUN_AT.clone().normalize();
+const LIFT = Math.log(PHOTO.sunUp / 90) / Math.log(Math.asin(SUN.y) * 2 / Math.PI); // the photo was taken earlier in the day: it is pressed down until its sun stands where ours does, which also makes the clouds look farther away
 
 // Haze thickens with distance, thins with height, and is warm toward the sun. It replaces three's own fog in every material.
 Object.assign(THREE.ShaderChunk, {
@@ -47,7 +48,7 @@ Object.assign(THREE.ShaderChunk, {
 
 // How a shadow's edge looks. Phones: the same everywhere. Otherwise it is crisp where the thing that throws it stands and softens with the distance from it,
 // because the sun is a disc and not a point: first a look for what is in the way and how far off, then a patch of the map as wide as the sun seems from there.
-const DEEP = 419, SPAN = 85, WIDE = 620, DISC = .022; // depth of the near map, m; half the width of both maps, m; how fast an edge softens, m for each m
+const DEEP = 419, SPAN = 85, WIDE = 620, FLAT = .6, DISC = .022; // depth of the near map, m; half the width of both maps, m; their height as a share of it, since a low sun sees the ground at a slant; how fast an edge softens, m for each m
 const turning = new Float32Array(1); THREE.ShaderLib.physical.uniforms.turning = { value: turning }; // another pattern in every frame, which the blend of frames (finish.js) smooths out
 function softShadows(few) {
   const C = THREE.ShaderChunk, pars = C.shadowmap_pars_fragment;
@@ -65,10 +66,10 @@ function softShadows(few) {
   float SHADE_NEAR(sampler2D map, vec2 size, float strong, float bias, float radius, vec4 c) {
     vec3 p = c.xyz / c.w; p.z += bias; if (p.x < .004 || p.x > .996 || p.y < .004 || p.y > .996 || p.z > 1.) return 1.;
     float turn = dither() * 6.2831853, found = 0., n = 0., seek = 14. * ${DISC} / ${(SPAN * 2).toFixed(1)};
-    for (int i = 0; i < 7; i++) { float d = textureLod(map, p.xy + spot(i, 7., turn) * seek, 0.).r; if (d < p.z - .00006) { found += d; n++; } }
+    for (int i = 0; i < 7; i++) { float d = textureLod(map, p.xy + spot(i, 7., turn) * seek * vec2(1., ${(1 / FLAT).toFixed(3)}), 0.).r; if (d < p.z - .00006) { found += d; n++; } }
     if (n < .5) return 1.;
-    float edge = clamp((p.z - found / n) * ${DEEP.toFixed(1)} * ${DISC}, .035, .5) / ${(SPAN * 2).toFixed(1)}, lit = 0.; if (n > 6.5 && edge < seek * .3) return 0.;
-    for (int i = 0; i < 6; i++) { vec2 o = spot(i, 6., turn) * edge; lit += four(map, size, p.xy + o, p.z - length(o) * ${(SPAN * 2 / DEEP).toFixed(4)} * .3); }
+    vec2 tall = vec2(1., ${(1 / FLAT).toFixed(3)}); float edge = clamp((p.z - found / n) * ${DEEP.toFixed(1)} * ${DISC}, .035, .5) / ${(SPAN * 2).toFixed(1)}, lit = 0.; if (n > 6.5 && edge < seek * .3) return 0.;
+    for (int i = 0; i < 6; i++) { vec2 o = spot(i, 6., turn) * edge; lit += four(map, size, p.xy + o * tall, p.z - length(o) * ${(SPAN * 2 / DEEP).toFixed(4)} * .8); }
     return lit / 6.;
   }
   float SHADE_FAR(sampler2D map, vec2 size, float strong, float bias, float radius, vec4 c) {
@@ -98,11 +99,13 @@ export function sky(renderer, scene, photo, few) { softShadows(few);
     vertexShader: 'varying vec3 d; void main(){ d = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position = p.xyww; }',
     fragmentShader: `varying vec3 d; uniform sampler2D map; uniform float disc;
       void main(){
-        vec3 v = normalize(d); float s = max(dot(v, ${vec(SUN)}), 0.), up = degrees(asin(clamp(v.y, -1., 1.)));
-        vec3 c = texture2D(map, vec2(atan(v.z, v.x) / 6.2831853 + ${turn.toFixed(6)}, clamp((up + ${PHOTO.below.toFixed(1)}) / ${(90 + PHOTO.below).toFixed(1)}, .002, .998))).rgb; // the picture was turned over when it was loaded
-        c = c * c * ${(PHOTO.top * BRIGHT).toFixed(3)};
+        vec3 v = normalize(d); float s = max(dot(v, ${vec(SUN)}), 0.), up = degrees(asin(clamp(v.y, -1., 1.))), lifted = up > 0. ? 90. * pow(up / 90., ${LIFT.toFixed(4)}) : up;
+        vec3 c = texture2D(map, vec2(atan(v.z, v.x) / 6.2831853 + ${turn.toFixed(6)}, clamp((lifted + ${PHOTO.below.toFixed(1)}) / ${(90 + PHOTO.below).toFixed(1)}, .002, .998))).rgb; // the picture was turned over when it was loaded
+        c = c * c * ${(PHOTO.top * BRIGHT).toFixed(3)}; float cloud = smoothstep(.55, 1.05, c.r / max(c.b, .001)); // clouds are white in the photo, the sky is not
+        c *= mix(vec3(1.02, 1.06, 1.14), mix(vec3(1.06, .97, .9), vec3(1.5, 1.1, .7), s * s), cloud); // the evening sun colours them, most on its own side
         c = mix(mix(${vec(HAZE)}, ${vec(GLOW)}, pow(s, 5.)), c, smoothstep(-1., 7., up)); // the horizon melts into the haze
-        c += disc * vec3(1., .86, .62) * (pow(s, 900.) * 1.2 + 26. * smoothstep(.99988, .99996, s));
+        c = mix(vec3(.05), c, smoothstep(-9., -4., up)); // dark under the horizon, or it shines through the hair-thin seams between pieces of road
+        c += disc * vec3(1., .8, .5) * (pow(s, 900.) * 1.2 + 26. * smoothstep(.99988, .99996, s));
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -113,7 +116,7 @@ export function sky(renderer, scene, photo, few) { softShadows(few);
   renderer.toneMapping = THREE.NoToneMapping; dome.material.uniforms.disc.value = 0; scene.environment = pm.fromScene(lit, .01, 1, 9000).texture; dome.material.uniforms.disc.value = 1; renderer.toneMapping = was;
   scene.add(dome); scene.fog = new THREE.Fog(HAZE);
 
-  const light = (size, span, far, normalBias) => { const l = new THREE.DirectionalLight(new THREE.Color(1, .885, .74), 8.6); l.castShadow = true; l.shadow.mapSize.set(size, size); Object.assign(l.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far }); l.shadow.bias = -.0004; l.shadow.normalBias = normalBias; scene.add(l, l.target);
+  const light = (size, span, far, normalBias) => { const l = new THREE.DirectionalLight(new THREE.Color(1, .82, .6), 10.5); l.castShadow = true; l.shadow.mapSize.set(size, size); Object.assign(l.shadow.camera, { left: -span, right: span, top: span * FLAT, bottom: -span * FLAT, near: 1, far }); l.shadow.bias = -.0004; l.shadow.normalBias = normalBias; scene.add(l, l.target);
     const map = l.shadow.map = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat, generateMipmaps: false }), depth = map.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedIntType); // as three makes it, but the colour that nobody looks at takes one byte, not four
     Object.assign(depth, { format: THREE.DepthFormat, compareFunction: few ? THREE.LessEqualCompare : null, minFilter: few ? THREE.LinearFilter : THREE.NearestFilter, magFilter: few ? THREE.LinearFilter : THREE.NearestFilter }); l.shadow.camera.updateProjectionMatrix(); renderer.setRenderTarget(map); renderer.clear(); renderer.setRenderTarget(null); return l; }; // cleared, since the street's mirror is drawn before the first shadows
   const size = few ? 1024 : 4096, near = light(size, SPAN, 420, .06), wide = few ? null : light(4096, WIDE, 2400, .5), last = new THREE.Vector3(1e9, 0, 0);
@@ -121,7 +124,7 @@ export function sky(renderer, scene, photo, few) { softShadows(few);
   if (wide) { wide.shadow.autoUpdate = false; wide.shadow.bias = -.0006; }
   // The map moves by whole points only, as the sun sees it, or the edges of all shadows would tremble while you move.
   const right = new THREE.Vector3(0, 1, 0).cross(SUN).normalize(), up = SUN.clone().cross(right), at = new THREE.Vector3();
-  const put = (l, span, size, x, y, z, high) => { const g = span * 2 / size, whole = (a) => { const v = at.dot(a); at.addScaledVector(a, Math.round(v / g) * g - v); }; at.set(x, y, z); whole(right); whole(up); at.addScaledVector(SUN, Math.round(at.dot(SUN) / 8) * 8 - at.dot(SUN)); l.target.position.copy(at); l.position.copy(at).addScaledVector(SUN, high); };
+  const put = (l, span, size, x, y, z, high) => { const whole = (a, g) => { const v = at.dot(a); at.addScaledVector(a, Math.round(v / g) * g - v); }; at.set(x, y, z); whole(right, span * 2 / size); whole(up, span * FLAT * 2 / size); at.addScaledVector(SUN, Math.round(at.dot(SUN) / 8) * 8 - at.dot(SUN)); l.target.position.copy(at); l.position.copy(at).addScaledVector(SUN, high); };
   return {
     move(p, me, yaw, dt) {
       WIND.forEach((w, i) => { drift[i] += w * dt; });
