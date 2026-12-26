@@ -8,29 +8,28 @@ const chance = (s) => () => (s = s * 16807 % 2147483647) / 2147483647;
 // Crown outlines: how wide (0 to 1) at a height between the crown's foot (0) and top (1).
 const round = (low) => (t) => Math.sqrt(Math.max(0, t < low ? 1 - ((low - t) / (low + .12)) ** 2 : 1 - ((t - low) / (1.02 - low)) ** 2)), cone = (t) => Math.max(.03, (1 - t) ** .85 * Math.min(1, .75 + t * 3)), tall = (t) => Math.sin(Math.PI * clamp(t * .86 + .13, 0, 1)) ** .8;
 
-// One line per square of trees/leaves.webp, in its order. wide: crown radius to height; clear: bare trunk, share of the height; rise: how steeply branches leave the trunk; card: size of a twig in metres on a tree of 17 m.
+// One line per square of trees/leaves.webp, in its order. wide: crown radius to height; clear: bare trunk, share of the height; clumps: how many clumps of leaves a full-grown crown has, clump: their radius to the crown's, flat: how flat they are, leaves: twigs in each; rise: how steeply branches grow; leader: how far up the trunk goes; card: size of a twig in metres on a tree of 17 m.
 const SPECIES = [
-  { name: 'linden', wide: [.2, .34], clear: .17, crown: round(.36), arms: 21, rise: .75, card: 1.5, bark: '#8a8176' },
-  { name: 'maple', wide: [.22, .38], clear: .19, crown: round(.45), arms: 21, rise: .8, card: 1.6, bark: '#938b80' },
-  { name: 'oak', wide: [.26, .44], clear: .2, crown: round(.5), arms: 18, rise: .45, card: 1.5, bark: '#7c7265', crooked: 1.9 },
-  { name: 'beech', wide: [.2, .36], clear: .22, crown: round(.46), arms: 22, rise: .85, card: 1.55, bark: '#a5a39b', smooth: true },
-  { name: 'birch', wide: [.15, .25], clear: .22, crown: tall, arms: 20, rise: .95, card: 1.35, bark: '#f4f1ea', white: true, hang: .75, thin: .7 },
-  { name: 'ash', wide: [.18, .32], clear: .26, crown: round(.55), arms: 18, rise: 1, card: 1.7, bark: '#8f8a7c' },
-  { name: 'chestnut', wide: [.24, .38], clear: .16, crown: round(.4), arms: 21, rise: .65, card: 1.6, bark: '#83786c' },
-  { name: 'willow', wide: [.32, .5], clear: .2, crown: round(.6), arms: 14, rise: .8, card: 1.6, bark: '#7f7565', weep: 4 },
+  { name: 'linden', wide: [.2, .34], clear: .17, crown: round(.36), clumps: 46, card: 1.1, bark: '#8a8176' },
+  { name: 'maple', wide: [.22, .38], clear: .19, crown: round(.45), clumps: 42, card: 1.15, bark: '#938b80' },
+  { name: 'oak', wide: [.26, .44], clear: .2, crown: round(.5), clumps: 38, clump: .3, flat: .65, rise: .35, card: 1.1, bark: '#7c7265', crooked: 1.9 },
+  { name: 'beech', wide: [.2, .36], clear: .22, crown: round(.46), clumps: 46, flat: .6, card: 1.1, bark: '#a5a39b', smooth: true },
+  { name: 'birch', wide: [.15, .25], clear: .22, crown: tall, clumps: 34, leaves: 26, rise: 1, leader: .92, card: .95, bark: '#f4f1ea', white: true, hang: .6, thin: .7 },
+  { name: 'ash', wide: [.18, .32], clear: .26, crown: round(.55), clumps: 34, clump: .34, rise: 1, card: 1.25, bark: '#8f8a7c' },
+  { name: 'chestnut', wide: [.24, .38], clear: .16, crown: round(.4), clumps: 40, clump: .36, card: 1.2, bark: '#83786c' },
+  { name: 'willow', wide: [.32, .5], clear: .2, crown: round(.6), clumps: 34, leaves: 16, rise: .8, card: 1.25, bark: '#7f7565', weep: 4 },
   { name: 'spruce', wide: [.12, .2], clear: .06, crown: cone, conifer: true, card: 1.7, bark: '#75594a' },
-  { name: 'pine', wide: [.15, .27], clear: .48, crown: round(.5), arms: 14, rise: .5, card: 1.5, bark: '#a8755a', crooked: 1.5, tufts: true },
-  { name: 'fruit', wide: [.36, .52], clear: .24, crown: round(.45), arms: 15, rise: .6, card: 1.5, bark: '#857b70', crooked: 1.6 },
-  { name: 'shrub', wide: [.36, .55], clear: .02, crown: round(.4), arms: 14, rise: 1.1, card: 1.7, bark: '#8b7f70', stems: true },
+  { name: 'pine', wide: [.15, .27], clear: .48, crown: round(.5), clumps: 17, clump: .36, leaves: 40, flat: .5, rise: .3, leader: .85, card: 1.15, bark: '#a8755a', crooked: 1.5 },
+  { name: 'fruit', wide: [.36, .52], clear: .24, crown: round(.45), clumps: 30, rise: .5, card: 1.1, bark: '#857b70', crooked: 1.6 },
+  { name: 'shrub', wide: [.36, .55], clear: .02, crown: round(.4), clumps: 46, clump: .34, leaves: 30, rise: 1, card: 1.3, bark: '#8b7f70', stems: true },
 ];
 const SIZES = [[7.5, 1], [17, 2], [17, 3]]; // each species is grown young once and full-grown twice
 
 function grow(s, H, seed) { // returns wood: [points, first and last radius, level], twigs: [foot, direction, size, facing]
-  const r = chance(seed), mid = (s.wide[0] + s.wide[1]) / 2, R = H * mid, foot = H * s.clear, span = H - foot, wood = [], twigs = [], big = H / 17, card = s.card * (.3 + .7 * big), dir = (a, e) => V(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e));
-  const within = (p) => { const t = (p.y - foot) / span; return Math.hypot(p.x, p.z) / (R * s.crown(clamp(t, 0, 1)) + .01); }, girth = H * .0165 * (s.thin ?? 1);
+  const r = chance(seed), mid = (s.wide[0] + s.wide[1]) / 2, R = H * mid, foot = H * s.clear, span = H - foot, wood = [], twigs = [], big = H / 17, card = s.card * (.35 + .65 * big), dir = (a, e) => V(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e));
+  const girth = H * .0165 * (s.thin ?? 1);
   const path = (a, d, l, n, lift, wild) => { const p = [a.clone()], way = d.clone(); for (let i = 0; i < n; i++) { way.y += lift / n; way.add(V(r() - .5, (r() - .5) * .6, r() - .5).multiplyScalar(wild * .55)).normalize(); p.push(p[i].clone().addScaledVector(way, l / n)); } return p; };
   const at = (p, f) => { const k = Math.min(p.length - 1.001, f * (p.length - 1)), i = Math.floor(k); return [p[i].clone().lerp(p[i + 1], k - i), p[i + 1].clone().sub(p[i]).normalize()]; };
-  const twig = (p, d, k = 1) => twigs.push([p, d.clone().normalize(), card * k * (.82 + r() * .4), r()]);
   const wild = .22 * (s.crooked ?? 1);
   if (s.conifer) {
     const trunk = path(V(), UP, H * .99, 10, 0, .02); wood.push([trunk, girth, .02, 0]);
@@ -43,28 +42,53 @@ function grow(s, H, seed) { // returns wood: [points, first and last radius, lev
     twigs.push([V(0, H * .95, 0), UP.clone(), H * .07, .3, true], [V(0, H * .95, 0), UP.clone(), H * .07, .8, true]);
     return { wood, twigs, R, H, foot };
   }
-  const trunk = path(V(), UP, H * (s.stems ? .3 : .86), 9, 0, .05 * (s.crooked ?? 1)), reachOf = (y, a, e) => { let l = .3; const d = dir(a, e); while (l < H) { const q = V(0, y, 0).addScaledVector(d, l), t = (q.y - foot) / span; if (t > 1 || t < -.05 || Math.hypot(q.x, q.z) > R * s.crown(clamp(t, 0, 1))) break; l += H * .02; } return l; };
-  if (!s.stems) wood.push([trunk, girth, girth * .12, 0]);
-  const arms = Math.round(s.arms * (.55 + .45 * big));
-  for (let i = 0; i <= arms; i++) {
-    const t = i / arms, y = s.stems ? .05 : lerp(foot * .92, H * .84, t ** .9), a = i * TURN + (r() - .5) * .5, e = s.stems ? lerp(.35, 1.45, r()) : lerp(s.rise * .45, Math.min(1.45, s.rise + .5), t), [p] = s.stems ? [V(Math.cos(a) * .15, 0, Math.sin(a) * .15)] : at(trunk, y / (H * .86)), l = reachOf(y, a, e) * (.8 + r() * .2);
-    const w = Math.max(.012, girth * (s.stems ? .35 : .5) * (1 - t * .55)), arm = path(p, dir(a, e), l, 6, s.hang ? -.25 : .3, wild); wood.push([arm, w, w * .25, 1]);
-    const n = Math.max(3, Math.round((s.tufts ? 6 : 7) * Math.min(1.2, l / (R * .8)) * (.7 + .3 * big)));
-    for (let j = 0; j <= n; j++) {
-      const f = lerp(s.tufts ? .5 : .22, 1, (j + r() * .5) / (n + .5)), [q, d] = at(arm, Math.min(1, f)), sd = j % 2 ? 1 : -1, out = V(q.x, (q.y - foot - span * .35) * .7, q.z).normalize(), across = V().crossVectors(d, UP).normalize();
-      const way = d.clone().multiplyScalar(.75).addScaledVector(across, sd * (.55 + r() * .5)).addScaledVector(out, .45).addScaledVector(UP, (r() - .35) * .7).normalize(), m = (s.tufts ? .18 : .31) * R * (1.25 - f * .6) + card * .15, b = path(q, j === n ? d : way, m, 3, s.hang ? -.6 : .15, wild); wood.push([b, w * .3, .006, 2]);
-      const c = s.tufts ? 4 : 5;
-      for (let k = 0; k < c; k++) {
-        const g = c === 1 ? 1 : .15 + .85 * k / (c - 1), [u, v] = at(b, g), z = way.clone().multiplyScalar(.6).add(V(r() - .5, r() - .3, r() - .5).multiplyScalar(1.5)).addScaledVector(v, .5); z.addScaledVector(V(u.x, (u.y - foot - span * .4) * .8, u.z).normalize(), .6); if (s.hang) z.y -= s.hang * 1.4;
-        if (within(u) < 1.2) twig(u, z, s.tufts ? .9 : 1);
-      }
-      if (s.weep && f > .45) { let u = b[b.length - 1].clone(); const swing = V(u.x, 0, u.z).normalize().multiplyScalar(.14); for (let k = 0; k < s.weep * (1 + big) && u.y > H * .1; k++) { const z = swing.clone().add(V((r() - .5) * .2, -1, (r() - .5) * .2)); twig(u.clone(), z, 1.05); u.addScaledVector(z.normalize(), card * .75); } }
+  // Leaves sit in clumps that fill an uneven outline; the wood then grows to them, each clump from the nearest branch, and is as thick as what it carries.
+  const soft = [r(), r(), r(), r()].map((v) => v * TAU), shift = V(Math.cos(soft[3]), 0, Math.sin(soft[3])).multiplyScalar(R * .07), size = (s.clump ?? .33) * R, hearts = [];
+  const edge = (a, t) => s.crown(clamp(t, 0, 1)) * (1 + .11 * Math.sin(2 * a + soft[0] + 3 * t) + .08 * Math.sin(3 * a + soft[1] - 6 * t) + .06 * Math.sin(5 * a + soft[2] + 9 * t));
+  for (let i = 0, n = Math.round((s.clumps ?? 40) * (.45 + .55 * big)); i < n; i++) {
+    let best, far = -1; for (let j = 0; j < 14; j++) {
+      const a = r() * TAU, t = .04 + r() * .94, w = edge(a, t); if (r() > w + .15) continue;
+      const k = Math.max(0, w * R - size * .55) * Math.sqrt(lerp(.12, 1, r())), c = V(Math.cos(a) * k, foot + size * .35 + (span - size * .95) * t, Math.sin(a) * k).addScaledVector(shift, t), d = hearts.reduce((m, o) => Math.min(m, o.distanceToSquared(c)), 1e9); if (d > far) { far = d; best = c; }
     }
+    if (best) hearts.push(best);
   }
-  return { wood, twigs, R, H, foot };
+  const trunk = path(V(), UP, H * (s.stems ? .12 : s.leader ?? .74), 9, 0, .07 * (s.crooked ?? 1)), nodes = trunk.map((p, i) => ({ p, from: i - 1, way: UP, load: 0, long: 0 })).filter((q) => s.stems || q.p.y > foot * .8), low = trunk.length - nodes.length, limbs = [];
+  nodes.forEach((q, i) => { q.from = i - 1; });
+  for (const c of hearts.sort((a, b) => Math.hypot(a.x, a.z) + a.y * .3 - Math.hypot(b.x, b.z) - b.y * .3)) {
+    let from = 0, least = 1e9; nodes.forEach((q, i) => { const across = Math.hypot(q.p.x - c.x, q.p.z - c.z), cost = q.p.distanceTo(c) + 1.3 * Math.max(0, q.p.y + across * (s.rise ?? .7) * .6 - c.y) + .22 * q.long; if (cost < least) { least = cost; from = i; } });
+    const q = nodes[from], l = q.p.distanceTo(c), way = c.clone().sub(q.p).normalize(), bend = q.p.clone().addScaledVector(q.way, l * .28).addScaledVector(way, l * .25).add(V(r() - .5, r() - .5, r() - .5).multiplyScalar(l * wild)), pts = [];
+    for (let i = 0; i <= 4; i++) { const t = i / 4; pts.push(V().addScaledVector(q.p, (1 - t) ** 2).addScaledVector(bend, 2 * t * (1 - t)).addScaledVector(c, t * t)); }
+    let last = from; const mine = []; for (let i = 1; i <= 4; i++) { nodes.push({ p: pts[i], from: last, way: pts[i].clone().sub(pts[i - 1]).normalize(), load: 0, long: q.long + l * i / 4 }); last = nodes.length - 1; mine.push(last); }
+    for (let i = last; i >= 0; i = nodes[i].from) nodes[i].load++;
+    limbs.push([pts, from, mine, c]);
+  }
+  const all = hearts.length + 1, thick = (load) => girth * .82 * Math.sqrt((load + .15) / all);
+  if (!s.stems) wood.push([trunk, girth, girth * .16, 0]);
+  for (const [pts, from, mine, c] of limbs) {
+    const first = Math.min(thick(nodes[mine[0]].load), from < 9 - low ? girth * .62 : 9); wood.push([pts, Math.max(.014, first * (s.stems ? .8 : 1)), Math.max(.007, thick(1) * .4), 1]);
+    const out = V(c.x, (c.y - foot - span * .3) * .7, c.z).normalize(), tone = .9 + r() * .2, n = Math.round((s.leaves ?? 34) * (.55 + .45 * big));
+    for (let k = 0; k < n; k++) {
+      const z = 1 - 2 * (k + .5) / n, a = k * TURN + soft[0], u = V(Math.cos(a) * Math.sqrt(1 - z * z), z, Math.sin(a) * Math.sqrt(1 - z * z)).addScaledVector(out, .45).addScaledVector(UP, .2).normalize(), depth = s.flat ? V(1, s.flat, 1) : V(1, .8, 1);
+      const p = c.clone().addScaledVector(u.clone().multiply(depth), size * (.12 + .62 * Math.sqrt(r()))), d = u.clone().multiplyScalar(.8).add(V(r() - .5, r() - .5, r() - .5).multiplyScalar(1.5)); d.y -= (s.hang ?? .18) * 1.3;
+      if (k % 9 === 0) wood.push([[c, c.clone().lerp(p, .5).addScaledVector(UP, size * .06), p], thick(1) * .4, .006, 2]);
+      twigs.push([p, d.normalize(), card * (.8 + r() * .4), r(), false, c, tone]);
+    }
+    if (s.weep && Math.hypot(c.x, c.z) > R * .3) for (let j = 0; j < s.weep; j++) { const a = r() * TAU, w = size * (.2 + r()), u = c.clone().add(V(Math.cos(a) * w, 0, Math.sin(a) * w)), swing = V(u.x, 0, u.z).normalize().multiplyScalar(.12), end = H * (.06 + .5 * r() ** 2); for (let k = 0; k < 14 && u.y > end; k++) { const z = swing.clone().add(V((r() - .5) * .2, -1, (r() - .5) * .2)).normalize(); twigs.push([u.clone(), z, card * 1.05, r(), false, c, tone]); u.addScaledVector(z, card * .7); } }
+  }
+  return { wood, twigs, R, H, foot, size };
 }
 
-const geometry = ({ pos, nor, uv, col, index }) => { const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['color', col, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setIndex(index); return g; }, empty = () => ({ pos: [], nor: [], uv: [], col: [], index: [] });
+// How much of the sky each twig sees through the leaves around it, 0 to 1: leaves are counted in boxes, and looked through in some directions.
+const LOOK = Array.from({ length: 16 }, (_, i) => { const y = 1 - (i + .5) / 16 * 1.25, a = i * TURN, w = Math.sqrt(1 - y * y); return [Math.cos(a) * w, y, Math.sin(a) * w, y > 0 ? .5 + y : .25]; });
+function skyseen({ twigs, R, H }) {
+  const n = 16, box = Math.max(R * 1.35 * 2, H * 1.05) / n, full = new Float32Array(n ** 3), at = (x, y, z) => { const i = Math.floor(x / box + n / 2), j = Math.floor(y / box), k = Math.floor(z / box + n / 2); return i < 0 || j < 0 || k < 0 || i >= n || j >= n || k >= n ? -1 : (k * n + j) * n + i; };
+  const middle = twigs.map(([p, d, l]) => { const q = p.clone().addScaledVector(d, l * .5), i = at(q.x, q.y, q.z); if (i >= 0) full[i] += l * l * .22 / box ** 2; return q; }), sum = LOOK.reduce((v, d) => v + d[3], 0); // .22: how much of a card is leaves, seen from any side
+  return middle.map((q) => { let seen = 0; for (const [x, y, z, w] of LOOK) { let thick = 0; for (let k = 1; k < 9; k++) { const i = at(q.x + x * box * k, q.y + y * box * k, q.z + z * box * k); if (i < 0) break; thick += full[i]; } seen += w * Math.exp(-thick); } return seen / sum; });
+}
+
+// Corners take 24 bytes instead of 44: directions and colours in one byte each, places in the picture in two.
+const packed = (a, n, m, T, top) => { const out = new T(a.length / n * m).fill(top); for (let i = 0; i < a.length; i++) out[Math.floor(i / n) * m + i % n] = Math.round(clamp(a[i], -1, 1) * top); return new THREE.BufferAttribute(out, m, true); };
+const geometry = ({ pos, nor, uv, col, index }) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', packed(nor, 3, 4, Int8Array, 127)); g.setAttribute('uv', uv.some((v) => Math.abs(v) > 1) ? new THREE.Float32BufferAttribute(uv, 2) : packed(uv, 2, 2, Uint16Array, 65535)); g.setAttribute('color', packed(col, 3, 4, Uint8Array, 255)); g.setIndex(index); return g; }, empty = () => ({ pos: [], nor: [], uv: [], col: [], index: [] });
 
 function woodwork(s, tree, sides) { // sides: how many edges a trunk, a branch and a twig get; 0 leaves them out
   const o = empty(), c = new THREE.Color(s.bark).multiplyScalar(s.white ? 1 : 2.1), dark = new THREE.Color(s.white ? '#6e6258' : '#6f6557');
@@ -84,16 +108,16 @@ function woodwork(s, tree, sides) { // sides: how many edges a trunk, a branch a
   return geometry(o);
 }
 
-function foliage(square, tree, every, larger, folded) { // twigs as cards, shaded darker inside the crown and lit as one round body
-  const o = empty(), x = V(), n = V(), p = V(), q = V(), { R, H, foot } = tree, u0 = square % 4 / 4, v0 = 1 - Math.floor(square / 4) / 3, heart = foot + (H - foot) * .4;
-  tree.twigs.forEach(([at, d, size, turn, flat], i) => {
+function foliage(square, tree, every, larger, folded) { // twigs as cards, darker where the crown hides the sky, and lit as clumps on one round body
+  const o = empty(), x = V(), n = V(), p = V(), q = V(), c = V(), { R, H, foot, size: clump } = tree, u0 = square % 4 / 4, v0 = 1 - Math.floor(square / 4) / 3, heart = foot + (H - foot) * .35, sky = tree.sky ??= skyseen(tree);
+  tree.twigs.forEach(([at, d, size, turn, flat, middle, tone = 1], i) => {
     if (i % every) return; const l = size * larger, w = l * .5;
     if (flat) { x.crossVectors(d, UP); if (x.lengthSq() < .05) x.set(1, 0, 0); x.normalize().applyAxisAngle(d, (turn - .5) * 1.7); } else { x.set(Math.sin(turn * 40), Math.cos(turn * 91) * .8, Math.cos(turn * 40)).addScaledVector(d, -x.dot(d)); if (x.lengthSq() < .02) x.crossVectors(d, V(1, 0, .3)); x.normalize(); }
     n.crossVectors(x, d).normalize(); const base = o.pos.length / 3;
     for (const v of [0, 1]) for (const u of folded ? [-1, 0, 1] : [-1, 1]) {
       p.copy(at).addScaledVector(d, l * (v - .04)).addScaledVector(x, u * w); if (folded) p.addScaledVector(n, (u ? .16 : -.1) * l * (.6 + .4 * v)); o.pos.push(p.x, p.y, p.z);
-      q.set(p.x / R, (p.y - heart) / (H - foot) * 1.7, p.z / R); const deep = Math.min(1.15, q.length()), light = clamp(.4 + .45 * deep ** 1.4 + .16 * clamp((p.y - foot) / (H - foot), 0, 1), .3, 1); if (q.lengthSq() < .01) q.y += .1;
-      q.normalize().multiplyScalar(1.1).addScaledVector(n, n.dot(q) > 0 ? .45 : -.45); q.y += .15; q.normalize(); o.nor.push(q.x, q.y, q.z); o.uv.push(u0 + (.5 + u * .497) / 4, v0 - (1 - v * .994 - .003) / 3); o.col.push(light, light, light * .97);
+      const light = clamp(.4 + .75 * sky[i] ** .8, flat ? .55 : 0, 1) * (.86 + .14 * v) * tone; q.set(p.x / R, (p.y - heart) / (H - foot) * 1.7, p.z / R); if (q.lengthSq() < .01) q.y += .1; q.normalize();
+      if (middle) q.multiplyScalar(.7).addScaledVector(c.copy(p).sub(middle).divideScalar(clump), .75); q.addScaledVector(n, n.dot(q) > 0 ? .4 : -.4); q.y += .3; q.normalize(); o.nor.push(q.x, q.y, q.z); o.uv.push(u0 + (.5 + u * .497) / 4, v0 - (1 - v * .994 - .003) / 3); o.col.push(light * (tone * .5 + .5), light, light * .96);
     }
     o.index.push(...(folded ? [0, 1, 3, 3, 1, 4, 1, 2, 4, 4, 2, 5] : [0, 1, 2, 2, 1, 3]).map((k) => base + k));
   });
@@ -114,7 +138,7 @@ export function trees(world, mats, most) { // the trees of the squares that are 
   const place = (t) => m.compose(V(t.x, t.y, t.z), turn.setFromAxisAngle(UP, t.turn), V(t.size[0], t.size[1], t.size[0])), wood = (s) => (s.white ? mats.birch : mats.bark), plain = new THREE.Color('#fff');
   const layer = (most, make) => kinds.map((g) => make(g).map(([geo, mat, tinted]) => { const o = new THREE.InstancedMesh(geo, mat, most); o.castShadow = o.receiveShadow = true; o.frustumCulled = o.visible = false; o.count = 0; o.setColorAt(0, plain); o.userData.tinted = tinted; if (tinted) o.onBeforeRender = mats.trees.tick; group.add(o); return o; }));
   const full = layer(FULL[1], ({ s, k, tree }) => [[woodwork(s, tree, [9, 5, 3]), wood(s), false], [foliage(k, tree, 1, 1, true), mats.leaves, true]]);
-  const less = layer(PLAIN[1], ({ s, k, tree }) => [[woodwork(s, tree, [5, s.conifer ? 0 : 3, 0]), wood(s), false], [foliage(k, tree, s.conifer ? 2 : 4, s.conifer ? 1.45 : 1.85, false), mats.leaves, true]]);
+  const less = layer(PLAIN[1], ({ s, k, tree }) => [[woodwork(s, tree, [5, s.conifer ? 0 : 3, 0]), wood(s), false], [foliage(k, tree, s.conifer ? 2 : 4, s.conifer ? 1.45 : 1.7, false), mats.leaves, true]]);
 
   // The pictures of all kinds on one sheet, taken when the first frame is drawn.
   const COLS = 6, side = small ? 128 : 256, sheet = new THREE.WebGLRenderTarget(COLS * side, COLS * side, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4, depthBuffer: false }); mats.trees.far.map = mats.trees.shadow.map = sheet.texture;

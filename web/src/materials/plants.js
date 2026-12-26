@@ -28,11 +28,11 @@ export function plants(anisotropy, scans) {
   const far = std({}, { ...cut, alphaTest: .42, roughness: .9, envMapIntensity: 1.2 }), shadow = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: .42, side: THREE.DoubleSide });
   shadow.onBeforeCompile = turned;
   far.onBeforeCompile = (s) => {
-    turned(s); s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `vec3 objectNormal; { ${side} objectNormal = normalize(across * position.x * .8 + vec3(0., (position.y - .35) * 1.5, 0.) + toward * .55) * vec3(length(instanceMatrix[0]), length(instanceMatrix[1]), length(instanceMatrix[2])); }`);
-    s.fragmentShader = s.fragmentShader.replace(both, oneWay).replace('#include <map_fragment>', fuller('.08').replace('<map_fragment>\n', '<map_fragment>\n  diffuseColor.rgb = sampledDiffuseColor.rgb * sampledDiffuseColor.rgb * diffuse * vColor.rgb * .84;')).replace('#include <color_fragment>', '');
+    turned(s); s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `vec3 objectNormal; { ${side} objectNormal = normalize(across * position.x * .8 + vec3(0., (position.y - .35) * .8 + .3, 0.) + toward * .55) * vec3(length(instanceMatrix[0]), length(instanceMatrix[1]), length(instanceMatrix[2])); }`);
+    s.fragmentShader = s.fragmentShader.replace(both, oneWay).replace('#include <map_fragment>', fuller('.08').replace('<map_fragment>\n', '<map_fragment>\n  diffuseColor.rgb = sampledDiffuseColor.rgb * sampledDiffuseColor.rgb * diffuse * vColor.rgb * 1.15;')).replace('#include <color_fragment>', '');
   };
   const portrait = new THREE.MeshBasicMaterial({ map: leaves.map, vertexColors: true, alphaTest: .4, side: THREE.DoubleSide, toneMapped: false, fog: false }), root = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  gl_FragColor.rgb = sqrt(gl_FragColor.rgb);').replace('#include <colorspace_fragment>', ''); }; // stored as a root: 8 bits are enough then
   const bark = std(scan('bark', 1), { vertexColors: true }), white = std(make(birch()), { vertexColors: true }), of = (m) => { const p = portrait.clone(); p.map = m.map; p.alphaTest = 0; p.onBeforeCompile = root; return p; };
-  portrait.onBeforeCompile = root;
+  portrait.onBeforeCompile = (s) => { root(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float up;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  up = normal.y;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float up;').replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= .82 + .42 * up;'); }; // clumps keep their light and dark side
   return { leaves, bark, birch: white, trees: { far, shadow, tick, leaves: portrait, bark: of(bark), birch: of(white) } };
 }
