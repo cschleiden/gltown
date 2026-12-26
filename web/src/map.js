@@ -1,5 +1,5 @@
 // The small map in the corner and the large one: zoom, drag, look something up, pick a place and be shown the way, or jump there.
-import { Paper, PALE } from './paper.js';
+import { Paper, PALE, NIGHT } from './paper.js';
 import { KINDS, badge, symbol } from './symbols.js';
 import { Router } from './route.js';
 import { fetchPacked } from './world.js';
@@ -209,15 +209,16 @@ export class CityMap {
   #you(g, a, r) { g.save(); g.rotate(a); const f = g.createRadialGradient(0, 0, r, 0, 0, r * 4.2); f.addColorStop(0, '#c8322b66'); f.addColorStop(1, '#c8322b00'); g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r * 4.2, -Math.PI / 2 - .5, -Math.PI / 2 + .5); g.closePath(); g.fillStyle = f; g.fill(); g.beginPath(); g.moveTo(0, -r * 1.15); g.lineTo(r * .8, r * .85); g.lineTo(0, r * .42); g.lineTo(-r * .8, r * .85); g.closePath(); g.fillStyle = RED; g.strokeStyle = '#fff'; g.lineWidth = r * .36; g.lineJoin = 'round'; g.shadowColor = '#0006'; g.shadowBlur = r * .5; g.stroke(); g.shadowColor = 'transparent'; g.fill(); g.restore(); }
 
   // The small one is turned so that ahead is up, and shows more when you go faster.
-  drawMini(me, yaw, speed = 0) {
-    const c = this.mini, d = Math.min(2, devicePixelRatio || 1), n = Math.round(c.clientWidth * d); if (!n) return; if (c.width !== n) c.width = c.height = n;
-    this.near += (clamp(240 + speed * 16, 240, 620) - this.near) * .12; const g = c.getContext('2d'), k = n / this.near, turn = yaw - Math.PI, cy = n * .6; g.setTransform(1, 0, 0, 1, 0, 0);
-    if (this.paper) this.paper.draw(g, { x: me.x, z: me.z, k, turn }, n, n, 5, n / 2, cy); else { g.fillStyle = PALE; g.fillRect(0, 0, n, n); } g.setTransform(1, 0, 0, 1, 0, 0);
-    const co = Math.cos(turn), si = Math.sin(turn), to = (x, z) => { const a = (x - me.x) * k, b = (z - me.z) * k; return [n / 2 + co * a - si * b, cy + si * a + co * b]; };
-    for (const p of this.spots ?? []) { if (!MAIN.includes(p.kind)) continue; const [a, b] = to(p.x, p.z); if (Math.hypot(a - n / 2, b - n / 2) < n * .5) symbol(g, p.kind, a, b, 7.5 * d); }
+  drawMini(me, yaw, speed = 0, dt = .1) {
+    const c = this.mini, d = Math.min(2, devicePixelRatio || 1), w = Math.round(c.clientWidth * d), h = Math.round(c.clientHeight * d); if (!w) return; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    this.near += (clamp(230 + speed * 17, 230, 620) - this.near) * (1 - Math.exp(-dt * 1.3)); const g = c.getContext('2d', { alpha: false }), k = Math.max(w, h * 1.3) / this.near, turn = yaw - Math.PI, cx = w / 2, cy = h * .66; g.setTransform(1, 0, 0, 1, 0, 0);
+    if (this.paper) this.paper.draw(g, { x: me.x, z: me.z, k, turn }, w, h, 4, cx, cy, NIGHT); else { g.fillStyle = NIGHT.pale; g.fillRect(0, 0, w, h); } g.setTransform(1, 0, 0, 1, 0, 0);
+    const co = Math.cos(turn), si = Math.sin(turn), to = (x, z) => { const a = (x - me.x) * k, b = (z - me.z) * k; return [cx + co * a - si * b, cy + si * a + co * b]; };
+    const rim = (u, v, e) => { const f = Math.min((u > 0 ? w - cx - e : cx - e) / Math.abs(u || 1e-6), (v > 0 ? h - cy - e : cy - e) / Math.abs(v || 1e-6)); return [f, cx + u * f, cy + v * f]; }; // where the way from you in that direction meets the edge
+    for (const p of this.spots ?? []) { if (!MAIN.includes(p.kind)) continue; const [a, b] = to(p.x, p.z); if (a > 0 && b > 0 && a < w && b < h) symbol(g, p.kind, a, b, 7.5 * d); }
     this.#trail(g, to, 5 * d); this.#trains(g, k, 7.5 * d, to);
-    if (this.goal) { const [a, b] = to(this.goal.x, this.goal.z), u = a - n / 2, v = b - n / 2, l = Math.hypot(u, v), R = n / 2 - 12 * d; if (l < R) this.#pin(g, a, b, 8 * d); else { g.beginPath(); g.arc(n / 2 + u / l * R, n / 2 + v / l * R, 6.5 * d, 0, 7); g.fillStyle = WAY; g.strokeStyle = '#fff'; g.lineWidth = 2.5 * d; g.stroke(); g.fill(); } } // out of sight: a dot at the rim
-    g.translate(n / 2, cy); this.#you(g, yaw - me.heading, 9 * d); g.setTransform(1, 0, 0, 1, 0, 0);
-    const R = n / 2 - 11 * d, a = n / 2 + si * R, b = n / 2 - co * R; g.beginPath(); g.arc(a, b, 9 * d, 0, 7); g.fillStyle = INK; g.fill(); g.fillStyle = '#fff'; g.font = `700 ${12 * d}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', a, b + .5 * d); // north
+    const [, a, b] = rim(si, -co, 13 * d); g.beginPath(); g.arc(a, b, 8.5 * d, 0, 7); g.fillStyle = '#0d1113d9'; g.fill(); g.fillStyle = '#fff'; g.font = `700 ${12 * d}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', a, b + .5 * d); // north
+    if (this.goal) { const [a, b] = to(this.goal.x, this.goal.z), [f, u, v] = rim(a - cx, b - cy, 13 * d); if (f > 1) this.#pin(g, a, b, 8 * d); else { g.beginPath(); g.arc(u, v, 6.5 * d, 0, 7); g.fillStyle = WAY; g.strokeStyle = '#fff'; g.lineWidth = 2.5 * d; g.stroke(); g.fill(); } } // out of sight: a dot at the rim
+    g.translate(cx, cy); this.#you(g, yaw - me.heading, 9 * d);
   }
 }
