@@ -166,6 +166,8 @@ export function fleet(few) {
   const edit = (c, how) => { const q = c.rings[0], xs = q.map((p) => p[0]), zs = q.map((p) => p[1]); for (const w of c.walls) walls[how](w.ax, w.az, w.bx, w.bz, w); solids[how](Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), c.rings); };
   // The map's tiles say how long the car at each place may be, by a model of about that length; which one stands there is chosen here, so that new models need no new tiles.
   const choose = (c) => { const { models } = made, van = c.l > 5.1 || c.h > 1.9; let list = models.map((m, i) => [i, m]).filter(([, m]) => van === (m.kind === 'van') && m.size[2] < c.l + (van ? .4 : .12) && m.size[2] > c.l - .9); if (!list.length) list = [[c.model, models[c.model]]]; let r = chance(c.own, 5) * list.reduce((s, [, m]) => s + m.share, 0); const [i, m] = list.find(([, m]) => (r -= m.share) < 0) ?? list[0]; c.model = i; [c.w, c.h, c.l] = m.size; };
+  // Do two parked cars stand in each other? Where a marked place meets the kerb both can have got one; the marked places come first in the list and stay.
+  const across = (a, b) => { const x = b.x - a.x, z = b.z - a.z; if (Math.hypot(x, z) > 8) return false; const sides = [a, b].map(({ heading: h, l, w }) => [[Math.sin(h), Math.cos(h), l / 2], [Math.cos(h), -Math.sin(h), w * .45]]); return sides.flat().every(([u, v]) => Math.abs(x * u + z * v) < sides.flat().reduce((sum, [p, q, half]) => sum + Math.abs(u * p + v * q) * half, 0)); };
   const looks = (c) => { const m = made.models[c.model]; c.dress ??= made.wardrobe.of(c.own, c.model); return tone.set(c.dress.colour ? c.dress.colour : m.colours ? m.colours[Math.floor(chance(c.own, 1) * m.colours.length)] : paintOf(c.own)); };
   const plate = ([h, z, lean], e, to) => to.makeRotationY(e ? Math.PI : 0).multiply(turn.makeRotationX(-lean)).setPosition(0, h, z), number = (c) => { const k = Math.floor(chance(c.own, 9) * ROWS * COLS); return [k % COLS, ROWS - 1 - Math.floor(k / COLS)]; };
   const park = (c, ground) => { // draws one parked car
@@ -182,7 +184,7 @@ export function fleet(few) {
   return {
     group, walls, solids,
     add(tile, list) { // list: x, z, heading, model, length, width, height of each car, from tools/world/props.py
-      const all = triples(list, 7).map(([x, z, heading, model, l, w, h]) => ({ name: `${x},${z}`, own: Math.round(x * 7 + z * 13), x, z, heading, model, l, w, h, tile })).filter((c) => !taken.has(c.name)); standing.set(tile, new Set(all));
+      const all = triples(list, 7).map(([x, z, heading, model, l, w, h]) => ({ name: `${x},${z}`, own: Math.round(x * 7 + z * 13), x, z, heading, model, l, w, h, tile })).filter((c, i, all) => !taken.has(c.name) && !(all.slice(0, i).some((e) => across(e, c)))); standing.set(tile, new Set(all));
       if (!made) return; for (const c of all) settle(c, tile); drawn();
     },
     remove(tile) { for (const c of standing.get(tile) ?? []) { if (c.walls) edit(c, 'drop'); if (made) clear(c); } standing.delete(tile); if (made) drawn(); },
