@@ -137,8 +137,13 @@ Nothing is placed by hand: `tools/world/levels.py` finds them for the whole city
 
 ## Driving
 
-Every parked car can be driven. `web/src/vehicle.js` is how a car moves and draws nothing: engine with gears, four tyres with a limit to their grip, springs, brakes, slopes, knocks, 240 steps a second. `web/src/driving.js` is getting in and out, the car's drawing with its wheels, the camera and the dashboard. How each model drives (`drive`: weight, engine, gears, top speed, driven wheels) is in `tools/cars.json`; after a change there, run `pack_cars.mjs` again. It also gives every model round tyres of its own size, keeps the wheels whole where the wings hide them, and marks which corners roll with a wheel (`look.w` + 8) or only steer with it (+ 16). A car you leave stays where it is until the page is loaded again.
+Every parked car can be driven. `web/src/vehicle.js` is how a car moves and draws nothing: engine with gears, four tyres with a limit to their grip, springs, brakes, slopes, knocks, 240 steps a second. `web/src/driving.js` is getting in and out, the car's drawing with its wheels, and where the camera looks. How each model drives (`drive`: weight, engine, gears, top speed, driven wheels) is in `tools/cars.json`; after a change there, run `pack_cars.mjs` again. It also gives every model round tyres of its own size, keeps the wheels whole where the wings hide them, and marks which corners roll with a wheel (`look.w` + 8) or only steer with it (+ 16). A car you leave stays where it is until the page is loaded again.
 The car asks `world.height(x, z, y)` for the ground; y is its own height, for places with one street above another. Walls lower than 25 cm above its wheels do not stop it.
+
+## Camera and HUD
+
+`web/src/chase.js` is the camera behind the player, on foot and in a car: distances, lens (`lens`), how it leans with hills, falls back under gas and lifts over parked cars. It eases by time, never by frames; `tests/smooth.mjs` measures that. Views from within and from outside a train or bus are in `view` in `main.js`.
+`web/src/hud.js` has the speedometer (`Dial`), the keys that fade after 10 seconds the first time one walks, drives or rides, the list of all keys (H) and the line with frames a second, slowest frame of the last second, sharpness and height (I, or a tap on the street sign on a phone; it is remembered). How it all looks is in `index.html`; `.touch` rules are for phones. The small map is `drawMini` in `map.js`, in the dark colours `NIGHT` of `paper.js`; the large map uses `DAY`.
 
 ## The S-Bahn
 
