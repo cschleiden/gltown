@@ -8,19 +8,24 @@ import { press } from './press.js';
 export function soil(world, bank) { // the painted ground; bank: also how it goes down into the water
   const material = new THREE.MeshStandardMaterial({ map: world.picture, roughness: 1, userData: { own: true, painted: true } }), blur = world.blur;
   material.onBeforeCompile = (p) => { // the picture is coarse close up: ragged edges and fine grain hide it
-    Object.assign(p.uniforms, lawn); p.uniforms.stones = { value: world.mats.town.map }; p.uniforms.litter = { value: world.mats.litter.map };
+    Object.assign(p.uniforms, lawn); p.uniforms.stones = { value: world.mats.town.map }; p.uniforms.stonesUp = { value: world.mats.town.normalMap }; p.uniforms.litter = { value: world.mats.litter.map };
     p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 at;').replace('#include <begin_vertex>', '#include <begin_vertex>\nat = position.xz;');
-    p.fragmentShader = p.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 at; uniform sampler2D stones, litter; ${GROWN}`).replace('#include <map_fragment>', `
+    p.fragmentShader = p.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 at; uniform sampler2D stones, stonesUp, litter; vec2 joint; float flags, paves; ${GROWN}`).replace('#include <map_fragment>', `
       vec3 a1 = texture2D(lawnNoise, at / 1.9).rgb, a2 = texture2D(lawnNoise, at / 23.).rgb; vec2 off = (a1.bg - .5) * ${blur};
       vec3 c = texture2D(map, vMapUv + off).rgb; vec2 kind = kindOf(c, at); vec4 plan = planOf(at); float rag = ragged(at);
       vec3 leaves = mix(texture2D(litter, at / 2.1).rgb, texture2D(litter, at.yx / 3.3 + .4).rgb, smoothstep(.4, .6, a2.b)), woods = mix(vec3(dot(leaves, vec3(.3, .6, .1))), leaves, .55) * (.5 + .7 * a2.g), earth = vec3(.15, .115, .075) * (.55 + .9 * a1.b);
       woods = mix(woods, vec3(.045, .06, .018) * (.6 + a1.b), smoothstep(.56, .72, texture2D(lawnNoise, at / 6.1).g) * .75); // moss
       vec3 green = lawnTone(c, at) * turfAt(at); float worn = planAt.z > 0. ? smoothstep(.09, -.02, grown(plan.r, plan, rag)) * step(.02, plan.r) : 0.; green = mix(green, earth, worn * .85 * step(plan.g, .3)); // trodden along paths
-      vec3 paved = c * texture2D(stones, at / 1.9).rgb * 3. * (.72 + .5 * a2.g);
-      diffuseColor.rgb *= green * kind.x + woods * kind.y + paved * (1. - kind.x - kind.y);${bank ? `
+      vec3 paved; { // which stones, by the hue (ground.py gives every plot its own): red ones small and askew, sandy ones large, blue-grey is asphalt
+        float hue = c.r / max(c.b, .001), tar = 1. - smoothstep(.95, 1.0, hue), red = smoothstep(1.38, 1.5, hue); joint = hue > 1.44 ? vec2(at.x + at.y, at.y - at.x) * .52 : hue > 1.27 ? at.yx * .30 : hue > 1.1 ? at * .36 : at / 1.9;
+        flags = 1. - tar; vec3 s = texture2D(stones, joint).rgb; paved = c * mix(vec3(.80 + .34 * a1.b + .22 * (texture2D(lawnNoise, at * 2.3).b - .5)), s * 3., flags) * (.72 + .5 * a2.g);
+        paved = mix(vec3(dot(paved, vec3(.3, .6, .1))), paved, .82) * (1. - .2 * smoothstep(.58, .85, texture2D(lawnNoise, at / 6.7).g) * (.4 + a1.g)); } // oil, tyres and wet leaves leave their marks
+      paves = 1. - kind.x - kind.y; diffuseColor.rgb *= green * kind.x + woods * kind.y + paved * (1. - kind.x - kind.y);${bank ? `
       float wet = smoothstep(-.2, -.03, vDeep.x + (a1.r - .5) * .12), mud = smoothstep(-.32, -.1, vDeep.x + (a1.g - .5) * .3); // the bank: turf, then bare earth, dark where the water wets it
       diffuseColor.rgb = mix(mix(diffuseColor.rgb, earth * .8, mud), vec3(.42, .41, .385) * (.75 + .5 * a1.r), smoothstep(.3, .7, vDeep.y)) * mix(1., .5, wet); // vDeep.y: a tank of concrete` : ''}`);
-    if (bank) { p.vertexShader = p.vertexShader.replace('varying vec2 at;', 'varying vec2 at; attribute vec2 deep; varying vec2 vDeep;').replace('at = position.xz;', 'at = position.xz; vDeep = deep;'); p.fragmentShader = p.fragmentShader.replace('varying vec2 at;', 'varying vec2 at; varying vec2 vDeep;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(1., .42, smoothstep(-.2, -.03, vDeep.x));'); }
+    p.fragmentShader = p.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec3 r = texture2D(stonesUp, joint).xyz * 2. - 1.; normal = normalize(normal + (viewMatrix * vec4(r.x, 0., -r.y, 0.)).xyz * .9 * flags * paves); }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(1., .62 + .3 * texture2D(lawnNoise, at / 5.1).g, paves);');
+    if (bank) { p.vertexShader = p.vertexShader.replace('varying vec2 at;', 'varying vec2 at; attribute vec2 deep; varying vec2 vDeep;').replace('at = position.xz;', 'at = position.xz; vDeep = deep;'); p.fragmentShader = p.fragmentShader.replace('varying vec2 at;', 'varying vec2 at; varying vec2 vDeep;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .42, smoothstep(-.2, -.03, vDeep.x));'); }
   };
   material.customProgramCacheKey = () => `soil${bank ? 1 : 0}${blur}`; return material;
 }

@@ -81,7 +81,7 @@ export function extras({ bin, hx, hz, period, rnd, skin, wall, roof, roofs, hung
   for (const p of patios) steps(p);
   if (door) { // a step, and on some houses a small roof over it
     const { y } = door, at = steps(door);
-    if (rnd(27) < (period > 2 ? .6 : .25)) block('render', at, -.95, .95, 0, .95, y + 2.45, y + 2.55, period > 3 ? LEAD : CONCRETE, true);
+    if (!door.shop && rnd(27) < (period > 2 ? .6 : .25)) block('render', at, -.95, .95, 0, .95, y + 2.45, y + 2.55, period > 3 ? LEAD : CONCRETE, true);
   }
   return dormers || lights; // whether the slopes are taken
 }

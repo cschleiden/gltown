@@ -31,11 +31,18 @@ for n, (l, w, c) in enumerate(road_shapes):
     def way_in(x, z, a, long, wide): s, k = math.sin(a), math.cos(a); return drives.intersects(shapely.Polygon([(x + s * f * long / 2 + k * e * wide / 2, z + k * f * long / 2 - s * e * wide / 2) for f, e in ((1, 1), (1, -1), (-1, -1), (-1, 1))]))  # a driveway stays free
     if c in ("residential", "living_street"):
         for t in np.arange(12, l.length - 12, 6.4):
-            if rnd.random() < .24:
+            if rnd.random() < .33:
                 x, z, a = beside(t, w / 2 - 1.05)
                 if not clear(x, z, 1.3, True) or way_in(x, z, a, 4.6, 3.4): continue
                 if math.cos(beside(t + 6, 0)[2] - beside(t - 6, 0)[2]) < .9: corner.add((x, z, a))  # nobody parks in a sharp bend, or no car gets past
                 cars.append((x, z, a)); bays.append(9)
+for g in shapely.get_parts(drives):  # at home: a car on many a driveway, nose to the house or to the street
+    if g.geom_type != "Polygon" or g.area < 12 or not area.contains(g) or random.Random(f"{g.centroid.x:.0f} {g.centroid.y:.0f}").random() > .42: continue
+    q = list(g.minimum_rotated_rectangle.exterior.coords); a, b = sorted(((q[i], q[i + 1]) for i in (0, 1)), key=lambda e: -math.dist(*e)); long, wide = math.dist(*a), math.dist(*b); c = g.minimum_rotated_rectangle.centroid
+    if long < 5.4 or wide < 2.4 or long > 16 or wide > 8: continue
+    dx, dz = (a[1][0] - a[0][0]) / long, (a[1][1] - a[0][1]) / long; box = shapely.Polygon([(c.x + dx * f * 2.4 - dz * e, c.y + dz * f * 2.4 + dx * e) for f, e in ((1, 1), (1, -1), (-1, -1), (-1, 1))])
+    if not g.buffer(.3).contains(box) or houses.intersects(box) or any(road_shapes[i][0].distance(box) < road_shapes[i][1] / 2 + .2 for i in lanes.query(box.buffer(9))): continue
+    cars.append((c.x, c.y, math.atan2(dx, dz) + (math.pi if rnd.random() < .4 else 0))); bays.append(5)
 # Which car stands where: as often as its make is on the road, and no van where it would stick out or touch the next car.
 MODELS = json.loads((Path(__file__).parents[2] / "web/cars/cars.json").read_text())["models"]; pick = random.Random(11)
 room = [min([bay] + [2 * math.dist(c[:2], o[:2]) - 5.2 for j, o in enumerate(cars) if j != i and abs(math.cos(c[2] - math.atan2(o[0] - c[0], o[1] - c[1]))) > .8 and math.dist(c[:2], o[:2]) < 12]) for i, (c, bay) in enumerate(zip(cars, bays))]

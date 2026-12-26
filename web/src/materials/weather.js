@@ -63,10 +63,10 @@ THREE.ShaderChunk.lights_physical_pars_fragment += `
       #endif
     #elif WEAR == 3
       vec3 a = texture2D(wearNoise, p.xz / 47.).rgb, f = texture2D(wearNoise, p.xz / 7.3 + .21).rgb;
-      c *= .86 + .28 * a.r; c *= 1. - .3 * smoothstep(.74, .9, f.g); // patches and cracks have edges of their own (tools/world/repairs.py), here only what is spilt and worn
+      c *= .74 + .5 * mix(a.r, f.r, .3); c *= 1. - .34 * smoothstep(.62, .85, f.g); c *= .94 + .12 * texture2D(wearNoise, p.xz / 1.3).b; // patches and cracks have edges of their own (tools/world/repairs.py), here only what is spilt and worn
     #elif WEAR == 4
       vec3 a = texture2D(wearNoise, p.xz / 31.).rgb, f = texture2D(wearNoise, p.xz / 5.3 + .4).rgb;
-      c *= .86 + .28 * mix(a.r, f.r, .35); c = mix(c, c * vec3(.66, .64, .58), smoothstep(.62, .85, f.g) * .55);
+      c *= .78 + .42 * mix(a.r, f.r, .35); c = mix(c, c * vec3(.60, .58, .52), smoothstep(.58, .84, f.g) * .55);
     #else
       vec3 a = texture2D(wearNoise, p.xz / 37.).rgb, f = texture2D(wearNoise, p.xz / 6.1).rgb;
       c = mix(c, c * vec3(1.22, 1.08, .72), smoothstep(.45, .8, a.r) * .6); c *= .82 + .36 * mix(a.g, f.r, .5);
@@ -83,6 +83,14 @@ THREE.ShaderChunk.alphahash_fragment += `
     diffuseColor.rgb = worn(diffuseColor.rgb, cameraPosition + vFar, n);
     #endif
   }
+  #endif`;
+
+// Tyres and shoes polish the ground unevenly, and where it is smoother the sky lies on it.
+THREE.ShaderChunk.emissivemap_fragment += `
+  #if defined(WEAR) && defined(USE_FOG) && defined(STANDARD)
+  #if WEAR == 3 || WEAR == 4
+  { vec2 p = (cameraPosition + vFar).xz; float sheen = texture2D(wearNoise, p / 11.3).r * .6 + texture2D(wearNoise, p / 2.9 + .3).g * .4; roughnessFactor *= mix(.62, 1.02, smoothstep(.3, .7, sheen)); }
+  #endif
   #endif`;
 
 // Light on a wall that is not quite even, and on surfaces that are not equally matt everywhere. After the pictures of the material had their say.
