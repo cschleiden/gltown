@@ -13,12 +13,29 @@ async function read(name) {
 }
 let moves; const clips = () => moves ??= Promise.all(['m', 'f'].map(async (s) => Object.fromEntries(await Promise.all(['walk', 'run', 'idle'].map(async (k) => [k, await read(`${s}_${k}`)]))))).then(([m, f]) => ({ m, f }));
 
+// Cloth and skin from the one picture there is: folds and seams, which are only painted on it, catch the light; cloth has a soft fuzz along its edge, most against the sun; skin is smoother, and light goes a little way round it.
+function dressed(s) {
+  s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    float lum = dot(diffuseColor.rgb, vec3(.3, .6, .1)), skin = smoothstep(.09, .2, diffuseColor.r) * smoothstep(1.25, 1.5, diffuseColor.r / max(diffuseColor.g, .001));
+    diffuseColor.rgb = mix(diffuseColor.rgb * 1.1 + .008, mix(vec3(lum), diffuseColor.rgb, .92) * vec3(.84, .86, .9), skin);`)
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(.88, .55, skin);')
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+    { float high = sqrt(lum) * mix(.02, .004, skin); vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), a = cross(py, normal), b = cross(normal, px); float d = dot(px, a);
+      vec3 slope = sign(d) * (dFdx(high) * a + dFdy(high) * b); normal = normalize(abs(d) * normal - slope * faceDirection * (1. - smoothstep(6., 14., length(vViewPosition)))); }`)
+    .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+    #if NUM_DIR_LIGHTS > 0
+    { float edge = 1. - clamp(dot(geometryNormal, geometryViewDir), 0., 1.), against = max(0., dot(-geometryViewDir, directLight.direction)), round = dot(geometryNormal, directLight.direction);
+      reflectedLight.directDiffuse += directLight.color * RECIPROCAL_PI * mix((diffuseColor.rgb * .8 + .03) * pow(edge, 3.) * (.25 + 1.5 * against), diffuseColor.rgb * vec3(1., .45, .3) * max(0., .3 - abs(round)) * .8, skin);
+      reflectedLight.indirectDiffuse += irradiance * RECIPROCAL_PI * (diffuseColor.rgb * .8 + .03) * edge * edge * (1. - skin); }
+    #endif`);
+}
+
 async function cast(name) { // everything that persons of one look share
   const [d, all, image] = await Promise.all([read(name), clips(), fetched(name + '.webp').then((r) => r.blob()).then(async (b) => createImageBitmap(b, { ...await half(b), imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }))]);
   const g = new THREE.BufferGeometry(), set = (k, a, n, norm) => g.setAttribute(k, new THREE.BufferAttribute(a, n, norm)), at = new Float32Array(d.position.length); for (let i = 0; i < at.length; i++) at[i] = d.position[i] / 100;
   set('position', at, 3); set('normal', d.normal, 3, true); set('uv', d.uv, 2, true); set('skinIndex', d.skinIndex, 4); set('skinWeight', d.skinWeight, 4, true); g.setIndex(new THREE.BufferAttribute(d.index, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 90, 0), 115);
   const map = Object.assign(new THREE.Texture(image), { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy: 4, needsUpdate: true }), mat = new THREE.MeshStandardMaterial({ map, roughness: .8, alphaTest: .4, side: THREE.DoubleSide });
-  return { ...d, geometry: g, mat, moves: all[/Female/.test(name) ? 'f' : 'm'] };
+  mat.onBeforeCompile = dressed; return { ...d, geometry: g, mat, moves: all[/Female/.test(name) ? 'f' : 'm'] };
 }
 const casts = new Map(), castOf = (name) => casts.get(name) ?? casts.set(name, cast(name)).get(name);
 
