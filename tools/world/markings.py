@@ -6,6 +6,7 @@ import math
 import numpy as np
 import shapely
 import shapely.ops
+from scipy.ndimage import gaussian_filter1d
 from shapely import LineString, Point, Polygon
 
 RANK = dict(primary=4, secondary=3, tertiary=2, unclassified=1, residential=1)
@@ -107,6 +108,15 @@ def markings(streets, points, bays, spaces, calm=lambda x, z: False, kerb=None):
     def sides(s, c, d):
         """How far the kerbs are on the left and on the right of who drives along d, at c; a junction or a pocket does not count."""
         half = s.w / 2; return [half if not kerb or (k := float(kerb(np.array([c]), np.array([right(d) * e]), half + 3)[0])) > half + 2.9 else k for e in (-1, 1)]
+    def middle(s):
+        """The line that is painted: halfway between the surveyed kerbs, at most .8 m from the map's line where cars drive by, and without its corners."""
+        n = max(2, math.ceil(s.length * 2) + 1); t = np.linspace(0, s.length, n); p, d = (np.array(v) for v in zip(*[s.at(q) for q in t])); step = t[1]; r = np.c_[-d[:, 1], d[:, 0]]
+        if kerb and not s.oneway:
+            far = s.w / 2 + 3; a, b = kerb(p, -r, far), kerb(p, r, far); ok = (a < far - .1) & (b < far - .1) & (a + b < s.w + 2.5)
+            if ok.any(): p = p + r * gaussian_filter1d(np.interp(t, t[ok], np.clip((b - a) / 2, -.8, .8)[ok]), 7 / step, mode="nearest")[:, None]
+        soft = gaussian_filter1d(p, 3 / step, axis=0, mode="nearest"); k = np.clip(np.minimum(t, s.length - t) / 9, 0, 1)[:, None]; p = p * (1 - k) + soft * k  # the ends stay
+        def part(a, b): q = np.unique(np.r_[a, t[(t > a) & (t < b)], b]); return LineString(np.c_[np.interp(q, t, p[:, 0]), np.interp(q, t, p[:, 1])]).simplify(.01)
+        return part
     def add(kind, *shapes): paint.extend(shapes); count[kind] = count.get(kind, 0) + 1
     def street_at(p, reach):
         near = [(all_[i].line.distance(p), i) for i in tree.query(p.buffer(reach))]; near = [n for n in near if n[0] < reach]
@@ -186,7 +196,7 @@ def markings(streets, points, bays, spaces, calm=lambda x, z: False, kerb=None):
         firm = [tuple(sorted((at, at - way * SOLID))) for o, at, way in stops if o is s]; painted = []
         t = 1.
         while t < s.length: painted.append((t, min(s.length, t + DASH))); t += DASH + GAP
-        lines = [shapely.ops.substring(s.line, max(0, a), min(s.length, b)) for a, b in painted + firm if b > 0 and a < s.length]
+        run = middle(s); lines = [run(max(0, a), min(s.length, b)) for a, b in painted + firm if b > 0 and a < s.length]
         g = shapely.unary_union([l for l in lines if l.length > .5]).intersection(keep.buffer(.02)); add("streets with lane lines", g.buffer(THIN / 2, cap_style="flat"))
     # Where two carriageways lie side by side without a strip between them: a solid line if they run against each other.
     lone = [i for i, s in enumerate(all_) if s.oneway and not s.ring]
