@@ -14,6 +14,7 @@ from .markings import markings
 from .roads import clear_of, levels, road_shapes, streets, tracks, ways
 from .buildings import solids
 from .garages import drives
+from . import plots
 from .greens import grass_tone, lush, stone_tone
 from .repairs import mend, seam, worn
 from .sites import asphalt, basins, lawn as mown, sand, slabs
@@ -91,6 +92,16 @@ large = lambda a: np.stack([np.asarray(Image.fromarray(a[..., k].astype(np.float
 picture = lambda c: np.where(c <= .0031308, c * 12.92, 1.055 * np.clip(c, 1e-6, 1) ** (1 / 2.4) - .055) * 255
 soften = lambda i: np.asarray(i.filter(ImageFilter.GaussianBlur(1.1))).astype(np.float32)[..., None] / 255
 kept = np.asarray(kept); grown = np.clip((large(lush[..., None]) - .5) * 3 + .5, 0, 1); grown = np.where(kept[..., None] == 255, 1, grown); lawn, paved = picture(large(grass_tone)), picture(large(stone_tone))
+# Every plot is paved in its own way, as neighbours never bought the same stones: the photo's light and dark on the usual colour of one of six kinds (streets.js draws their pattern by hue).
+KINDS = [("#a19f9b", 30), ("#77777a", 17), ("#8a786f", 15), ("#aca597", 13), ("#6b6a68", 13), ("#b5b1a8", 12)]  # grey pavers, asphalt, red bricks, sandy slabs, dark pavers, pale concrete; the numbers are chances
+own = Image.new("RGB", size, "#000000"); od = ImageDraw.Draw(own); rim = Image.new("L", size, 0); rd = ImageDraw.Draw(rim)
+for _, _, g in plots.plots(wide):
+    c = g.representative_point()
+    if g.area > 9000: continue  # not streets and works
+    fill(od, g, random.Random(f"{c.x:.0f} {c.y:.0f}").choices([k for k, _ in KINDS], [n for _, n in KINDS])[0], PX)
+    for q in getattr(g, "geoms", [g]):
+        if q.geom_type == "Polygon": rd.line([((x - BX) * PX, (z - BZ) * PX) for x, z in q.exterior.coords], fill=255, width=1)
+own, rim = np.asarray(own).astype(np.float32), np.asarray(rim).astype(np.float32)[..., None] / 255; bright = paved.mean(-1, keepdims=True); paved = np.where(own.sum(-1, keepdims=True) > 0, own * np.clip(bright / np.median(bright), .8, 1.2) * (1 - .22 * rim), paved)
 new = lawn * grown + paved * (1 - grown); floor = np.array([98, 84, 60], np.float32); f = soften(forest); new = new * (1 - f) + floor * f; new = np.where(kept[..., None] == 128, np.asarray(img), new); img = Image.fromarray(new.clip(0, 255).astype(np.uint8)); dry = Image.fromarray(np.where(np.asarray(banks)[..., None] > 0, lawn, new).clip(0, 255).astype(np.uint8))  # dry: without the water, for the banks
 shade = Image.new("L", size, 0); sd = ImageDraw.Draw(shade)
 for g in solids: fill(sd, g, 255, PX, 0)

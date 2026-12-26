@@ -26,7 +26,7 @@ export function pannenberg(world, site) {
 }
 
 // What a builder needs besides for these two: rods, slabs that lie on a slope, windows with a slanted top, plants.
-function extend(b) {
+export function extend(b) {
   const { k, rnd } = b, V = (p) => new THREE.Vector3(...p);
   const rod = (p, q, r, hex, mat = 'render') => { const A = V(p), D = V(q).sub(A), l = D.length(), g = new THREE.CylinderGeometry(r, r, l, 8).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), D.normalize())).translate(...p); k.add(mat, g, hex); };
   const lay = (P, thick, top, under, scale = 4) => { // four corners or more, counter-clockwise seen from outside; top and under: [material, colour]

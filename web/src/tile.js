@@ -11,6 +11,7 @@ import { gardens } from './gardens.js';
 import { gather } from './gather.js';
 import { kombibad } from './kombibad.js';
 import { pannenberg } from './pannenberg.js';
+import { kittelburg } from './kittelburg.js';
 import { walterscheidt } from './walterscheidt.js';
 import { ncg } from './ncg.js';
 import { pools } from './pools.js';
@@ -44,7 +45,7 @@ export class Hash { // things found by where they are
   }
 }
 
-const SITES = { kombibad, pannenberg, walterscheidt, ncg }; // places that are drawn by hand as a whole, by `look` in sites/*.json
+const SITES = { kombibad, pannenberg, kittelburg, walterscheidt, ncg }; // places that are drawn by hand as a whole, by `look` in sites/*.json
 
 export class Tile {
   constructor(city, name, data, image, day) {
