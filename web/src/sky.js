@@ -104,7 +104,6 @@ export function sky(renderer, scene, photo, few) { softShadows(few);
         c = c * c * ${(PHOTO.top * BRIGHT).toFixed(3)}; float cloud = smoothstep(.55, 1.05, c.r / max(c.b, .001)); // clouds are white in the photo, the sky is not
         c *= mix(vec3(1.02, 1.06, 1.14), mix(vec3(1.06, .97, .9), vec3(1.5, 1.1, .7), s * s), cloud); // the evening sun colours them, most on its own side
         c = mix(mix(${vec(HAZE)}, ${vec(GLOW)}, pow(s, 5.)), c, smoothstep(-1., 7., up)); // the horizon melts into the haze
-        c = mix(vec3(.05), c, smoothstep(-9., -4., up)); // dark under the horizon, or it shines through the hair-thin seams between pieces of road
         c += disc * vec3(1., .8, .5) * (pow(s, 900.) * 1.2 + 26. * smoothstep(.99988, .99996, s));
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>

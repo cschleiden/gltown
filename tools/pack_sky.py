@@ -1,5 +1,5 @@
 """Turn a photographed sky into the game's sky picture and the numbers for the sun that shines in it.
-usage: pack_sky.py SKY_4k.hdr web/sky   (the sky in use: https://polyhaven.com/a/sunflowers_puresky, CC0)
+usage: pack_sky.py SKY_4k.hdr web/sky   (the sky in use: https://polyhaven.com/a/sunflowers_puresky, CC0; sky.js presses it down to the evening sun)
 The picture is the part above the horizon, brightness b stored as sqrt(b / TOP)."""
 import json, sys
 from pathlib import Path
