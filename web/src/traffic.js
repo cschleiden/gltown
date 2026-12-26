@@ -44,7 +44,8 @@ export class Traffic {
   #leave(c) { for (const m of c.path.marks) if (m.kind === 'slim') m.way.users.delete(c); for (const k of c.path.spans) k.way.users.delete(c); c.path.tail.way.users.delete(c); this.#drawer(c.shape).free(c.i); }
   #drawer(m) { return m.bus ? this.buses : m.bike ? this.riders : this.looks; }
   #lost(c, far, view) { // whoever cannot get on is taken away where nobody sees it, or passes through what blocks it as the last resort
-    if (c === this.guest || c === this.called) { if (c.at) this.called = null; if (c.stood > 26 && /^(car|give|slim|full)$/.test(c.why)) { c.ghost = 5; c.stood = 0; } return false; } if (c.stood < 14 || !/^(car|give|slim|full)$/.test(c.why)) return false; if (far > 110 || !this.#seen(c.x, c.z, view) && far > 30) { this.removed++; return true; } if (c.stood > 26) { c.ghost = 5; c.stood = 0; this.wild++; } return false;
+    const long = c.inside ? 14.5 : 26; // out of a narrow street first, or nobody gets in
+    if (c === this.guest || c === this.called) { if (c.at) this.called = null; if (c.stood > long && /^(car|give|slim|full)$/.test(c.why)) { c.ghost = 8; c.stood = 0; } return false; } if (c.stood < 14 || !/^(car|give|slim|full)$/.test(c.why)) return false; if (far > 110 || !this.#seen(c.x, c.z, view) && far > 30) { this.removed++; return true; } if (c.stood > long) { c.ghost = 8; c.stood = 0; this.wild++; } return false;
   }
   #seen(x, z, view) { return Math.abs(wrap(Math.atan2(x - view.x, z - view.z) - view.yaw)) < 1.05; }
 
@@ -116,15 +117,17 @@ export class Traffic {
     // The body ahead: the first point of the way that something stands on.
     const look = Math.min(60, v * v / 3.2 + 9), r = m.wide + .22; if (!m.bike) this.#pass(c);
     for (const b of this.bodies) {
-      if (b.car === c || c.ghost && b.car) continue; const ex = b.x - c.x, ez = b.z - c.z; if (Math.hypot(ex, ez) > look + b.half + c.half) continue; if (!b.car && !b.you && ex * c.dx + ez * c.dz < front - c.s + .3 && Math.abs(ex * c.dz - ez * c.dx) > m.wide + .1) continue; // beside it, not in front
+      if (b.car === c || c.ghost && b.car || c.nudge > now && !b.car && !b.you) continue; const ex = b.x - c.x, ez = b.z - c.z; if (Math.hypot(ex, ez) > look + b.half + c.half) continue; if (!b.car && !b.you && ex * c.dx + ez * c.dz < front - c.s + .3 && Math.abs(ex * c.dz - ez * c.dx) > m.wide + .1) continue; // beside it, not in front
       const tight = b.car && c.stood > 2 && b.car.by === c && b.car.why === 'car'; // two that wait for each other squeeze past
       for (let s = front + .2; s < front + look; s += .9) { path.at(s, P); if (c.wish || c.left > .1) { const out = c.wish ? Math.min(c.wish, c.left + (s - front) * .13) : Math.max(0, c.left - (s - front) * .13); P.x += P.dz * out; P.z -= P.dx * out; } if (!within(b, P.x, P.z, tight ? m.wide * .4 : r)) continue; const along = b.v * (b.dx * P.dx + b.dz * P.dz); least(follow(s - front, v, Math.max(0, along), b.you || !b.car ? 1.6 : GAP), b.car ? 'car' : b.you ? 'you' : 'people', 0, b.car); break; }
     }
-    c.blink = c.wish && c.left < c.wish - .3 ? 1 : 0; let over = false;
+    if (c.why === 'people' && c.stood > 12) c.nudge = now + 3; if (c.nudge > now && v > .7) least(-1, 'people'); // after a long wait it creeps on, and they are pushed aside
+    c.blink = c.wish && c.left < c.wish - .3 ? 1 : 0; let over = false, tied = false; const inside = c.inside = path.spans.some((k) => k.way.slim && k.way.users.has(c)); // whoever is in a narrow street already has to come out of it
     for (const k of path.marks) {
       const d = k.s - front;
       if (k.kind === 'slim') { // a street too narrow for two: one direction at a time
-        if (k.held || m.bike || d > 30) continue; if ([...k.way.users].some(([o, ahead]) => o !== c && ahead !== k.ahead) && d > -1) { if (d > brake) least(halt(d, v, .8), 'slim'); } else { k.way.users.set(c, k.ahead); k.held = true; } continue;
+        if (k.held || m.bike || d > 30 || tied) continue; const all = [k]; for (const n of path.marks) if (n.kind === 'slim' && n.s > k.s && n.s < all.at(-1).s + all.at(-1).way.long + c.half * 2 + 4) all.push(n); // with those right behind it, where nobody could wait in between
+        if (d > -1 && all.some((n) => [...n.way.users].some(([o, ahead]) => o !== c && ahead !== n.ahead) || !inside && n.way.ask && n.way.ask.c !== c && n.way.ask.ahead !== n.ahead && n.way.ask.at > now - 2 && n.way.ask.c.stood > Math.max(8, c.stood))) { tied = true; for (const n of all) if (!(n.way.ask?.at > now - 2 && n.way.ask.c.stood > c.stood)) n.way.ask = { c, ahead: n.ahead, at: now }; const room = all.some((n) => [...n.way.users.keys()].some((o) => o !== c && o.shape.bus)) ? 9 : .8; if (d > brake) least(halt(Math.max(d, room - 1), v, room), 'slim'); } else for (const n of all) { n.way.users.set(c, n.ahead); n.held = true; } continue; // who has waited longest goes first, and a bus needs room to come out
       }
       if (k.kind === 'junction') { if (k.exit < c.s) continue; if (Math.abs(k.turn) > .55 && d < 32) c.blink ||= Math.sign(k.turn); if (d < -.6 || over) continue; over = true; if (d > 45 || d < brake - .5) continue; const w = this.#mustWait(c, k, d, now); if (w) least(halt(d, v, .7), w); continue; }
       if (d < -.6 || d > look + 15) continue;
@@ -153,7 +156,7 @@ export class Traffic {
 
   #mustWait(c, k, d, now) { // at a junction: why, or nothing
     const v = Math.max(c.v, 3.2), mine = d / v + (c.v < 1 ? 1 : 0), light = this.#light(c, k, now); let room = null;
-    for (const b of this.bodies) if (b.car && b.car !== c && b.v < 1 && Math.hypot(b.x - c.x, b.z - c.z) < 70) for (let s = k.exit; s < k.exit + c.half * 2 + 1.5; s += 1) { c.path.at(Math.min(s, c.path.long), P); if (within(b, P.x, P.z, .3)) { c.by = room = b.car; break; } } if (room && d > 0) return 'full'; // nobody stops on the junction
+    if (!c.ghost) for (const b of this.bodies) if (b.car && b.car !== c && b.v < 1 && Math.hypot(b.x - c.x, b.z - c.z) < 70) for (let s = k.exit; s < k.exit + c.half * 2 + 1.5; s += 1) { c.path.at(Math.min(s, c.path.long), P); if (within(b, P.x, P.z, .3)) { c.by = room = b.car; break; } } if (room && d > 0) return 'full'; // nobody stops on the junction
     if (light === 'red') return null; // it stops at the line anyway
     const y = this.driver; if (y && Math.hypot(y.vx, y.vz) > 1.5 && Math.hypot(y.x - c.x, y.z - c.z) < 60 && y.dx * k.dx + y.dz * k.dz < .8) for (let t = .3; t < Math.min(4, mine + 2.5); t += .5) if (this.#touches(c, k, y.x + y.vx * t, y.z + y.vz * t)) return 'you';
     const soon = (way) => (Math.sqrt(c.v * c.v + 3 * Math.max(0, way)) - c.v) / 1.5; // seconds c needs for so many metres
@@ -178,7 +181,7 @@ export class Traffic {
   #touches(c, k, x, z) { const a = this.#along(k, c.path); for (let i = 0; i < a.length; i += 2) if (Math.hypot(a[i] - x, a[i + 1] - z) < c.shape.wide + 1.4) return true; return false; }
 
   aside(o) { // somebody walks where a bus or car wants to go, as on the market square: which way they step out of it
-    for (const c of this.list) { if (c.why !== 'people' && !(c.shape.bus && c.v > .3)) continue; const x = o.x - c.x, z = o.z - c.z, along = x * c.dx + z * c.dz, side = x * c.dz - z * c.dx; if (along < c.half - 1 || along > c.half + 11 || Math.abs(side) > c.shape.wide + .8 || o.line?.kind === 2 && c.stood < 6) continue; const s = side < 0 ? -1 : 1; return { x: c.dz * s, z: -c.dx * s }; } return null;
+    for (const c of this.list) { if (c.why !== 'people' && !(c.shape.bus && c.v > .3)) continue; const x = o.x - c.x, z = o.z - c.z, along = x * c.dx + z * c.dz, side = x * c.dz - z * c.dx; if (along < c.half - 1 || along > c.half + 11 || Math.abs(side) > c.shape.wide + .8 || o.line?.kind === 2 && c.stood < 6) continue; if (o.gives !== c) { o.gives = c; o.side = side < 0 ? -1 : 1; } const s = o.side; return { x: c.dz * s + c.dx * .3, z: -c.dx * s + c.dz * .3 }; } o.gives = null; return null;
   }
 
   coming(line) { // would somebody who steps on this crossing now walk in front of a car?
