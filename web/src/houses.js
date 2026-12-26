@@ -1,6 +1,6 @@
 // The surveyed buildings: every wall and roof stands as NRW measured it. Windows, doors and colours are ours.
 import { dressBlank } from './blank.js';
-import { character, trimmings, porch } from './facades.js';
+import { beside, character, trimmings, porch } from './facades.js';
 import { roofscape } from './roofs.js';
 import { gone } from './station.js';
 import * as THREE from 'three';
@@ -17,8 +17,9 @@ const AGES = [null, // what houses of a period tend to look like: shares of bric
   { brick: .14, slate: .03, home: 'home', plaster: ['#f1ede4', '#ece4d3', '#e3ded4', '#d5cfc4', '#ecd6b8', '#f0e5c8', '#cfd3cf', '#e8d3c4'], roof: ['#5f5852', '#6b4a3f', '#7a5344', '#4c4c50'] }, // to 1969
   { brick: .36, slate: .02, home: 'home', plaster: ['#f4f2ee', '#f2efe8', '#e8e4da', '#ddd8cc', '#e6dcc8'], roof: ['#4f4038', '#5a463b', '#47494f', '#5f5852'] }, // to 1989
   { brick: .1, slate: 0, home: 'newhome', plaster: ['#f6f5f2', '#f4f2ee', '#eceae6', '#d9d8d5', '#efe6d6', '#c9c6c1'], roof: ['#3f4146', '#47494f', '#4c4c50', '#7a4a3a'] }, // since 1990
-], ROOF = ['#56565b', '#47494f', '#4c4c50', '#7a5344', '#8a5742', '#5f5852', '#6b4a3f'], AGED = [null, .5, .45, .35, .15, 0], BAY = 2.7, SEA = 80, ZINC = new THREE.Color('#8b9194'), CAP = new THREE.Color('#8f9292'), STONE = new THREE.Color('#8d8880');
-// AGED: the share of houses of each period whose walls and roof have not been done up for a long time.
+], ROOF = ['#56565b', '#47494f', '#4c4c50', '#7a5344', '#8a5742', '#5f5852', '#6b4a3f'], AGED = [null, .4, .4, .36, .24, .05], DONE = [null, .28, .28, .26, .22, .5], BAY = 2.7, SEA = 80, ZINC = new THREE.Color('#8b9194'), CAP = new THREE.Color('#8f9292'), STONE = new THREE.Color('#8d8880');
+// AGED: the share of houses of each period whose walls and roof have not been done up for a long time; DONE: the share that was done up lately. The others are in between.
+const REDONE = ['#f3f2ee', '#e6e4de', '#cfcfca', '#c2b8a8', '#e4d2ae', '#d6b594', '#b4beb8', '#a9adb0', '#dcc7b6'].map((c) => new THREE.Color(c)), GRIME = new THREE.Color('#a89e88'), ANTHRACITE = new THREE.Color('#3b3f43'), YELLOWED = new THREE.Color('#ddd6c2'); // colours of the last years; what old paint turns into
 const PLASTER = .92; // how much of their colour plastered walls send back. Goes with the tone curve (film.js): ACES needed .78 to keep the sun from washing out all that stands on a wall, this curve does not
 const BOARD = [['#e9e4d8', '#e9e4d8', '#4c4c50'], ['#e9e4d8', '#6a5444'], ['#efece4', '#5d4a3c', '#6a5444'], ['#4f3c30', '#5d4a3c', '#efece4'], ['#efece4', '#8f9498', '#4a4e52']].map((l) => l.map((c) => new THREE.Color(c))); // boards along the roof edge, by period
 const REACH = [{ eave: .5, side: .25, top: .25, flat: .06 }, { eave: .4, side: .15, top: .15, flat: .05 }, { eave: .3, side: .12, top: .12, flat: .05 }]; // how far a roof stands out, in metres: since the war, before it, and new houses, halls and garages
@@ -125,7 +126,9 @@ export function* houses(world, list, mats, looks, seen = {}, from = 0, to = Infi
     let top = base; for (const p of P) top = Math.max(top, p[1]);
     if (use !== 1) for (const f of footings) world.solid([f.map((p) => [p[0], p[2]])]);
     A.set(look?.wall ?? (use === 4 ? pick(BRICK, 1) : use === 5 ? '#cbbfa9' : use === 2 ? '#dcd8cf' : rnd(11) < .25 ? pick(age.plaster, 1) : same(age.plaster, 1))); if ((use === 0 || use === 3) && !look) { const { h, s, l } = A.getHSL({}); A.setHSL(h, Math.min(1, s * 1.25), l).multiplyScalar(PLASTER * (.94 + rnd(12) * .12)); } B.copy(A).multiplyScalar(look ? .8 : 1);
-    bin.age = fine.age = stones.age = 1 + (look ? .3 : use > 1 && use !== 3 ? .6 : rnd(31) < (AGED[Math.floor(toned / 1000)] ?? .35) ? .45 + rnd(32) * .55 : .2 + rnd(32) * .3);
+    const era_ = Math.floor(toned / 1000), kept = rnd(31), lived_ = (use === 0 || use === 3) && !look, tired = lived_ && kept < (AGED[era_] ?? .35), redone = lived_ && kept > 1 - (DONE[era_] ?? .25), care = tired ? .1 + rnd(32) * .3 : redone ? .8 + rnd(32) * .2 : .45 + rnd(32) * .3; // care: how well it is looked after, 0 to 1
+    bin.age = fine.age = stones.age = 1 + (look ? .3 : use > 1 && use !== 3 ? .6 : tired ? .62 + rnd(32) * .38 : redone ? .02 + rnd(32) * .05 : .2 + rnd(32) * .2);
+    if (tired) A.lerp(GRIME.clone().multiplyScalar(.8 + A.g * .3), .2 + rnd(33) * .22); else if (redone && rnd(34) < .45) A.copy(pick(REDONE, 35)).multiplyScalar(PLASTER * (.96 + rnd(12) * .06)); if (tired || redone) B.copy(A); // houses of a row share a colour, unless one of them was painted since
     const sides = [], pitched = roofs.some((f) => { const h = rings(f)[0].map((p) => p[1]); return Math.max(...h) - Math.min(...h) > 1; }), style = use || look ? 0 : alike(5) < age.brick ? 1 : pitched && top - base < 11.5 && alike(5) > 1 - age.slate * 1.3 ? 2 : 0, bricks = style === 1, wall = use === 4 ? 'brickwall' : ['plain', 'brickwall', 'slatewall'][style], old = age.home === 'oldhome'; let home = [age.home, 'brickhome', 'slatehome'][style]; if (style === 2) { A.set('#8f959c'); B.copy(A).multiplyScalar(.7); } if (bricks) { A.set(same(CLINKER, 1)); B.copy(A); }
 
     // First look at every wall: its outline [metres along it, height], and how high a neighbour covers it.
@@ -154,7 +157,7 @@ export function* houses(world, list, mats, looks, seen = {}, from = 0, to = Infi
     }
     if (use === 0 || use === 3) { const wide = bare.reduce((a, b) => (!a || b.w > a.w ? b : a), null), high = Math.max(2.2, (front?.s ?? wide)?.eave - ground || top - ground); fh = Math.min(high / storeysOf(high, old), old ? 3.5 : 3.1); } // what is left below the eaves stays wall
 
-    const frame = lived ? same(FRAMES[period] ?? FRAMES[3], 15) : null, railed = rnd(16) < .8, blinds = period > 2 && style !== 2 ? .45 : 0, rim_ = style === 1 ? A.clone().multiplyScalar(.75) : style === 2 ? new THREE.Color('#e9e6dc') : A;
+    const frame = lived ? redone && era > 1 && rnd(36) < .6 ? ANTHRACITE : tired && era < 5 && rnd(36) < .5 ? YELLOWED : same(FRAMES[period] ?? FRAMES[3], 15) : null, railed = rnd(16) < .8, blinds = period > 2 && style !== 2 ? .45 : 0, rim_ = style === 1 ? A.clone().multiplyScalar(.75) : style === 2 ? new THREE.Color('#e9e6dc') : A;
     const stately = lived && home === 'oldhome' && use === 0, strips = stately && alike(41) < .4, SAND = dressed(A), stone = stones.at(hx, hz, 'render'), hood = (at, n, half, high) => { // a hood and a sill, a hair larger than those in windows.js, which they hide
       if (!stately || world.city?.small) return; const put = (s, y0, y1, out) => ledge(stones, stone, (a) => [at[0] + n[2] * a, 0, at[2] - n[0] * a], n, -half - s, half + s, at[1] + y0, at[1] + y1, out, SAND);
       put(.245, high + .145, high + .245, .13); put(.215, -.145, -.035, .1);
@@ -172,7 +175,7 @@ export function* houses(world, list, mats, looks, seen = {}, from = 0, to = Infi
       const sheet = (name, shape, uv, cell) => { if (shape.length < 3) return; const o = bin.at(hx, hz, name); for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(shape.map((p) => new THREE.Vector2(p[0], p[1])), [])) { const t = [shape[i], shape[j], shape[k]], cr = (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]); if (Math.abs(cr) < 1e-5) continue; for (const p of cr > 0 ? t : [t[0], t[2], t[1]]) { bin.put(o, at(p[0], p[1]), n, ...uv(p[0], p[1]), hue !== A ? hue : p[1] < ground + .5 ? B : A, under < 1e4 ? under - p[1] : 99); if (cell) o.s.push(...cell); } } };
       const under = y1 > eave + .5 || faces.some((g) => g !== f && Math.abs(g.y0 - y1) < .4 && g.n[0] * n[0] + g.n[2] * n[2] > .99 && Math.abs((g.q[0][0] - q[0][0]) * n[0] + (g.q[0][2] - q[0][2]) * n[2]) < .2 && g.s1 > s0 + .2 && g.s0 < s1 - .2) ? Infinity : y1; // the height of the roof over this wall, where it is level
       const m = look?.scale ?? 5, plain = (shape) => sheet(look?.cloth ?? wall, shape, (s, y) => [s / m, y / m]);
-      const empty = () => { if (foot && !look?.scale && !world.city?.small && cover < y0 + 1) dressBlank({ f, foot: (k) => outside(f, k), roofed: under < 1e4 ? roofs.length > 0 && pitched : true, tone: A, base: B.clone().multiplyScalar(.72), rnd: (k) => rnd(k + face_ * 31), box: (a, b, c, d, out, colour) => ledge(fine, fine.at(hx, hz, 'render'), at, n, a, b, c, d, out, colour), leaf: (p, N, u, v, colour) => fine.put(fine.at(hx, hz, 'hedge'), p, N, u, v, colour) }); };
+      const empty = () => { if (foot && !look?.scale && !world.city?.small && cover < y0 + 1) dressBlank({ f, garages: world.garageDoors, foot: (k) => outside(f, k), roofed: under < 1e4 ? roofs.length > 0 && pitched : true, tone: A, base: B.clone().multiplyScalar(.72), rnd: (k) => rnd(k + face_ * 31), box: (a, b, c, d, out, colour) => ledge(fine, fine.at(hx, hz, 'render'), at, n, a, b, c, d, out, colour), leaf: (p, N, u, v, colour) => fine.put(fine.at(hx, hz, 'laths'), p, N, u, v, colour) }); };
       if (look || use === 1 || use === 2 || (w < 1.9 && !f.round) || (use === 4 && w < 3.5)) { plain(poly); if (!look && use !== 1) empty(); if (look && w > .8) sides.push({ s0, s1, y0, y1, eave, at, n, w, q }); continue; }
       if (use === 5) { if (!boxy || eave - ground < 2.2) plain(poly); else { const lie = [clip(poly, 1, eave, -1), clip(poly, 1, eave, 1)], u = Math.max(1, Math.round(w / 5)); sheet('church', lie[0], (s, y) => [(s - s0) / w * u, (y - ground) / (eave - ground)]); plain(lie[1]); } continue; }
       // Rows and columns of cells. A cell gets a window where the whole window lies in the wall, above the ground and above a neighbour's roof; the others are bare wall.
@@ -219,6 +222,7 @@ export function* houses(world, list, mats, looks, seen = {}, from = 0, to = Infi
         taken.push(o); if (!o.patio && !small) { hood(at(o.c, o.a), n, o.h, o.b - o.a); if (char?.border) deco(at(o.c, o.a), n, o.h, o.b - o.a, 0, Math.min(o.c - s0, s1 - o.c)); }
         if (o.patio && !o.high) { const y = outside(f, o.c); if (o.a - y > .06) patios.push({ s: f, m: at(o.c, 0), y: o.a, below: y, half: o.h + .25 }); }
       }
+      f.taken = taken;
       if (stately && foot && cover < y0 + 1 && w > 2.5) { // ledges between the storeys and under the eaves, and strips at the corners
         const turns = (s) => { const e = at(s, 0); return faces.some((g) => g !== f && g.foot && g.w > 1 && [g.s0, g.s1].some((v) => { const p = g.at(v, 0); return Math.hypot(p[0] - e[0], p[2] - e[2]) < .1; }) && (() => { const m = g.at((g.s0 + g.s1) / 2, 0); return (m[0] - e[0]) * n[0] + (m[2] - e[2]) * n[2] < -.3; })()); }, ends = [turns(s0), turns(s1)];
         const free = (y0, y1) => taken.filter((o) => o.a - .16 < y1 && o.b + .26 > y0).sort((a, b) => a.c - b.c), run = (y0, y1, out, c) => { let s = s0 - (ends[0] ? out : 0); for (const o of free(y0, y1)) { if (o.c - o.h - .26 > s + .1) ledge(stones, stone, at, n, s, o.c - o.h - .26, y0, y1, out, c); s = Math.max(s, o.c + o.h + .26); } const e = s1 + (ends[1] ? out : 0); if (e > s + .1) ledge(stones, stone, at, n, s, e, y0, y1, out, c); };
@@ -232,11 +236,16 @@ export function* houses(world, list, mats, looks, seen = {}, from = 0, to = Infi
         for (let i = 0; i < parts; i++) { const [a, b] = [over[i], over[i + 1]], down = y0 - .4, quad = (P, N) => { for (const k of [0, 1, 2, 0, 2, 3]) fine.put(o, P[k], N, (P[k][0] + P[k][2]) / 2, P[k][1] / 2, STONE); }; if (Math.max(a[1], b[1]) < down + .2) continue; quad([set(a[0], down, .035), set(b[0], down, .035), set(b[0], b[1], .035), set(a[0], a[1], .035)], n); quad([set(a[0], a[1], .035), set(b[0], b[1], .035), set(b[0], b[1], 0), set(a[0], a[1], 0)], [0, 1, 0]); }
       }
     }
-    if (door && !world.city?.small && !shop(front.m, 1.2)) porch({ look: char, c: front.c, y: door.y, homes: floors_, side: rnd(66) < .5 ? -1 : 1, box: (s0, s1, y0, y1, out, c) => ledge(fine, fine.at(hx, hz, 'render'), front.s.at, front.s.n, s0, s1, y0, y1, out, c) });
+    const porchside = rnd(66) < .5 ? -1 : 1, shut = door && shop(front.m, 1.2); if (door && !world.city?.small && !shut) porch({ look: char, c: front.c, y: door.y, homes: floors_, side: porchside, number: world.numbers?.[id], box: (s0, s1, y0, y1, out, c) => ledge(fine, fine.at(hx, hz, 'render'), front.s.at, front.s.n, s0, s1, y0, y1, out, c) });
     if (door) { door.wall = door.s; const { s, y, c = front.c } = door, o = bin.at(hx, hz, 'door'), Q = [[-.62, 0, 0, 0], [.62, 0, .25, 0], [.62, 2.3, .25, 1], [-.62, 2.3, 0, 1]].map(([d, h, u, v]) => { const p = s.at(c + d, y + h); return [[p[0] - s.n[0] * .2, p[1], p[2] - s.n[2] * .2], u, v]; }); for (const i of [0, 1, 2, 0, 2, 3]) bin.put(o, Q[i][0], s.n, Q[i][1], Q[i][2], white);
       const leaf = pick(LEAVES[period] ?? LEAVES[3], 17), jamb = (a, b, y0, y1, N) => { const P = [[a, y0, 0], [a, y0, 1], [b, y1, 1], [b, y1, 0]].map(([d, h, k]) => { const p = s.at(c + d, y + h); return [p[0] - s.n[0] * .2 * k, p[1], p[2] - s.n[2] * .2 * k]; }), o = bin.at(hx, hz, wall); for (const i of N[3] ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) bin.put(o, P[i], N.slice(0, 3), P[i][0] + P[i][2], P[i][1] / 5, A); };
       const T = [s.n[2], 0, -s.n[0]]; jamb(-.62, -.62, 0, 2.3, [...T, 1]); jamb(.62, .62, 0, 2.3, [-T[0], 0, -T[2], 0]); jamb(-.62, .62, 2.3, 2.3, [0, -1, 0, 1]);
       glass.add('door', s.at(c, y), s.n, .615, 2.295, .185, DOORS[(period || 3) - (rnd(18) < .35 ? 1 : 0)] || DOOR.panels, rnd(19), 0, 0, leaf, rnd(20) < .5 ? leaf : frame); }
+
+    if (lived && top - ground > 2.8 && !shut) { // for homely.js: what stands around the house
+      const out = front ? faces.filter((f) => f !== front.s && f.foot && f.cover < f.y0 + 1 && f.w > 2.6 && f.boxy) : [], turned = (f) => f.n[0] * front.s.n[0] + f.n[2] * front.s.n[2], home_ = (f) => f && Object.assign(f, { taken: f.taken ?? [] });
+      if (front) (world.homes ??= []).push({ rnd, ground, period, storeys: floors_, care, number: world.numbers?.[id], hung, door: door && { c: front.c, y: door.y, side: porchside * beside(char) }, front: home_(front.s), back: home_(out.filter((f) => turned(f) < -.7 && f.w > 3.4).sort((a, b) => (b.taken?.some((o) => o.patio) ? 50 : 0) + b.w - (a.taken?.some((o) => o.patio) ? 50 : 0) - a.w)[0]), sides: out.filter((f) => Math.abs(turned(f)) < .7).sort((a, b) => b.w - a.w).slice(0, 2).map(home_) });
+    }
 
     const [pitch, flatly] = seen[id] ?? [], real = !look?.roof && pitch; // from the air: the true colour, so it is divided by how light the scanned surface is
     C.set(look?.roof ?? (pitch || pick(use ? ROOF : age.roof, 2))); const flat = new THREE.Color(flatly || (use === 1 ? '#d8d8d6' : '#a5a29b')); if (flatly) flat.multiplyScalar(1.6);
