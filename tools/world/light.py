@@ -17,8 +17,8 @@ from .trees import crowns
 X0, X1, Z0, Z1 = base.X0 - MARGIN, base.X1 + MARGIN, base.Z0 - MARGIN, base.Z1 + MARGIN; H = near(X0, X1, Z0, Z1, STEP)  # worked out with the neighbours, then cut to the tile
 
 SEA, CELL, LEVELS = 80, 1.25, (1, 6, 14)  # the sums run on 1.25 m, the picture keeps every second cell
-SUN = np.array([-105, 123.2, 80]) / np.linalg.norm([-105, 123.2, 80])  # SUN_AT in web/src/pieces.js
-LIGHT, FILL, WALL = 6.2 / math.pi, .35, .5  # sunlight on a surface, what shade gets from the sky, how bright walls are
+SUN = np.array([-155, 73.4, 56.4]) / np.linalg.norm([-155, 73.4, 56.4])  # SUN_AT in web/src/pieces.js
+LIGHT, FILL, WALL = 7.6 / math.pi, .35, .5  # sunlight on a surface, what shade gets from the sky, how bright walls are
 
 cols, rows = round((X1 - X0) / CELL), round((Z1 - Z0) / CELL)
 gz, gx = np.mgrid[0:rows, 0:cols].astype(np.float32); at = [(gz + .5) * CELL / STEP, (gx + .5) * CELL / STEP]
