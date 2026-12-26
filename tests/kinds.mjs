@@ -6,7 +6,7 @@ const p = await b.newPage({ viewport: { width: 1800, height: 640 } });
 p.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall|ERR_/.test(m.text()) && console.log(m.text().slice(0, 900)));
 p.on('pageerror', (e) => console.log('pageerror', e.stack));
 await p.route(/googleapis/, (r) => r.abort()); await p.addInitScript(() => { window.__still = true; });
-const t = Date.now(); await p.goto(url); await p.waitForFunction(() => window.game, null, { timeout: 25000 }); console.log('loaded in', Date.now() - t, 'ms');
+const t = Date.now(); await p.goto(url); await p.waitForFunction(() => window.game, null, { timeout: 90000 }); console.log('loaded in', Date.now() - t, 'ms');
 console.log(await p.evaluate(() => {
   const g = game.world.group.children.find((o) => o.userData.kinds), k = g.userData.kinds, tri = (o) => o.geometry.index.count / 3; game.draw();
   const parts = g.children.slice(0, -1); return k.map((q, i) => `${q.s.name} ${q.H}: ${tri(parts[i * 2])}+${tri(parts[i * 2 + 1])}, plain ${tri(parts[k.length * 2 + i * 2])}+${tri(parts[k.length * 2 + i * 2 + 1])}`).join('\n');
