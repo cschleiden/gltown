@@ -12,15 +12,15 @@ const mod = (a, n) => ((a % n) + n) % n;
 function put4(k, x, z, r, g, b) { const i = ((z + (k >> 1) * N) * N * 2 + x + (k & 1) * N) * 4, d = light.image.data; d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255; }
 for (let k = 0; k < 4; k++) for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) put4(k, x, z, ...PLAIN[k]);
 
-// picture: light.webp for bounds [x0, z0, x1, z1]; height(x, z): the ground there. Without a picture the place becomes open country again. Give the renderer once the game is running.
-export function daylight(picture, [x0, z0, x1, z1], height, renderer) {
+// picture: light.webp for bounds [x0, z0, x1, z1]; height(x, z): the ground there. Without a picture the place becomes open country again. Give the renderer once the game is running. Bit by bit: all at once would be a jerk.
+export function* daylight(picture, [x0, z0, x1, z1], height, renderer) {
   const w = Math.round((x1 - x0) / CELL), h = Math.round((z1 - z0) / CELL), cx = Math.round(x0 / CELL), cz = Math.round(z0 / CELL); let d;
-  if (picture) { const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = w; c.height = h * 4; g.drawImage(picture, 0, 0, w, h * 4); d = g.getImageData(0, 0, w, h * 4).data; }
-  for (let k = 0; k < 4; k++) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = ((k * h + j) * w + i) * 4, x = mod(cx + i, N), z = mod(cz + j, N); if (d) put4(k, x, z, d[q], d[q + 1], d[q + 2]); else put4(k, x, z, ...PLAIN[k]); }
+  if (picture) { const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = w; c.height = h * 4; g.drawImage(picture, 0, 0, w, h * 4); d = g.getImageData(0, 0, w, h * 4).data; yield; }
+  for (let k = 0; k < 4; k++, yield) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = ((k * h + j) * w + i) * 4, x = mod(cx + i, N), z = mod(cz + j, N); if (d) put4(k, x, z, d[q], d[q + 1], d[q + 2]); else put4(k, x, z, ...PLAIN[k]); }
   if (height) for (let z = Math.ceil(z0 / STEP); z * STEP <= z1; z++) for (let x = Math.ceil(x0 / STEP); x * STEP <= x1; x++) lie.image.data[mod(z, M) * M + mod(x, M)] = THREE.DataUtils.toHalfFloat(height(x * STEP, z * STEP));
-  if (!renderer) return;
+  yield; if (!renderer) return;
   for (const [t, n, a, b, e, f, sides] of [[light, N, cx, cz, w, h, [[0, 0], [N, 0], [0, N], [N, N]]], [lie, M, Math.ceil(x0 / STEP), Math.ceil(z0 / STEP), Math.floor((x1 - x0) / STEP) + 1, Math.floor((z1 - z0) / STEP) + 1, [[0, 0]]]])
-    for (let i = a; i < a + e;) { const u = mod(i, n), du = Math.min(n - u, a + e - i); for (let j = b; j < b + f;) { const v = mod(j, n), dv = Math.min(n - v, b + f - j); for (const [p, q] of sides) renderer.copyTextureToTexture(from.get(t), t, new THREE.Box2(new THREE.Vector2(u + p, v + q), new THREE.Vector2(u + p + du, v + q + dv)), new THREE.Vector2(u + p, v + q)); j += dv; } i += du; }
+    for (let i = a; i < a + e;) { const u = mod(i, n), du = Math.min(n - u, a + e - i); for (let j = b; j < b + f;) { const v = mod(j, n), dv = Math.min(n - v, b + f - j); for (const [p, q] of sides) { renderer.copyTextureToTexture(from.get(t), t, new THREE.Box2(new THREE.Vector2(u + p, v + q), new THREE.Vector2(u + p + du, v + q + dv)), new THREE.Vector2(u + p, v + q)); yield; } j += dv; } i += du; }
 }
 
 Object.assign(THREE.ShaderLib.physical.uniforms, { dayLight: { value: light }, dayLie: { value: lie } });
