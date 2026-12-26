@@ -25,6 +25,8 @@ const kit = (g) => {
 };
 const up = (k, inner) => { k.shape([[50, 7], [98, 90], [2, 90]], RED); k.shape([[50, 27], [81, 80.5], [19, 80.5]], PAPER); inner?.(); };
 const must = (k, inner) => { k.disc(50, 50, 50, PAPER); k.disc(50, 50, 47.5, BLUE); inner?.(); };
+const limit = (n) => [(k) => { k.disc(50, 50, 50, PAPER); k.disc(50, 50, 48.5, RED); k.disc(50, 50, 36.5, PAPER); k.text(n, 50, 53, 50, INK, n.length > 2 ? .72 : .98); }, 'round', .6, .6];
+const below = (...l) => [(k) => { k.all(INK); k.rect(2, 3, 96, 94, PAPER); l.forEach((t, i) => k.text(t, 50, 53 + (i - (l.length - 1) / 2) * 38, 34, INK, .7)); }, 'square', .42, l.length * .14 + .06]; // a plate under a sign
 const board = (k, f = BLUE) => { k.all(PAPER); k.g.beginPath(); k.g.roundRect(2.5, 2.5, 95, 95, 5); k.g.fillStyle = f; k.g.fill(); };
 const heap = (tones, r, back) => (k) => { k.all(back); for (let y = 0; y < 106; y += r * 1.5) for (let x = 0; x < 106; x += r * 1.8) { const X = x + rnd() * r, Y = y + rnd() * r, f = pick(tones); k.disc(X, Y + r * .15, r, 'rgba(30,20,10,.45)'); k.disc(X, Y, r * .95, f); k.disc(X - r * .3, Y - r * .3, r * .3, 'rgba(255,255,255,.28)'); } };
 const poster = (a, b, big, small) => (k) => { k.all(a); k.disc(62, 40, 34, b); k.rect(0, 74, 100, 26, '#fbfaf5'); k.text(big, 50, 24, 17, '#fff', .9); k.text(small, 50, 87, 9, INK); };
@@ -40,6 +42,8 @@ const DRAW = {
   zebra: [(k) => { board(k); k.shape([[50, 9], [92, 88], [8, 88]], PAPER); for (let i = 0; i < 5; i++) k.shape([[22 + i * 12.5, 75], [28 + i * 11, 75], [28.5 + i * 11.5, 84], [19 + i * 13.5, 84]], INK); k.walker(50, 31, 46, INK); }, 'square', .6, .6],
   zone30: [(k) => { k.all(PAPER); k.disc(50, 40, 34, RED); k.disc(50, 40, 25.5, PAPER); k.text('30', 50, 42, 35, INK, .95); k.text('ZONE', 50, 86, 21); }, 'square', .6, .6],
   end30: [(k) => { k.all(PAPER); k.disc(50, 40, 34, '#b9bcbd'); k.disc(50, 40, 25.5, PAPER); k.text('30', 50, 42, 35, '#a4a8a9', .95); k.text('ZONE', 50, 86, 21, '#a4a8a9'); for (const d of [-9, -3, 3, 9]) k.line([[8 + d, 96], [92 + d, 4]], 2, INK, 'butt'); }, 'square', .6, .6],
+  ...Object.fromEntries(['5', '10', '20', '30', '50', '60', '70', '100'].map((n) => [`limit${n}`, limit(n)])), weekdays: below('Mo - Fr', '7 - 17 h'), daily: below('7 - 17 h'),
+  stop30: [(k) => { k.disc(50, 50, 50, '#b9bcbd'); k.disc(50, 50, 48, PAPER); k.text('30', 50, 53, 54, '#a4a8a9', .98); for (const d of [-10, -5, 0, 5, 10]) k.line([[19 + d, 81 + d], [81 + d, 19 + d]].map(([x, y]) => { const r = Math.hypot(x - 50, y - 50), f = Math.min(1, 47 / r); return [50 + (x - 50) * f, 50 + (y - 50) * f]; }), 2, INK, 'butt'); }, 'round', .6, .6],
   noentry: [(k) => { k.disc(50, 50, 50, PAPER); k.disc(50, 50, 48, RED); k.rect(13, 40, 74, 20, PAPER); }, 'round', .6, .6],
   oneway: [(k) => { board(k); k.shape([[6, 30], [72, 30], [72, 12], [95, 50], [72, 88], [72, 70], [6, 70]], PAPER); k.text('Einbahnstraße', 40, 52, 34, INK, .4, 600, 62); }, 'square', .8, .3],
   onewayleft: [(k) => { board(k); k.shape([[94, 30], [28, 30], [28, 12], [5, 50], [28, 88], [28, 70], [94, 70]], PAPER); k.text('Einbahnstraße', 60, 52, 34, INK, .4, 600, 62); }, 'square', .8, .3],
